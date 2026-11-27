@@ -174,6 +174,8 @@ namespace ImmApp
             addOnsParams.withNodeEditor = true;
             if (addOnsParams.withNodeEditorConfig.has_value())
                 gImmAppContext._NodeEditorConfig = addOnsParams.withNodeEditorConfig.value();
+            else // ImmApp's default: widgets inside a node use the node's width (the node editor's Config keeps false)
+                gImmAppContext._NodeEditorConfig.ForceWindowContentWidthToNodeWidth = true;
 
             // Replace settings file name if default
             // (Config::SettingsFile is a const char*, and the editor keeps the pointer: the string is owned by gImmAppContext)

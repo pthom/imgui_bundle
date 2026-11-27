@@ -215,16 +215,20 @@ class Config:
     # together pan with NavigateButtonIndex. A widget in a node that takes the pinch (an image) keeps it.
 
     # bool                    ForceWindowContentWidthToNodeWidth;    /* original C++ signature */
-    # Inside a node, Dear ImGui believes that the available width is the width of the window that hosts the editor:
-    # Separator(), SeparatorText(), CollapsingHeader() and TextWrapped() go far beyond the node, and sliders / input fields
-    # get a default width derived from the window.
-    # Set ForceWindowContentWidthToNodeWidth to True so that they use the width of the node (False by default).
-    # - All the text then wraps at the width of the node, so text does not give a width to the node: a node needs at least one
-    #   item with a fixed width (Dummy, a widget preceded by SetNextItemWidth()...), otherwise it collapses (this is
-    #   detected, and reported with an IM_ASSERT).
-    # - The default item width leaves room for a label of 4 wide characters. With a longer label, call SetNextItemWidth(),
-    #   otherwise the node grows at each frame (this is detected, and reported with an IM_ASSERT).
+    # ForceWindowContentWidthToNodeWidth (default False, but True with ImmApp's default):
+    # If True, the widgets inside a node will use the node's width, not its parent window width:
+    #    - Separators, headers and wrapped text will stop at the node's border.
+    #    - Widgets which normally use the full width (slider, text_input, ...) will use
+    #      NodeMinContentWidth (see below), minus 4 em.
+    #      To let them use the full node width, call SetNextItemWidth(-FLT_MIN)
+    #      and use a hidden label ("##name").
+    # Details: docs/fork_imgui_bundle.md.
     force_window_content_width_to_node_width: bool
+
+    # float                   NodeMinContentWidth;    /* original C++ signature */
+    # With ForceWindowContentWidthToNodeWidth: the minimum width of a node's content, in em (default 10).
+    # (Note: SetNextNodeMinContentWidth() changes it for the next node.)
+    node_min_content_width: float
 
     # Config()    /* original C++ signature */
     #         : SettingsFile("NodeEditor.json")
@@ -247,7 +251,8 @@ class Config:
     # # else
     #         , SmoothZoomPower(1.3f)
     # # endif
-    #         , ForceWindowContentWidthToNodeWidth(false);
+    #         , ForceWindowContentWidthToNodeWidth(false)
+    #         , NodeMinContentWidth(10.0f);
     def __init__(self) -> None:
         pass
     # File where the state of the editor is saved (positions of the nodes, view, selection). None: no settings file
@@ -565,6 +570,11 @@ def end() -> None:
 # IMGUI_NODE_EDITOR_API void BeginNode(NodeId id);     /* original C++ signature */
 def begin_node(id: NodeId) -> None:
     """Starts a node: its widgets follow, until EndNode()"""
+    pass
+
+# IMGUI_NODE_EDITOR_API void SetNextNodeMinContentWidth(float widthEm);    /* original C++ signature */
+def set_next_node_min_content_width(width_em: float) -> None:
+    """With ForceWindowContentWidthToNodeWidth: the minimum content width of the next node, in em (0: no minimum)"""
     pass
 
 # IMGUI_NODE_EDITOR_API void BeginPin(PinId id, PinKind kind);     /* original C++ signature */

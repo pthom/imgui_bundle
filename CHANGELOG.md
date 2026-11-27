@@ -27,6 +27,10 @@ Dear ImGui 1.93.1, touch screens in any Dear ImGui app, and ImGuiKit, a new libr
   - `set_language_change_callback()` becomes `set_language_changed_callback()`;
   - `set/get_line_number_left_margin()` become `set/get_left_margin()`;
   - `find_word_start()` and `find_word_end()` lose their `whole_word` argument.
+- The node editor in ImmApp (`with_node_editor=True`) uses the width of the node for the widgets inside it (`force_window_content_width_to_node_width`, on unless the app gives its own config):
+  - separators, headers, `text_wrapped()` and markdown stop at the node's border;
+  - a node is at least 10 em wide;
+  - sliders and input fields of default width are 6 em wide; to fill the node, `imgui.set_next_item_width(-imgui.FLT_MIN)` with a hidden label (`"##name"`).
 - C++: Dear ImGui 1.93.1 removes names obsoleted in 2024 (`ImGuiCol_TabActive`, `PushButtonRepeat()`, `io.GetClipboardTextFn`...). See its [release notes](https://github.com/ocornut/imgui/releases/tag/v1.93.1). The Python bindings never had them.
 
 ### Python
@@ -107,6 +111,7 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
   - `get_zoom()` and `set_zoom()`: the view's scale, in that unit (`get_current_zoom()` returns its inverse);
   - `is_navigating()`: true while the view animates, e.g. to snap the zoom to a level once a fit has ended.
 - A wheel step ends exactly on its zoom level (1.25, not 1.2499999).
+- With `force_window_content_width_to_node_width`: a minimum width for the nodes, `Config.node_min_content_width` (in em, 10 by default), and `set_next_node_min_content_width()` for one node. Plain text no longer wraps one character per line, and a slider with a long label no longer makes its node grow at each frame.
 
 ### ImGuiColorTextEdit
 

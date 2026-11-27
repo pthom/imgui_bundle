@@ -100,7 +100,7 @@ void py_init_module_immapp_cpp(nb::module_& m)
         .def_rw("with_latex", &ImmApp::AddOnsParams::withLatex, " Set withLatex=True to enable native LaTeX math rendering in markdown\n (via MicroTeX). Implies withMarkdown=True. The $...$ and $$...$$\n syntaxes will be parsed as inline / display math formulas.\n Requires building with IMGUI_BUNDLE_WITH_MICROTEX=ON (default when FreeType is available).")
         // #ifdef IMGUI_BUNDLE_WITH_IMGUI_NODE_EDITOR
         //
-        .def_rw("with_node_editor_config", &ImmApp::AddOnsParams::withNodeEditorConfig, "You can tweak NodeEditorConfig (but this is optional)")
+        .def_rw("with_node_editor_config", &ImmApp::AddOnsParams::withNodeEditorConfig, " You can tweak NodeEditorConfig (but this is optional).\n Without it, ImmApp's node editor sets ForceWindowContentWidthToNodeWidth: widgets inside a node use the node's\n width (a config of your own keeps the node editor's default, False).")
         .def_rw("update_node_editor_colors_from_imgui_colors", &ImmApp::AddOnsParams::updateNodeEditorColorsFromImguiColors, " If True, the colors of every node editor follow the ImGui colors\n (i.e. if using a light theme, the node editor will use a light theme, etc.)\n They are set at the start of each ed::Begin(): push your own colors (ed::PushStyleColor) after it.\n If you set this to False, you can set the node editor style manually.\n (Note: you can also the theme via RunnerParams.imguiParams.tweakedTheme)")
         // #endif
         //

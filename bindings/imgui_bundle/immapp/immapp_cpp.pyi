@@ -96,7 +96,9 @@ class AddOnsParams:
     # #ifdef IMGUI_BUNDLE_WITH_IMGUI_NODE_EDITOR
     #
     # std::optional<NodeEditorConfig> withNodeEditorConfig = std::nullopt;    /* original C++ signature */
-    # You can tweak NodeEditorConfig (but this is optional)
+    # You can tweak NodeEditorConfig (but this is optional).
+    # Without it, ImmApp's node editor sets ForceWindowContentWidthToNodeWidth: widgets inside a node use the node's
+    # width (a config of your own keeps the node editor's default, False).
     with_node_editor_config: Optional[NodeEditorConfig] = None
 
     # bool updateNodeEditorColorsFromImguiColors = true;    /* original C++ signature */

@@ -55,7 +55,9 @@ namespace ImmApp
         bool withLatex = false;
 
 #ifdef IMGUI_BUNDLE_WITH_IMGUI_NODE_EDITOR
-        // You can tweak NodeEditorConfig (but this is optional)
+        // You can tweak NodeEditorConfig (but this is optional).
+        // Without it, ImmApp's node editor sets ForceWindowContentWidthToNodeWidth: widgets inside a node use the node's
+        // width (a config of your own keeps the node editor's default, false).
         std::optional<NodeEditorConfig> withNodeEditorConfig = std::nullopt;
 
         // If true, the colors of every node editor follow the ImGui colors

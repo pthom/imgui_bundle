@@ -217,15 +217,14 @@ Issue: [#294](https://github.com/pthom/imgui_bundle/issues/294).
 
 ### Markdown inside a node of the node editor
 
-A node cannot hold a child window, so a code block cannot use its usual editor there: inside a node, code blocks are drawn as plain monospace text. To make the markdown use the node's width, set this before the run:
+A node cannot hold a child window, so a code block cannot use its usual editor there: inside a node, code blocks are drawn as plain monospace text. The markdown uses the node's width with ImmApp's node editor (`with_node_editor=True`), which turns on `force_window_content_width_to_node_width`. With a config of your own, set it:
 
 ```python
-add_ons_params.with_node_editor = True
 add_ons_params.with_node_editor_config = ed.Config()
 add_ons_params.with_node_editor_config.force_window_content_width_to_node_width = True
 ```
 
-Then give the node its width with a first item, or `imgui.dummy()`. Example: [sandbox_node_md_code.py](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/sandbox/sandbox_node_md_code.py).
+A node is at least 10 em wide (`node_min_content_width`); a first item, or `imgui.dummy()`, makes it wider. Example: [sandbox_node_md_code.py](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/sandbox/sandbox_node_md_code.py).
 
 Issue: [#281](https://github.com/pthom/imgui_bundle/issues/281).
 

@@ -171,7 +171,8 @@ void py_init_module_imgui_node_editor(nb::module_& m)
         .def_rw("context_menu_button_index", &ax::NodeEditor::Config::ContextMenuButtonIndex, "Mouse button index context menu action will react to (0-left, 1-right, 2-middle)")
         .def_rw("enable_smooth_zoom", &ax::NodeEditor::Config::EnableSmoothZoom, "Smooth zoom with the wheel (False: steps through the zoom levels)")
         .def_rw("smooth_zoom_power", &ax::NodeEditor::Config::SmoothZoomPower, "With smooth zoom, the zoom factor of one wheel step")
-        .def_rw("force_window_content_width_to_node_width", &ax::NodeEditor::Config::ForceWindowContentWidthToNodeWidth, " Inside a node, Dear ImGui believes that the available width is the width of the window that hosts the editor:\n Separator(), SeparatorText(), CollapsingHeader() and TextWrapped() go far beyond the node, and sliders / input fields\n get a default width derived from the window.\n Set ForceWindowContentWidthToNodeWidth to True so that they use the width of the node (False by default).\n - All the text then wraps at the width of the node, so text does not give a width to the node: a node needs at least one\n   item with a fixed width (Dummy, a widget preceded by SetNextItemWidth()...), otherwise it collapses (this is\n   detected, and reported with an IM_ASSERT).\n - The default item width leaves room for a label of 4 wide characters. With a longer label, call SetNextItemWidth(),\n   otherwise the node grows at each frame (this is detected, and reported with an IM_ASSERT).")
+        .def_rw("force_window_content_width_to_node_width", &ax::NodeEditor::Config::ForceWindowContentWidthToNodeWidth, " ForceWindowContentWidthToNodeWidth (default False, but True with ImmApp's default):\n If True, the widgets inside a node will use the node's width, not its parent window width:\n    - Separators, headers and wrapped text will stop at the node's border.\n    - Widgets which normally use the full width (slider, text_input, ...) will use\n      NodeMinContentWidth (see below), minus 4 em.\n      To let them use the full node width, call SetNextItemWidth(-FLT_MIN)\n      and use a hidden label (\"##name\").\n Details: docs/fork_imgui_bundle.md.")
+        .def_rw("node_min_content_width", &ax::NodeEditor::Config::NodeMinContentWidth, " With ForceWindowContentWidthToNodeWidth: the minimum width of a node's content, in em (default 10).\n (Note: SetNextNodeMinContentWidth() changes it for the next node.)")
         .def(nb::init<>())
         ;
 
@@ -415,6 +416,11 @@ void py_init_module_imgui_node_editor(nb::module_& m)
         ax::NodeEditor::BeginNode,
         nb::arg("id"),
         "Starts a node: its widgets follow, until EndNode()");
+
+    m.def("set_next_node_min_content_width",
+        ax::NodeEditor::SetNextNodeMinContentWidth,
+        nb::arg("width_em"),
+        "With ForceWindowContentWidthToNodeWidth: the minimum content width of the next node, in em (0: no minimum)");
 
     m.def("begin_pin",
         ax::NodeEditor::BeginPin,
