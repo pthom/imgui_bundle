@@ -17,7 +17,7 @@ Explorer](https://pthom.github.io/imgui_explorer/?lib=imgui).
 # mypy: disable_error_code=no-untyped-call
 
 # Originally ported from imgui_demo.cpp, v1.90
-# Last synced with imgui_demo.cpp at ocornut/imgui 778992fac (docking, 2026-10-07, v1.93.0 WIP): to sync again,
+# Last synced with imgui_demo.cpp at ocornut/imgui 144727fad (docking, v1.93.1): to sync again,
 # port the diff of imgui_demo.cpp since that commit. Its IMGUI_DEMO_MARKER names must stay those of the C++ demo:
 # the ImGui Explorer finds the Python code of a section by its C++ marker.
 # noqa: E701
@@ -842,8 +842,9 @@ def show_demo_window_widgets():
             imgui.push_style_color(imgui.Col_.button, imgui.ImColor.hsv(hue, 0.6, 0.6).value)
             imgui.push_style_color(imgui.Col_.button_hovered, imgui.ImColor.hsv(hue, 0.7, 0.7).value)
             imgui.push_style_color(imgui.Col_.button_active, imgui.ImColor.hsv(hue, 0.8, 0.8).value)
+            imgui.push_style_color(imgui.Col_.text, ImVec4(1.0, 1.0, 1.0, 1.0))
             imgui.button("Click")
-            imgui.pop_style_color(3)
+            imgui.pop_style_color(4)
             imgui.pop_id()
 
         # Use AlignTextToFramePadding() to align text baseline to the baseline of framed widgets elements
@@ -1129,7 +1130,9 @@ def show_demo_window_widgets():
             _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_OpenOnDoubleClick", static.base_flags, imgui.TreeNodeFlags_.open_on_double_click)
             _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanAvailWidth", static.base_flags, imgui.TreeNodeFlags_.span_avail_width); imgui.same_line(); help_marker("Extend hit area to all available width instead of allowing more items to be laid out after the node.")
             _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanFullWidth", static.base_flags, imgui.TreeNodeFlags_.span_full_width)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanLabelWidth", static.base_flags, imgui.TreeNodeFlags_.span_label_width); imgui.same_line(); help_marker("Reduce hit area to the text label and a bit of margin.")
             _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanAllColumns", static.base_flags, imgui.TreeNodeFlags_.span_all_columns); imgui.same_line(); help_marker("For use in Tables only.")
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_Bullet", static.base_flags, imgui.TreeNodeFlags_.bullet)
             _, static.align_label_with_current_x_position = imgui.checkbox("Align label with current X position", static.align_label_with_current_x_position)
             _, static.test_drag_and_drop = imgui.checkbox("Test tree node as drag source", static.test_drag_and_drop)
             imgui.text("Hello!")
@@ -1155,6 +1158,9 @@ def show_demo_window_widgets():
                         imgui.set_drag_drop_payload("_TREENODE", None, 0)
                         imgui.text("This is a drag and drop source")
                         imgui.end_drag_drop_source()
+                    if static.base_flags & imgui.TreeNodeFlags_.span_label_width:
+                        imgui.same_line()
+                        imgui.small_button("more")  # Additional inline button to help demonstrate SpanLabelWidth.
                     if node_open:
                         imgui.bullet_text("Blah blah\nBlah Blah")
                         imgui.tree_pop()
@@ -1169,6 +1175,9 @@ def show_demo_window_widgets():
                         imgui.set_drag_drop_payload("_TREENODE", None, 0)
                         imgui.text("This is a drag and drop source")
                         imgui.end_drag_drop_source()
+                    if static.base_flags & imgui.TreeNodeFlags_.span_label_width:
+                        imgui.same_line()
+                        imgui.small_button("more")  # Additional inline button to help demonstrate SpanLabelWidth.
 
             # Update selection state outside of the tree loop
             if node_clicked != -1:
@@ -2383,17 +2392,19 @@ def show_demo_window_widgets():
         if open_popup:
             imgui.open_popup("mypicker")
             static.backup_color = ImVec4(static.color.x, static.color.y, static.color.z, static.color.w)
+        ref_sz = imgui.get_frame_height()
         if imgui.begin_popup("mypicker"):
             imgui.text("MY CUSTOM COLOR PICKER WITH AN AMAZING PALETTE!")
             imgui.separator()
             _, static.color = imgui.color_picker4("##picker", static.color, misc_flags | imgui.ColorEditFlags_.no_side_preview | imgui.ColorEditFlags_.no_small_preview)
             imgui.same_line()
 
+            color_button_sz = ImVec2(ref_sz * 3.0, ref_sz * 2.0)
             imgui.begin_group()  # Lock X position
             imgui.text("Current")
-            imgui.color_button("##current", static.color, imgui.ColorEditFlags_.no_picker | imgui.ColorEditFlags_.alpha_preview_half, ImVec2(60, 40))
+            imgui.color_button("##current", static.color, imgui.ColorEditFlags_.no_picker | imgui.ColorEditFlags_.alpha_preview_half, color_button_sz)
             imgui.text("Previous")
-            if imgui.color_button("##previous", static.backup_color, imgui.ColorEditFlags_.no_picker | imgui.ColorEditFlags_.alpha_preview_half, ImVec2(60, 40)):
+            if imgui.color_button("##previous", static.backup_color, imgui.ColorEditFlags_.no_picker | imgui.ColorEditFlags_.alpha_preview_half, color_button_sz):
                 static.color = ImVec4(static.backup_color.x, static.backup_color.y, static.backup_color.z, static.backup_color.w)
             imgui.separator()
             imgui.text("Palette")
@@ -2403,7 +2414,7 @@ def show_demo_window_widgets():
                     imgui.same_line(0.0, imgui.get_style().item_spacing.y)
 
                 palette_button_flags = imgui.ColorEditFlags_.no_alpha | imgui.ColorEditFlags_.no_picker | imgui.ColorEditFlags_.no_tooltip
-                if imgui.color_button("##palette", static.saved_palette[n], palette_button_flags, ImVec2(20, 20)):
+                if imgui.color_button("##palette", static.saved_palette[n], palette_button_flags):
                     static.color = ImVec4(static.saved_palette[n].x, static.saved_palette[n].y, static.saved_palette[n].z, static.color.w)  # Preserve alpha!
 
                 # Allow user to drop colors into each palette entry
@@ -2423,8 +2434,9 @@ def show_demo_window_widgets():
         IMGUI_DEMO_MARKER("Widgets/Color/ColorButton (simple)")
         imgui.text("Color button only:")
         if not hasattr(static, "no_border"): static.no_border = False
+        color_button_sz = ImVec2(ref_sz * 2.0, ref_sz * 2.0)
         _, static.no_border = imgui.checkbox("ImGuiColorEditFlags_NoBorder", static.no_border)
-        imgui.color_button("MyColor##3c", static.color, misc_flags | (imgui.ColorEditFlags_.no_border if static.no_border else 0), (80, 80))
+        imgui.color_button("MyColor##3c", static.color, misc_flags | (imgui.ColorEditFlags_.no_border if static.no_border else 0), color_button_sz)
 
         IMGUI_DEMO_MARKER("Widgets/Color/ColorPicker")
         imgui.separator_text("Color picker")
@@ -2516,10 +2528,10 @@ def show_demo_window_widgets():
     if static.disable_all:
         imgui.begin_disabled()
 
-    if imgui.tree_node("Drag and drop"):
-        IMGUI_DEMO_MARKER("Widgets/Drag and drop")
+    if imgui.tree_node("Drag and Drop"):
+        IMGUI_DEMO_MARKER("Widgets/Drag and Drop")
         if imgui.tree_node("Drag and drop in standard widgets"):
-            IMGUI_DEMO_MARKER("Widgets/Drag and drop/Standard widgets")
+            IMGUI_DEMO_MARKER("Widgets/Drag and Drop/Standard widgets")
             # ColorEdit widgets automatically act as drag source and drag target.
             help_marker("You can drag from the color squares.")
             if not hasattr(static, "dnd_col1"): static.dnd_col1 = ImVec4(1.0, 0.0, 0.2, 1.0)
@@ -2529,7 +2541,7 @@ def show_demo_window_widgets():
             imgui.tree_pop()
 
         if imgui.tree_node("Drag and drop to copy/swap items"):
-            IMGUI_DEMO_MARKER("Widgets/Drag and drop/Copy-swap items")
+            IMGUI_DEMO_MARKER("Widgets/Drag and Drop/Copy-swap items")
             MODE_COPY, MODE_MOVE, MODE_SWAP = 0, 1, 2
             if not hasattr(static, "dnd_mode"): static.dnd_mode = 0
             if imgui.radio_button("Copy", static.dnd_mode == MODE_COPY): static.dnd_mode = MODE_COPY
@@ -2539,11 +2551,12 @@ def show_demo_window_widgets():
             if imgui.radio_button("Swap", static.dnd_mode == MODE_SWAP): static.dnd_mode = MODE_SWAP
             if not hasattr(static, "dnd_names"):
                 static.dnd_names = ["Bobby", "Beatrice", "Betty", "Brianna", "Barry", "Bernard", "Bibi", "Blaine", "Bryn"]
+            sz = imgui.get_frame_height() * 3.0
             for n in range(len(static.dnd_names)):
                 imgui.push_id(n)
                 if (n % 3) != 0:
                     imgui.same_line()
-                imgui.button(static.dnd_names[n], ImVec2(60, 60))
+                imgui.button(static.dnd_names[n], ImVec2(sz, sz))
 
                 # Our buttons are both drag sources and drag targets here!
                 if imgui.begin_drag_drop_source(imgui.DragDropFlags_.none):
@@ -2636,6 +2649,7 @@ def show_demo_window_widgets():
         _, static.drag_f = imgui.drag_float("DragFloat (-inf -> 1)", static.drag_f, 0.005, -float("inf"), 1.0, "%.3f", flags=static.drag_slider_flags)
         _, static.drag_f = imgui.drag_float("DragFloat (-inf -> +inf)", static.drag_f, 0.005, -float("inf"), float("inf"), "%.3f", flags=static.drag_slider_flags)
         _, static.drag_i = imgui.drag_int("DragInt (0 -> 100)", static.drag_i, 0.5, 0, 100, "%d", flags=static.drag_slider_flags)
+        _, static.drag_f = imgui.drag_float("DragFloat (0 -> 100)", static.drag_f, 0.2, 0, 100, "%.2f", flags=static.drag_slider_flags)
 
         # Sliders
         if not hasattr(static, "slider_f"): static.slider_f = 0.5
@@ -2698,11 +2712,17 @@ def show_demo_window_widgets():
     # Vertical Sliders
     if imgui.tree_node("Vertical Sliders"):
         IMGUI_DEMO_MARKER("Widgets/Vertical Sliders")
-        spacing = 4
-        imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(spacing, spacing))
+
+        style = imgui.get_style()
+        slider_sz = ImVec2(imgui.get_frame_height(), imgui.get_frame_height() * 9)
+
+        imgui.push_style_var_x(imgui.StyleVar_.item_spacing, float(int(style.item_spacing.x * 0.5)))
+        imgui.push_style_var(imgui.StyleVar_.frame_rounding, float(int(slider_sz.x * 0.25)))
+        imgui.push_style_var(imgui.StyleVar_.grab_rounding, float(int(slider_sz.x * 0.25)))
+        spacing = style.item_spacing.x
 
         if not hasattr(static, "sliderv_int_value"): static.sliderv_int_value = 0
-        imgui.v_slider_int("##int", ImVec2(18, 160), static.sliderv_int_value, 0, 5)
+        _, static.sliderv_int_value = imgui.v_slider_int("##int", slider_sz, static.sliderv_int_value, 0, 5)
         imgui.same_line()
 
         if not hasattr(static, "sliderv_values"): static.sliderv_values = [0.0, 0.60, 0.35, 0.9, 0.70, 0.20, 0.0]
@@ -2714,11 +2734,12 @@ def show_demo_window_widgets():
             imgui.push_style_color(imgui.Col_.frame_bg, imgui.ImColor.hsv(i / 7.0, 0.5, 0.5).value)
             imgui.push_style_color(imgui.Col_.frame_bg_hovered, imgui.ImColor.hsv(i / 7.0, 0.6, 0.5).value)
             imgui.push_style_color(imgui.Col_.frame_bg_active, imgui.ImColor.hsv(i / 7.0, 0.7, 0.5).value)
-            imgui.push_style_color(imgui.Col_.slider_grab, imgui.ImColor.hsv(i / 7.0, 0.9, 0.9).value)
-            _, static.sliderv_values[i] = imgui.v_slider_float("##v", ImVec2(18, 160), static.sliderv_values[i], 0.0, 1.0, "")
+            imgui.push_style_color(imgui.Col_.slider_grab, imgui.ImColor.hsv(i / 7.0, 0.8, 0.7).value)
+            imgui.push_style_color(imgui.Col_.slider_grab_active, imgui.ImColor.hsv(i / 7.0, 0.9, 0.9).value)
+            _, static.sliderv_values[i] = imgui.v_slider_float("##v", slider_sz, static.sliderv_values[i], 0.0, 1.0, "")
             if imgui.is_item_active() or imgui.is_item_hovered():
                 imgui.set_tooltip("%.3f" % static.sliderv_values[i])
-            imgui.pop_style_color(4)
+            imgui.pop_style_color(5)
             imgui.pop_id()
         imgui.pop_id()
 
@@ -2726,14 +2747,14 @@ def show_demo_window_widgets():
         imgui.push_id("set2")
         if not hasattr(static, "sliderv_values2"): static.sliderv_values2 = [0.20, 0.80, 0.40, 0.25]
         rows = 3
-        small_slider_size = ImVec2(18, (160.0 - (rows - 1) * spacing) / rows)
+        slider_size_small = ImVec2(slider_sz.x, float(int((slider_sz.y - (rows - 1) * spacing) / rows)))
         for nx in range(4):
             if nx > 0:
                 imgui.same_line()
             imgui.begin_group()
             for ny in range(rows):
                 imgui.push_id(nx * rows + ny)
-                _, static.sliderv_values2[nx] = imgui.v_slider_float("##v", small_slider_size, static.sliderv_values2[nx], 0.0, 1.0, "")
+                _, static.sliderv_values2[nx] = imgui.v_slider_float("##v", slider_size_small, static.sliderv_values2[nx], 0.0, 1.0, "")
                 if imgui.is_item_active() or imgui.is_item_hovered():
                     imgui.set_tooltip("%.3f" % static.sliderv_values2[nx])
                 imgui.pop_id()
@@ -2746,12 +2767,13 @@ def show_demo_window_widgets():
             if i > 0:
                 imgui.same_line()
             imgui.push_id(i)
-            imgui.push_style_var(imgui.StyleVar_.grab_min_size, 40)
-            _, static.sliderv_values[i] = imgui.v_slider_float("##v", ImVec2(40, 160), static.sliderv_values[i], 0.0, 1.0, "%.2f\nsec")
+            imgui.push_style_var(imgui.StyleVar_.grab_min_size, slider_sz.y * 0.25)
+            _, static.sliderv_values[i] = imgui.v_slider_float("##v", ImVec2(slider_sz.x * 2.0, slider_sz.y), static.sliderv_values[i], 0.0, 1.0, "%.2f\nsec")
             imgui.pop_style_var()
             imgui.pop_id()
         imgui.pop_id()
-        imgui.pop_style_var()
+
+        imgui.pop_style_var(3)
         imgui.tree_pop()
 
     # Text Filter
@@ -2793,10 +2815,12 @@ def show_demo_window_widgets():
         if not hasattr(static, "plot_animate"): static.plot_animate = True
         _, static.plot_animate = imgui.checkbox("Animate", static.plot_animate)
 
+        plot_sz = ImVec2(0.0, imgui.get_frame_height() * 4.0)
+
         # Plot as lines and plot as histogram
         if not hasattr(static, "plot_arr"): static.plot_arr = np.array([0.6, 0.1, 1.0, 0.5, 0.92, 0.1, 0.2], dtype=np.float32)
         imgui.plot_lines("Frame Times", static.plot_arr)
-        imgui.plot_histogram("Histogram", static.plot_arr, 0, None, 0.0, 1.0, ImVec2(0, 80.0))
+        imgui.plot_histogram("Histogram", static.plot_arr, 0, None, 0.0, 1.0, plot_sz)
 
         # Fill an array of contiguous float values to plot
         if not hasattr(static, "plot_values"): static.plot_values = np.zeros(90, dtype=np.float32)
@@ -2814,7 +2838,7 @@ def show_demo_window_widgets():
         # Plots can display overlay texts
         average = float(np.mean(static.plot_values))
         overlay = f"avg {average:f}"
-        imgui.plot_lines("Lines", static.plot_values, static.plot_values_offset, overlay, -1.0, 1.0, ImVec2(0, 80.0))
+        imgui.plot_lines("Lines", static.plot_values, static.plot_values_offset, overlay, -1.0, 1.0, plot_sz)
 
         # Use functions to generate output
         if not hasattr(static, "plot_func_type"): static.plot_func_type = 0
@@ -2828,8 +2852,8 @@ def show_demo_window_widgets():
             func_values = np.array([math.sin(i * 0.1) for i in range(static.plot_display_count)], dtype=np.float32)
         else:
             func_values = np.array([1.0 if (i & 1) else -1.0 for i in range(static.plot_display_count)], dtype=np.float32)
-        imgui.plot_lines("Lines##2", func_values, 0, None, -1.0, 1.0, ImVec2(0, 80))
-        imgui.plot_histogram("Histogram##2", func_values, 0, None, -1.0, 1.0, ImVec2(0, 80))
+        imgui.plot_lines("Lines##2", func_values, 0, None, -1.0, 1.0, plot_sz)
+        imgui.plot_histogram("Histogram##2", func_values, 0, None, -1.0, 1.0, plot_sz)
 
         imgui.tree_pop()
 
@@ -3060,6 +3084,8 @@ def show_demo_window_layout():
         IMGUI_DEMO_MARKER("Layout/Child windows")
         imgui.separator_text("Child windows")
 
+        ref_sz = imgui.get_text_line_height_with_spacing()
+
         help_marker("Use child windows to begin into self-contained independent scrolling/clipping regions within a host window.")
         if not hasattr(static, "disable_mouse_wheel"):
             static.disable_mouse_wheel = False
@@ -3072,7 +3098,7 @@ def show_demo_window_layout():
         window_flags = imgui.WindowFlags_.horizontal_scrollbar
         if static.disable_mouse_wheel:
             window_flags |= imgui.WindowFlags_.no_scroll_with_mouse
-        imgui.begin_child("ChildL", ImVec2(imgui.get_content_region_avail().x * 0.5, 260), False, window_flags)
+        imgui.begin_child("ChildL", ImVec2(imgui.get_content_region_avail().x * 0.5, 15 * ref_sz), False, window_flags)
         for i in range(100):
             imgui.text("%04d: scrollable region" % i)
         imgui.end_child()
@@ -3088,19 +3114,19 @@ def show_demo_window_layout():
         if not static.disable_menu:
             window_flags |= imgui.WindowFlags_.menu_bar
         imgui.push_style_var(imgui.StyleVar_.child_rounding, 5.0)
-        if imgui.begin_child("ChildR", ImVec2(0, 260), True, window_flags):
-            if not static.disable_menu and imgui.begin_menu_bar():
-                if imgui.begin_menu("Menu"):
-                    show_example_menu_file()
-                    imgui.end_menu()
-                imgui.end_menu_bar()
-            if imgui.begin_table("split", 2, flags=(imgui.TableFlags_.resizable | imgui.TableFlags_.no_saved_settings)):
-                for i in range(100):
-                    buf = f"{i:03d}"
-                    imgui.table_next_column()
-                    imgui.button(buf, ImVec2(-1, 0.0))
-                imgui.end_table()
-            imgui.end_child()
+        imgui.begin_child("ChildR", ImVec2(0, 15 * ref_sz), True, window_flags)
+        if not static.disable_menu and imgui.begin_menu_bar():
+            if imgui.begin_menu("Menu"):
+                show_example_menu_file()
+                imgui.end_menu()
+            imgui.end_menu_bar()
+        if imgui.begin_table("split", 2, flags=(imgui.TableFlags_.resizable | imgui.TableFlags_.no_saved_settings)):
+            for i in range(100):
+                buf = f"{i:03d}"
+                imgui.table_next_column()
+                imgui.button(buf, ImVec2(-1, 0.0))
+            imgui.end_table()
+        imgui.end_child()
         imgui.pop_style_var()
 
         imgui.tree_pop()
@@ -3166,7 +3192,7 @@ def show_demo_window_layout():
         _, static.ww_f = imgui.drag_float("##float6a", static.ww_f)
         if static.ww_show_indented:
             imgui.indent()
-            _, static.ww_f = imgui.drag_float("float (indented)##6b", static.ww_f)
+            _, static.ww_f = imgui.drag_float("##float6b (indented)", static.ww_f)
             imgui.unindent()
         imgui.pop_item_width()
 
@@ -3261,9 +3287,11 @@ def show_demo_window_layout():
             #imgui.set_item_tooltip("ListBox %d hovered" % i)
         imgui.pop_item_width()
 
+        ref_sz = imgui.get_text_line_height_with_spacing()
+
         # Dummy
         IMGUI_DEMO_MARKER("Layout/Basic Horizontal Layout/Dummy")
-        button_sz = ImVec2(40, 40)
+        button_sz = ImVec2(ref_sz * 3.0, ref_sz * 3.0)
         imgui.button("A", button_sz)
         imgui.same_line()
         imgui.dummy(button_sz)
@@ -3391,9 +3419,9 @@ def show_demo_window_layout():
             imgui.bullet_text("Misc items:")
             imgui.indent()
 
-            imgui.button("80x80", ImVec2(80, 80))
+            imgui.button("120x120", ImVec2(120, 120))
             imgui.same_line()
-            imgui.button("50x50", ImVec2(50, 50))
+            imgui.button("80x80", ImVec2(80, 80))
             imgui.same_line()
             imgui.button("Button()")
             imgui.same_line()
@@ -4083,7 +4111,8 @@ def show_demo_window_inputs():
                 imgui.set_next_item_width(imgui.get_font_size() * 15)
                 imgui.slider_int("SetNextFrameWantCaptureKeyboard() on hover", capture_override_keyboard, -1, +1, capture_override_desc[capture_override_keyboard + 1], imgui.SliderFlags_.always_clamp)
 
-                imgui.color_button("##panel", ImVec4(0.7, 0.1, 0.7, 1.0), imgui.ColorEditFlags_.no_tooltip | imgui.ColorEditFlags_.no_drag_drop, ImVec2(128.0, 96.0)) # Dummy item
+                ref_sz = imgui.get_frame_height() * 4.0
+                imgui.color_button("##panel", ImVec4(0.7, 0.1, 0.7, 1.0), imgui.ColorEditFlags_.no_tooltip | imgui.ColorEditFlags_.no_drag_drop, ImVec2(ref_sz, ref_sz)) # Dummy item
                 if imgui.is_item_hovered() and capture_override_mouse != -1:
                     imgui.set_next_frame_want_capture_mouse(capture_override_mouse == 1)
                 if imgui.is_item_hovered() and capture_override_keyboard != -1:
@@ -4559,7 +4588,8 @@ def show_demo_window_tables():
         imgui.same_line()
         _, static.contents_type = imgui.radio_button("FillButton", static.contents_type, ContentsType.CT_FillButton)
         _, static.display_headers = imgui.checkbox("Display headers", static.display_headers)
-        _, static.flags = imgui.checkbox_flags("ImGuiTableFlags_NoBordersInBody", static.bb_flags, imgui.TableFlags_.no_borders_in_body); imgui.same_line(); help_marker("Disable vertical borders in columns Body (borders will always appear in Headers)")
+        _, static.bb_flags = imgui.checkbox_flags("ImGuiTableFlags_PadOuterX", static.bb_flags, imgui.TableFlags_.pad_outer_x)
+        _, static.bb_flags = imgui.checkbox_flags("ImGuiTableFlags_NoBordersInBody", static.bb_flags, imgui.TableFlags_.no_borders_in_body); imgui.same_line(); help_marker("Disable vertical borders in columns Body (borders will always appear in Headers)")
         pop_style_compact()
 
         if imgui.begin_table("table1", 3, static.bb_flags):
@@ -4757,6 +4787,7 @@ def show_demo_window_tables():
             static.padding_flags = (imgui.TableFlags_.borders_v)
             static.show_headers = False
 
+        imgui.push_id("flags1")
         push_style_compact()
         _, static.padding_flags = imgui.checkbox_flags("ImGuiTableFlags_PadOuterX", static.padding_flags, imgui.TableFlags_.pad_outer_x)
         imgui.same_line()
@@ -4769,8 +4800,10 @@ def show_demo_window_tables():
         help_marker("Disable inner padding between columns (double inner padding if BordersOuterV is on, single inner padding if BordersOuterV is off)")
         _, static.padding_flags = imgui.checkbox_flags("ImGuiTableFlags_BordersOuterV", static.padding_flags, imgui.TableFlags_.borders_outer_v)
         _, static.padding_flags = imgui.checkbox_flags("ImGuiTableFlags_BordersInnerV", static.padding_flags, imgui.TableFlags_.borders_inner_v)
+        _, static.padding_flags = imgui.checkbox_flags("ImGuiTableFlags_BordersH", static.padding_flags, imgui.TableFlags_.borders_h)
         _, static.show_headers = imgui.checkbox("show_headers", static.show_headers)
         pop_style_compact()
+        imgui.pop_id()
 
         if imgui.begin_table("table_padding", 3, static.padding_flags):
             if static.show_headers:
@@ -4798,7 +4831,7 @@ def show_demo_window_tables():
         if not hasattr(static, "padding_flags2"):
             static.padding_flags2 = (imgui.TableFlags_.borders | imgui.TableFlags_.row_bg)
             static.cell_padding = [0.0, 0.0]
-            static.show_widget_frame_bg = True
+            static.show_widget_frame_bg = False
 
         push_style_compact()
         _, static.padding_flags2 = imgui.checkbox_flags("ImGuiTableFlags_Borders", static.padding_flags2, imgui.TableFlags_.borders)
@@ -4817,7 +4850,9 @@ def show_demo_window_tables():
             if not hasattr(static, "text_bufs"):
                 static.text_bufs = ["" for _ in range(3 * 5)]  # Mini text storage for 3x5 cells
                 static.init = True
-            if not static.show_widget_frame_bg:
+            if static.show_widget_frame_bg:
+                imgui.push_style_var(imgui.StyleVar_.frame_rounding, 0.0)
+            else:
                 imgui.push_style_color(imgui.Col_.frame_bg, 0)
             for cell in range(3 * 5):
                 imgui.table_next_column()
@@ -4827,7 +4862,9 @@ def show_demo_window_tables():
                 imgui.push_id(cell)
                 imgui.input_text("##cell", static.text_bufs[cell])
                 imgui.pop_id()
-            if not static.show_widget_frame_bg:
+            if static.show_widget_frame_bg:
+                imgui.pop_style_var()
+            else:
                 imgui.pop_style_color()
             static.init = False
             imgui.end_table()
@@ -5112,33 +5149,43 @@ def show_demo_window_tables():
         _, static.cw_flags1 = imgui.checkbox_flags("ImGuiTableFlags_Resizable", static.cw_flags1, imgui.TableFlags_.resizable)
         _, static.cw_flags1 = imgui.checkbox_flags("ImGuiTableFlags_NoBordersInBodyUntilResize", static.cw_flags1, imgui.TableFlags_.no_borders_in_body_until_resize)
         pop_style_compact()
-        if imgui.begin_table("table1", 3, static.cw_flags1):
-            imgui.table_setup_column("one", imgui.TableColumnFlags_.width_fixed, 100.0)
-            imgui.table_setup_column("two", imgui.TableColumnFlags_.width_fixed, 200.0)
-            imgui.table_setup_column("three", imgui.TableColumnFlags_.width_fixed)
+        if imgui.begin_table("table1", 4, static.cw_flags1):
+            # We could also set ImGuiTableFlags_SizingFixedFit on the table and all columns will default to ImGuiTableColumnFlags_WidthFixed if not specified.
+            imgui.table_setup_column("one", imgui.TableColumnFlags_.width_fixed, 100.0)  # Default to 100.0
+            imgui.table_setup_column("two", imgui.TableColumnFlags_.width_fixed, 200.0)  # Default to 200.0
+            imgui.table_setup_column("three", imgui.TableColumnFlags_.width_fixed)  # Default to auto
+            imgui.table_setup_column("four", imgui.TableColumnFlags_.width_stretch)  # Default to remaining width
             imgui.table_headers_row()
             for row in range(4):
                 imgui.table_next_row()
-                for column in range(3):
-                    imgui.table_set_column_index(column)
+                for column in range(4):
+                    imgui.table_next_column()
                     if row == 0:
                         imgui.text(f"(w: {imgui.get_content_region_avail().x:5.1f})")
                     else:
                         imgui.text(f"Hello {column},{row}")
+            imgui.end_table()
+        if imgui.begin_table("table2", 2, static.cw_flags1):
+            imgui.table_setup_column("one", imgui.TableColumnFlags_.width_stretch, 1.0)  # Default weight
+            imgui.table_setup_column("two", imgui.TableColumnFlags_.width_stretch, 2.0)  # Default weight
+            imgui.table_headers_row()
+            for column in range(2):
+                if imgui.table_next_column():
+                    imgui.text(f"Default weight {200 if (column & 1) else 100}%")
             imgui.end_table()
 
         help_marker(
             "Using TableSetupColumn() to setup explicit width.\n\nUnless _NoKeepColumnsVisible is set, "
             "fixed columns with set width may still be shrunk down if there's not enough space in the host.")
 
-        if not hasattr(static, "cw_flags2"):
-            static.cw_flags2 = imgui.TableFlags_.none
+        if not hasattr(static, "cw_flags3"):
+            static.cw_flags3 = imgui.TableFlags_.none
         push_style_compact()
-        _, static.cw_flags2 = imgui.checkbox_flags("ImGuiTableFlags_NoKeepColumnsVisible", static.cw_flags2, imgui.TableFlags_.no_keep_columns_visible)
-        _, static.cw_flags2 = imgui.checkbox_flags("ImGuiTableFlags_BordersInnerV", static.cw_flags2, imgui.TableFlags_.borders_inner_v)
-        _, static.cw_flags2 = imgui.checkbox_flags("ImGuiTableFlags_BordersOuterV", static.cw_flags2, imgui.TableFlags_.borders_outer_v)
+        _, static.cw_flags3 = imgui.checkbox_flags("ImGuiTableFlags_NoKeepColumnsVisible", static.cw_flags3, imgui.TableFlags_.no_keep_columns_visible)
+        _, static.cw_flags3 = imgui.checkbox_flags("ImGuiTableFlags_BordersInnerV", static.cw_flags3, imgui.TableFlags_.borders_inner_v)
+        _, static.cw_flags3 = imgui.checkbox_flags("ImGuiTableFlags_BordersOuterV", static.cw_flags3, imgui.TableFlags_.borders_outer_v)
         pop_style_compact()
-        if imgui.begin_table("table2", 4, static.cw_flags2):
+        if imgui.begin_table("table3", 4, static.cw_flags3):
             imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed, 100.0)
             imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed, text_base_width * 15.0)
             imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed, text_base_width * 30.0)
@@ -5313,9 +5360,9 @@ def show_demo_window_tables():
 
                 if static.bg_row_bg_type != 0:
                     if static.bg_row_bg_type == 1:
-                        row_bg_color = imgui.get_color_u32(imgui.ImVec4(0.7, 0.3, 0.3, 0.65))
+                        row_bg_color = imgui.get_color_u32(imgui.ImVec4(0.7, 0.3, 0.3, 0.40))
                     else:
-                        row_bg_color = imgui.get_color_u32(imgui.ImVec4(0.2 + row * 0.1, 0.2, 0.2, 0.65))
+                        row_bg_color = imgui.get_color_u32(imgui.ImVec4(0.2 + row * 0.1, 0.2, 0.2, 0.40))
                     imgui.table_set_bg_color(imgui.TableBgTarget_.row_bg0 + static.bg_row_bg_target, row_bg_color)
 
                 for column in range(5):
