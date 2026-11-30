@@ -96,6 +96,7 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 - **Themes:** in the 14 Hello ImGui themes, a hover or a press shows, and text reads on a hovered or pressed item. The slider grab at rest and the check mark stand out from their frame. Dear ImGui's own three styles are unchanged.
 - **A monitor with another scale (Windows, opt-in):** with `app_window_params.window_geometry.follow_monitor_scale = True`, the window keeps its size relative to its content when it moves to a monitor with another scale: Windows resizes it, and the fonts and the style follow. Off by default. Requested by Diederick Niehorster @dcnieho ([#516](https://github.com/pthom/imgui_bundle/issues/516)).
 - **Hidden windows for tests:** with `HELLOIMGUI_TEST_HIDDEN_WINDOWS=1`, the windows of the tests and the screenshots stay hidden, while the app still renders and the test engine drives it.
+- **DirectX 11 and 12 (C++, Windows):** the image follows a resized window, and the mouse lines up at a display scale other than 100%.
 - Hello ImGui's own changelog: [hello_imgui v1.93.100](https://github.com/pthom/hello_imgui/releases).
 
 ### RichMd, the markdown renderer
