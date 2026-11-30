@@ -132,8 +132,15 @@
             "category": "Interactive science",
             "bundle_folders": [
                 "explorables/mandelbrot_engines"
-            ],
-            "hidden": true
+            ]
+        },
+        {
+            "label": "Make Python fast: one Mandelbrot, four ways",
+            "filename": "explorables/python_speed/python_speed.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/python_speed"
+            ]
         },
         {
             "label": "A tiny neural network learns two spirals",

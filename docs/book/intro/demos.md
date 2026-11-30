@@ -1261,6 +1261,44 @@ Fly to famous values of c, and zoom into both pictures: near each point, the two
 ::::
 
 ::::{card}
+:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg
+:alt: One Mandelbrot set, four engines: Python, numpy, C++, deep zoom
+:::
+
+### One Mandelbrot set, four engines: Python, numpy, C++, deep zoom
+
+One Mandelbrot picture, computed by the engine you choose: Python, numpy, C++, or a C++ deep zoom down to 10^300.
+
+:::{dropdown} More
+Dive to famous places, split the view to compare two engines, and read how each one works beside its code. Python draws the GUI; an engine only fills arrays of numbers, and the C++ is 70 lines loaded with ctypes, on the desktop and in the browser.
+:::
+
+*Uses: ImmVision, ImGuiKit*
+
+{span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
+
+::::
+
+::::{card}
+:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
+:alt: Make Python fast: one Mandelbrot, four ways
+:::
+
+### Make Python fast: one Mandelbrot, four ways
+
+The same picture, computed four times: in pure Python, with numpy, in C++ on one thread, and in C++ on all the cores.
+
+:::{dropdown} More
+Each step shows its time, and how many times faster than Python it is. The window on the right explains each step, beside its code.
+:::
+
+*Uses: ImmVision, browser APIs*
+
+{span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/python_speed/python_speed.py)
+
+::::
+
+::::{card}
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/neural_spiral.jpg
 :alt: A tiny neural network learns two spirals
 :::

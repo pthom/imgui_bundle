@@ -238,6 +238,8 @@ SHOTS: dict[str, Shot] = {
     "explorables/julia_map/julia_map.py": Shot(frames=240, action=_julia_rabbit, crop=(0.0, 0.12, 0.51, 0.47)),
     # the picture computed in full (about 1.5 s), the caption at the top left, the navigator at the bottom left
     "explorables/mandelbrot_engines/mandelbrot_engines.py": Shot(frames=300, action=_sun_king_galaxies),
+    # the four steps done (Python last, about half a second), their pictures and their times
+    "explorables/python_speed/python_speed.py": Shot(frames=200, crop=(0.0, 0.03, 0.51, 0.875)),
     "explorables/neural_spiral/neural_spiral.py": Shot(frames=320, action=_train, crop=(0.0, 0.11, 0.77, 0.49)),
     "explorables/lesson_harmonic_motion.py": Shot(frames=360, crop=(0.0, 0.5, 0.98, 0.94)),
     "explorables/double_pendulum.py": Shot(frames=900, crop=(0.3, 0.0, 0.85, 0.7)),
