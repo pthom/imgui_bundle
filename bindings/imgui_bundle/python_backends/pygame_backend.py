@@ -10,6 +10,7 @@ import pygame
 import pygame.event
 import pygame.scrap
 import pygame.time
+import sys
 import time
 
 PygameKey = int
@@ -47,21 +48,26 @@ class PygameRenderer(ProgrammablePipelineRenderer):
             return  # no display surface yet: imgui keeps its own in-app clipboard
 
         # The accepted text type depends on the platform: macOS only accepts the utf-8 one, pygame's SCRAP_TEXT fails there.
-        text_types = ["text/plain;charset=utf-8", pygame.SCRAP_TEXT]
+        # pygame copies the bytes as they are: on Windows, it stores the utf-8 type as CF_UNICODETEXT, in UTF-16.
+        utf8_type_encoding = "utf-16-le" if sys.platform == "win32" else "utf-8"
+        text_types = {"text/plain;charset=utf-8": utf8_type_encoding, pygame.SCRAP_TEXT: "utf-8"}
         in_app_clipboard: Dict[str, str] = {"text": ""}  # used when the system clipboard refuses the text
 
         def get_clipboard_text(_ctx: imgui.internal.Context) -> str:
-            for text_type in text_types:
+            for text_type, encoding in text_types.items():
                 data = pygame.scrap.get(text_type)
                 if data:
-                    return str(data.decode("utf-8", errors="ignore")).rstrip("\x00")  # str(): pygame may be untyped
+                    # str(): pygame may be untyped. The text ends at the first null: a Windows buffer can be longer
+                    return str(data.decode(encoding, errors="ignore")).split("\x00", 1)[0]
             return in_app_clipboard["text"]
 
         def set_clipboard_text(_ctx: imgui.internal.Context, text: str) -> None:
             in_app_clipboard["text"] = text
-            for text_type in text_types:
+            for text_type, encoding in text_types.items():
+                # A UTF-16 text ends with two zero bytes, and pygame adds only one
+                terminator = "\x00" if encoding == "utf-16-le" else ""
                 try:
-                    pygame.scrap.put(text_type, text.encode("utf-8"))
+                    pygame.scrap.put(text_type, (text + terminator).encode(encoding))
                     return
                 except pygame.error:
                     pass

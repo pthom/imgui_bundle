@@ -179,6 +179,7 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
   - URLs with a port, a query or parentheses are whole links, and code blocks keep their tabs (md4c follows its master);
   - the entities (`&amp;`, `&copy;`, `&#x2192;`) show as their characters. By Mark Jansen @learn-more ([imgui_rich_md#1](https://github.com/pthom/imgui_rich_md/pull/1), [imgui_rich_md#2](https://github.com/pthom/imgui_rich_md/pull/2));
   - the selection's highlight over inline code, `<sub>` and `<sup>` is as tall as the line.
+- The pygame backend on Windows, with pygame and pygame-ce: a copy and paste with another app keeps the text. A copy arrived as Chinese characters, and a paste kept one character.
 
 ## Thanks
 
