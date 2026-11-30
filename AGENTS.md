@@ -95,7 +95,8 @@ Developer documentation is in `docs/book/devel_docs/`. Read the relevant page be
 - `bindings_forks.md` - The forks of the libraries: branches, rebases
 - `bindings_debug.md` - Debugging C++ through Python bindings
 - `testing.md` - Tests
-- `pypi_deploy.md` - PyPI deployment process, and the web checks before a release
+- `pypi_deploy.md` - PyPI deployment process
+- `release_validation.md` - What to check before and after a release: the wheels, C++, the web, phones, third parties
 - `Readme_pyodide_bundle.md` - The Pyodide build
 - `cloudflare_deploy.md` - The web site's deploy
 
@@ -121,7 +122,7 @@ The commands are recipes of the `justfile`: `just --list` shows them by group, e
 | Book | `doc_serve`, `doc_build_cf`, `api_pages` (the API reference and its plain text, from the stubs), `api_pictures` (its pictures of the explorer's demo sections) | `getting_started_dev.md` ("Build the docs"), `bindings_intro.md` ("The API pages") |
 | Web site | `cf_deploy_all_in_one` (or `cf_stage_prepare`, `cf_stage`, `cf_deploy`), `cf_serve_local`, `site_recrawl <url>...` (search engines) | `cloudflare_deploy.md` |
 | The demos' API (a Cloudflare Worker, deployed apart) | `demo_julia_points_check`, `demo_julia_points_dev`, `demo_julia_points_deploy` | `cloudflare_deploy.md` ("The demos' API") |
-| PyPI release | (CI) | `pypi_deploy.md` |
+| PyPI release | (CI) | `pypi_deploy.md`, `release_validation.md` (the checks) |
 
 Skills (procedures for agents, in the SKILL.md format) are in `.claude/skills/`: screenshots of a GUI (`screenshot-imgui-bundle`) and driving it with the test engine (`interact-and-screenshot`), the web builds in a browser (`screenshot-web-demos`), the bindings (`regenerate-bindings`, `customize-bindings`), the forks (`fork-maintenance`). An agent that does not load them by itself can read the one a task needs.
 

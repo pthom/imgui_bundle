@@ -12,7 +12,7 @@ and run Python inside a Pyodide page.
 ## Entry points
 
 - Builds (the user's job, long): `ibex_build`, `imex_ems_build`, `pyodide_build`. Servers: `ibex_serve`, `imex_ems_serve`, `pyodide_serve_projects`, `pyodide_demo_runner` (the first three depend on the builds: start the servers directly, see "Servers").
-- Docs: `docs/book/devel_docs/pypi_deploy.md` ("Web checks before a release"), `cloudflare_deploy.md` (the deployed site, and how to check it).
+- Docs: `docs/book/devel_docs/release_validation.md` ("C. The web", "D. Phones"), `cloudflare_deploy.md` (the deployed site, and how to check it).
 
 ## Which change needs which rebuild
 
@@ -86,8 +86,8 @@ preRun:[function(){FS.writeFile("/Power_save.ini", ";;;<<<HelloImGui_Misc>>>;;;\
 
 ## What to check
 
-The pages and what each of them must show are listed in `docs/book/devel_docs/pypi_deploy.md`, section
-"Web checks before a release". Reminder: `min_pyodide_app/demo_heart.html` installs `imgui-bundle` from PyPI, so it shows the
+The pages and what each of them must show are listed in `docs/book/devel_docs/release_validation.md`, sections
+"C. The web" and "D. Phones". Reminder: `min_pyodide_app/demo_heart.html` installs `imgui-bundle` from PyPI, so it shows the
 last *released* version.
 
 A runner for the whole checklist (servers, screenshots, version checks, contact sheet) was not built, on purpose: the
