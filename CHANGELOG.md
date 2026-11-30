@@ -157,6 +157,9 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 ## Docs and web
 
 - The book has a [FAQ page](https://imgui-bundle.pages.dev/doc/support/faq/), from the issues labeled FAQ that still apply.
+- The playground has two Mandelbrot demos:
+  - [Make Python fast: one Mandelbrot, four ways](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py): the same picture in pure Python, with numpy, in C++, and in C++ on all the cores, with their times;
+  - [One Mandelbrot set, four engines](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py): a dive to famous places, down to 10^300, with the engine you choose.
 - The playground: a Run clicked while the page's own demo starts no longer breaks the runner ("TearDown() called twice!").
 
 ## Fixes
