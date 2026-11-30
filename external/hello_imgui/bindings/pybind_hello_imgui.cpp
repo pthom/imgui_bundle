@@ -235,7 +235,7 @@ void py_init_module_hello_imgui(nb::module_& m)
         },
         nb::arg("data_size") = 0
         )
-        .def_rw("data", &HelloImGui::AssetFileData::data, "")
+        .def_rw("data", &HelloImGui::AssetFileData::data, nb::for_setter(nb::arg("value").none()), "")
         .def_rw("data_size", &HelloImGui::AssetFileData::dataSize, "")
         ;
 
@@ -1466,9 +1466,9 @@ void py_init_module_hello_imgui(nb::module_& m)
         nb::class_<HelloImGui::BackendPointers>
             (m, "BackendPointers", " BackendPointers is a struct that contains optional pointers to the\n backend implementations (for SDL and GLFW).\n\n These pointers will be filled when the application starts, and you can use them\n to customize your application behavior using the selected backend.\n\n Note: If using the Metal, Vulkan or DirectX rendering backend, you can find\n some interesting pointers inside\n     `src/hello_imgui/internal/backend_impls/rendering_metal.h`\n     `src/hello_imgui/internal/backend_impls/rendering_vulkan.h`\n     `src/hello_imgui/internal/backend_impls/rendering_dx11.h`\n     `src/hello_imgui/internal/backend_impls/rendering_dx12.h`")
         .def(nb::init<>()) // implicit default constructor
-        .def_rw("glfw_window", &HelloImGui::BackendPointers::glfwWindow, "GLFWwindow*")
-        .def_rw("sdl_window", &HelloImGui::BackendPointers::sdlWindow, "SDL_Window*")
-        .def_rw("sdl_gl_context", &HelloImGui::BackendPointers::sdlGlContext, "SDL_GLContext")
+        .def_rw("glfw_window", &HelloImGui::BackendPointers::glfwWindow, nb::for_setter(nb::arg("value").none()), "GLFWwindow*")
+        .def_rw("sdl_window", &HelloImGui::BackendPointers::sdlWindow, nb::for_setter(nb::arg("value").none()), "SDL_Window*")
+        .def_rw("sdl_gl_context", &HelloImGui::BackendPointers::sdlGlContext, nb::for_setter(nb::arg("value").none()), "SDL_GLContext")
         ;
 
 

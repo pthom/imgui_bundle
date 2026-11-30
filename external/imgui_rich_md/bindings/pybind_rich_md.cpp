@@ -273,11 +273,11 @@ void py_init_module_rich_md(nb::module_& m)
         .def_rw("code_size_factor", &RichMd::MarkdownFontOptions::codeSizeFactor, " Multiplier for the code font size, relative to regularSize (0.1 at least): inline code, and the code blocks\n when codeBlockSizeFactor is negative")
         .def_rw("code_block_size_factor", &RichMd::MarkdownFontOptions::codeBlockSizeFactor, "Multiplier for the font size of the code blocks, relative to regularSize. Negative: codeSizeFactor")
         .def_rw("merge_fonts", &RichMd::MarkdownFontOptions::mergeFonts, " Fonts merged into every markdown font (asset paths), e.g. an icon or a CJK font.\n Since Dear ImGui 1.92 glyphs are loaded on demand, so merging a large font costs nothing until it is used.")
-        .def_rw("regular_font", &RichMd::MarkdownFontOptions::regularFont, "")
-        .def_rw("bold_font", &RichMd::MarkdownFontOptions::boldFont, "")
-        .def_rw("italic_font", &RichMd::MarkdownFontOptions::italicFont, "")
-        .def_rw("bold_italic_font", &RichMd::MarkdownFontOptions::boldItalicFont, "")
-        .def_rw("code_font", &RichMd::MarkdownFontOptions::codeFont, "")
+        .def_rw("regular_font", &RichMd::MarkdownFontOptions::regularFont, nb::for_setter(nb::arg("value").none()), "")
+        .def_rw("bold_font", &RichMd::MarkdownFontOptions::boldFont, nb::for_setter(nb::arg("value").none()), "")
+        .def_rw("italic_font", &RichMd::MarkdownFontOptions::italicFont, nb::for_setter(nb::arg("value").none()), "")
+        .def_rw("bold_italic_font", &RichMd::MarkdownFontOptions::boldItalicFont, nb::for_setter(nb::arg("value").none()), "")
+        .def_rw("code_font", &RichMd::MarkdownFontOptions::codeFont, nb::for_setter(nb::arg("value").none()), "")
         ;
 
 

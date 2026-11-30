@@ -802,7 +802,7 @@ void py_init_module_nanovg(nb::module_& m)
         auto pyNsNvgImgui_ClassNvgFramebuffer =
             nb::class_<NvgImgui::NvgFramebuffer>
                 (pyNsNvgImgui, "NvgFramebuffer", " NvgFramebuffer: a framebuffer that can be used by NanoVG + ImGui\n Internally stored inside the renderer backend (e.g. OpenGL)\n Note: this class can be instantiated only after a valid renderer backend (OpenGL) has been created")
-            .def_rw("vg", &NvgImgui::NvgFramebuffer::vg, "")
+            .def_rw("vg", &NvgImgui::NvgFramebuffer::vg, nb::for_setter(nb::arg("value").none()), "")
             .def_rw("width", &NvgImgui::NvgFramebuffer::Width, "")
             .def_rw("height", &NvgImgui::NvgFramebuffer::Height, "")
             .def_rw("nvg_image_flags", &NvgImgui::NvgFramebuffer::NvgImageFlags, "")
