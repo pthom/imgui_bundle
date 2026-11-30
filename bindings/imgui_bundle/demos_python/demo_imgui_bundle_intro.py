@@ -1918,7 +1918,7 @@ def _init_markdown_editor():
     global _markdown_text_editor, _markdown_editor_initialized
     _markdown_text_editor = ed.TextEditor()
     _markdown_text_editor.set_text(_MARKDOWN_SAMPLE)
-    _markdown_text_editor.set_language(ed.TextEditor.Language.markdown())
+    _markdown_text_editor.set_language(ed.TextEditor.lookup_language("Markdown"))
     _markdown_editor_initialized = True
 
 
@@ -2080,8 +2080,8 @@ def _haiku_init() -> None:
     global _haiku_app
     _haiku_app = {"__name__": "haiku_implot_heart"}  # not "__main__": the code defines gui(), and does not run it
     exec(_HAIKU_PYTHON, _haiku_app)
-    for code, language in ((_HAIKU_PYTHON, ed.TextEditor.Language.python()),
-                           (_HAIKU_CPP, ed.TextEditor.Language.cpp())):
+    for code, language in ((_HAIKU_PYTHON, ed.TextEditor.lookup_language("Python")),
+                           (_HAIKU_CPP, ed.TextEditor.lookup_language("C++"))):
         editor = ed.TextEditor()
         editor.set_text(code)
         editor.set_language(language)
@@ -2245,8 +2245,8 @@ _gallery_snippet = 0  # on a phone: the one snippet shown
 def _init_gallery():
     global _gallery_initialized
     for lang_idx, lang_def in enumerate([
-        ed.TextEditor.Language.python(),
-        ed.TextEditor.Language.cpp(),
+        ed.TextEditor.lookup_language("Python"),
+        ed.TextEditor.lookup_language("C++"),
     ]):
         for _, py_code, cpp_code in _GALLERY_SNIPPETS:
             code = py_code if lang_idx == 0 else cpp_code

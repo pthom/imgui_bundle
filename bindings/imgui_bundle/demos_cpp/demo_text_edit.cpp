@@ -86,7 +86,7 @@ namespace
                     ed.SetText(ExtractFunctionSource(gCppContent, std::string("void ") + cppFuncName + "()", "// ===="));
                 else
                     ed.SetText(ExtractFunctionSource(gPythonContent, std::string("def ") + pyFuncName + "(", "# ===="));
-                ed.SetLanguage(lang == 0 ? TextEditor::Language::Cpp() : TextEditor::Language::Python());
+                ed.SetLanguage(lang == 0 ? TextEditor::LookupLanguage("C++") : TextEditor::LookupLanguage("Python"));
                 ed.SetReadOnlyEnabled(true);
                 ed.SetCaretsVisible(false);
             }
@@ -116,7 +116,7 @@ void DemoBasicEditor()
     {
         LoadFileContents();
         editor.SetText(gCppContent);
-        editor.SetLanguage(TextEditor::Language::Cpp());
+        editor.SetLanguage(TextEditor::LookupLanguage("C++"));
         initialized = true;
     }
 
@@ -138,12 +138,12 @@ void DemoBasicEditor()
     {
         const TextEditor::Language* langs[] = {
             nullptr,
-            TextEditor::Language::Cpp(), TextEditor::Language::C(),
-            TextEditor::Language::Python(), TextEditor::Language::Glsl(),
-            TextEditor::Language::Hlsl(), TextEditor::Language::Lua(),
-            TextEditor::Language::Sql(), TextEditor::Language::AngelScript(),
-            TextEditor::Language::Cs(), TextEditor::Language::Json(),
-            TextEditor::Language::Markdown()
+            TextEditor::LookupLanguage("C++"), TextEditor::LookupLanguage("C"),
+            TextEditor::LookupLanguage("Python"), TextEditor::LookupLanguage("GLSL"),
+            TextEditor::LookupLanguage("HLSL"), TextEditor::LookupLanguage("Lua"),
+            TextEditor::LookupLanguage("SQL"), TextEditor::LookupLanguage("AngelScript"),
+            TextEditor::LookupLanguage("C#"), TextEditor::LookupLanguage("JSON"),
+            TextEditor::LookupLanguage("Markdown")
         };
         editor.SetLanguage(langs[langIdx]);
     }
@@ -199,7 +199,7 @@ void DemoChangeCallback()
     if (!initialized)
     {
         editor.SetText("Edit this text to see the change callback in action.\n\nTry typing, deleting, or pasting.\n");
-        editor.SetLanguage(TextEditor::Language::Cpp());
+        editor.SetLanguage(TextEditor::LookupLanguage("C++"));
         editor.SetChangeCallback([&]()
         {
             changeCount++;
@@ -336,7 +336,7 @@ void DemoDecoratorsAndContextMenus()
             "    return 0;\n"
             "}\n"
         );
-        editor.SetLanguage(TextEditor::Language::Cpp());
+        editor.SetLanguage(TextEditor::LookupLanguage("C++"));
 
         // Markers: persistent colored bands in the gutter / text background,
         // with built-in tooltips on hover (no callback needed for the tooltip).
@@ -533,7 +533,7 @@ void DemoTextDiff()
             "}\n";
 
         diff.SetText(left, right);
-        diff.SetLanguage(TextEditor::Language::Cpp());
+        diff.SetLanguage(TextEditor::LookupLanguage("C++"));
         initialized = true;
     }
 
@@ -579,7 +579,7 @@ void DemoEditorWithMenus()
             "    return x;\n"
             "}\n"
         );
-        editor.SetLanguage(TextEditor::Language::Cpp());
+        editor.SetLanguage(TextEditor::LookupLanguage("C++"));
         initialized = true;
     }
 
@@ -714,7 +714,7 @@ void DemoMultiCursor()
             "value = value - 1;\n"
             "std::cout << value << value << value << std::endl;\n"
         );
-        editor.SetLanguage(TextEditor::Language::Cpp());
+        editor.SetLanguage(TextEditor::LookupLanguage("C++"));
         initialized = true;
     }
 

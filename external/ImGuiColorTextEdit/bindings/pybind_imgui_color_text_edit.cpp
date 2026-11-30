@@ -288,29 +288,15 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
         auto pyClassTextEditor_ClassLanguage =
             nb::class_<TextEditor::Language>
                 (pyClassTextEditor, "Language", "language support")
-            .def(nb::init<>()) // implicit default constructor
-            .def_static("c",
-                &TextEditor::Language::C, nb::rv_policy::reference)
-            .def_static("cpp",
-                &TextEditor::Language::Cpp, nb::rv_policy::reference)
-            .def_static("cs",
-                &TextEditor::Language::Cs, nb::rv_policy::reference)
-            .def_static("angel_script",
-                &TextEditor::Language::AngelScript, nb::rv_policy::reference)
-            .def_static("lua",
-                &TextEditor::Language::Lua, nb::rv_policy::reference)
-            .def_static("python",
-                &TextEditor::Language::Python, nb::rv_policy::reference)
-            .def_static("glsl",
-                &TextEditor::Language::Glsl, nb::rv_policy::reference)
-            .def_static("hlsl",
-                &TextEditor::Language::Hlsl, nb::rv_policy::reference)
-            .def_static("json",
-                &TextEditor::Language::Json, nb::rv_policy::reference)
-            .def_static("markdown",
-                &TextEditor::Language::Markdown, nb::rv_policy::reference)
-            .def_static("sql",
-                &TextEditor::Language::Sql, nb::rv_policy::reference)
+            .def("__init__", [](TextEditor::Language * self, std::string name = std::string())
+            {
+                new (self) TextEditor::Language();  // placement new
+                auto r_ctor_ = self;
+                r_ctor_->name = name;
+            },
+            nb::arg("name") = std::string()
+            )
+            .def_rw("name", &TextEditor::Language::name, "name of the language")
             ;
         auto pyClassTextEditor_ClassLineBreakConfig =
             nb::class_<TextEditor::LineBreakConfig>

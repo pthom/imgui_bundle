@@ -73,7 +73,7 @@ $$
         MarkdownEditor()
         {
             editor.SetText(markdown);
-            editor.SetLanguage(TextEditor::Language::Markdown());
+            editor.SetLanguage(TextEditor::LookupLanguage("Markdown"));
             editor.SetWordWrapEnabled(true);
             editor.SetShowWhitespacesEnabled(false);  // prose, not code: no dots for the spaces
             // Called after each change: the preview reads the new text (GetText() makes a copy: not at every frame)

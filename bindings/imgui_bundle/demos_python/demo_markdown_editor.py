@@ -66,7 +66,7 @@ class MarkdownEditor:
         self.editor = TextEditor()
         self.markdown = SAMPLE  # what the preview shows: a copy of the editor's text
         self.editor.set_text(self.markdown)
-        self.editor.set_language(TextEditor.Language.markdown())
+        self.editor.set_language(TextEditor.lookup_language("Markdown"))
         self.editor.set_word_wrap_enabled(True)
         self.editor.set_show_whitespaces_enabled(False)  # prose, not code: no dots for the spaces
         # Called after each change: the preview reads the new text (get_text() makes a copy: not at every frame)

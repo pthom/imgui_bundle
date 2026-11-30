@@ -46,7 +46,7 @@ def _show_source_toggle(func: Callable[..., Any]) -> None:
             source = textwrap.dedent(inspect.getsource(func))
             editor = TextEditor()
             editor.set_text(source)
-            editor.set_language(TextEditor.Language.python())
+            editor.set_language(TextEditor.lookup_language("Python"))
             editor.set_read_only_enabled(True)
             editor.set_carets_visible(False)
             _source_editors[func_name] = editor
@@ -71,7 +71,7 @@ def demo_basic_editor():
         with open(__file__, encoding="utf8") as f:
             code = f.read()
         statics.editor.set_text(code)
-        statics.editor.set_language(TextEditor.Language.python())
+        statics.editor.set_language(TextEditor.lookup_language("Python"))
         statics.initialized = True
     editor = statics.editor
 
@@ -91,12 +91,12 @@ def demo_basic_editor():
     if changed:
         langs = [
             None,
-            TextEditor.Language.cpp(), TextEditor.Language.c(),
-            TextEditor.Language.python(), TextEditor.Language.glsl(),
-            TextEditor.Language.hlsl(), TextEditor.Language.lua(),
-            TextEditor.Language.sql(), TextEditor.Language.angel_script(),
-            TextEditor.Language.cs(), TextEditor.Language.json(),
-            TextEditor.Language.markdown(),
+            TextEditor.lookup_language("C++"), TextEditor.lookup_language("C"),
+            TextEditor.lookup_language("Python"), TextEditor.lookup_language("GLSL"),
+            TextEditor.lookup_language("HLSL"), TextEditor.lookup_language("Lua"),
+            TextEditor.lookup_language("SQL"), TextEditor.lookup_language("AngelScript"),
+            TextEditor.lookup_language("C#"), TextEditor.lookup_language("JSON"),
+            TextEditor.lookup_language("Markdown"),
         ]
         editor.set_language(langs[statics.lang_idx])
 
@@ -150,7 +150,7 @@ def demo_change_callback():
     if not statics.initialized:
         statics.editor = TextEditor()
         statics.editor.set_text("Edit this text to see the change callback in action.\n\nTry typing, deleting, or pasting.\n")
-        statics.editor.set_language(TextEditor.Language.python())
+        statics.editor.set_language(TextEditor.lookup_language("Python"))
         statics.editor.set_change_callback(lambda: setattr(statics, 'change_count', statics.change_count + 1), 200)
         statics.initialized = True
     editor = statics.editor
@@ -253,7 +253,7 @@ def demo_decorators_and_context_menus():
             'if __name__ == "__main__":\n'
             "    main()\n"
         )
-        statics.editor.set_language(TextEditor.Language.python())
+        statics.editor.set_language(TextEditor.lookup_language("Python"))
 
         # Markers: persistent colored bands in the gutter / text background,
         # with built-in tooltips on hover (no callback needed for the tooltip).
@@ -460,7 +460,7 @@ def demo_text_diff():
         )
         statics.diff = TextDiff()
         statics.diff.set_text(left, right)
-        statics.diff.set_language(TextEditor.Language.python())
+        statics.diff.set_language(TextEditor.lookup_language("Python"))
         statics.initialized = True
 
     changed, statics.side_by_side = imgui.checkbox("Side by side", statics.side_by_side)
@@ -500,7 +500,7 @@ def demo_editor_with_menus():
             "    pi = math.pi\n"
             "    return x\n"
         )
-        statics.editor.set_language(TextEditor.Language.python())
+        statics.editor.set_language(TextEditor.lookup_language("Python"))
         statics.initialized = True
     editor = statics.editor
 
@@ -649,7 +649,7 @@ def demo_multi_cursor():
                 "value = value - 1\n"
                 "print(value, value, value)\n"
             )
-            statics.editor.set_language(TextEditor.Language.python())
+            statics.editor.set_language(TextEditor.lookup_language("Python"))
             statics.initialized = True
 
     def _gui_select_occurrences():

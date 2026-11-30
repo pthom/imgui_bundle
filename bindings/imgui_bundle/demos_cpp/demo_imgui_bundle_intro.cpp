@@ -2104,7 +2104,7 @@ flowchart LR
         {
             if (!editor)
             {
-                editor = MakeCodeEditor(SAMPLE, TextEditor::Language::Markdown());
+                editor = MakeCodeEditor(SAMPLE, TextEditor::LookupLanguage("Markdown"));
             }
             float em = HelloImGui::EmSize(), gap = em * 0.5f;
             if (IsSmallScreen())  // one panel at a time
@@ -2289,8 +2289,8 @@ int main() {
 
         void Init()
         {
-            for (auto [code, language] : {std::pair{CODE_PYTHON, TextEditor::Language::Python()},
-                                          std::pair{CODE_CPP, TextEditor::Language::Cpp()}})
+            for (auto [code, language] : {std::pair{CODE_PYTHON, TextEditor::LookupLanguage("Python")},
+                                          std::pair{CODE_CPP, TextEditor::LookupLanguage("C++")}})
             {
                 auto editor = MakeCodeEditor(code, language);
                 editor->SetReadOnlyEnabled(true);
@@ -2555,8 +2555,8 @@ ImGui::Combo("Fruit", &choice, "Apple\0Banana\0Cherry\0");)code"},
                 for (int l = 0; l < 2; l++)
                     for (const auto& snippet : SNIPPETS)
                         editors[l].push_back(MakeCodeEditor(l == 0 ? snippet.pythonCode : snippet.cppCode,
-                                                            l == 0 ? TextEditor::Language::Python()
-                                                                   : TextEditor::Language::Cpp()));
+                                                            l == 0 ? TextEditor::LookupLanguage("Python")
+                                                                   : TextEditor::LookupLanguage("C++")));
             float em = HelloImGui::EmSize();
             bool narrow = IsSmallScreen();
             float topY = ImGui::GetCursorPosY();  // contentSize starts here (below the title card)

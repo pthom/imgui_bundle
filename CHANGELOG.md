@@ -23,6 +23,10 @@ Dear ImGui 1.93.1, touch screens in any Dear ImGui app, and ImGuiKit, a new libr
   - `pinch_interrupts_widgets` is gone: a widget that holds a finger keeps it;
   - the enums `hello_imgui.TouchScrollMode` and `TouchPinchMode` are gone;
   - in C++: `runnerParams.touchConfig.ScrollMode = ImGuiTouchScrollMode_Always`.
+- ImGuiColorTextEdit: the languages come from a registry, by their names. Its author removed the shortcuts:
+  - `editor.set_language(TextEditor.Language.python())` becomes `editor.set_language(TextEditor.lookup_language("Python"))`;
+  - in C++: `editor.SetLanguage(TextEditor::LookupLanguage("C++"))`;
+  - the names: `TextEditor.get_registered_languages()`. An unknown name gives None (no highlighting).
 - ImGuiColorTextEdit: three methods are renamed by its author:
   - `set_language_change_callback()` becomes `set_language_changed_callback()`;
   - `set/get_line_number_left_margin()` become `set/get_left_margin()`;
@@ -115,8 +119,7 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 
 ### ImGuiColorTextEdit
 
-- On its author's latest version: a language registry (`TextEditor.lookup_language("Python")`), and the G-code and Julia languages.
-- `TextEditor.Language.python()` and the other shortcuts still work ([goossens/ImGuiColorTextEdit#111](https://github.com/goossens/ImGuiColorTextEdit/pull/111)).
+- On its author's latest version: a language registry (`TextEditor.lookup_language("Python")`), and the G-code and Julia languages. See [Breaking changes](#breaking-changes).
 
 ### Other libraries
 

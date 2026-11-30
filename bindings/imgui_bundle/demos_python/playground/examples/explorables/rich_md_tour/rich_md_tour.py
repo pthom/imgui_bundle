@@ -138,7 +138,7 @@ class PageGeometry:
 app_state = AppState()
 page = PageGeometry()
 editor = ed.TextEditor()
-editor.set_language(ed.TextEditor.Language.markdown())
+editor.set_language(ed.TextEditor.lookup_language("Markdown"))
 editor.set_show_line_numbers_enabled(False)
 editor.set_show_whitespaces_enabled(False)
 editor.set_word_wrap_enabled(True)

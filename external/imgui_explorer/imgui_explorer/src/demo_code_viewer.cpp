@@ -1105,8 +1105,8 @@ namespace
         TextEditor& editor = isPython ? cf.pyEditor : cf.cppEditor;
         editor.SetText(content);
         editor.SetLanguage(isPython
-            ? TextEditor::Language::Python()
-            : TextEditor::Language::Cpp());
+            ? TextEditor::LookupLanguage("Python")
+            : TextEditor::LookupLanguage("C++"));
         editor.SetReadOnlyEnabled(true);
         editor.SetShowLineNumbersEnabled(true);
         editor.SetShowWhitespacesEnabled(false);

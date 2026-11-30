@@ -12,14 +12,14 @@ def test_set_language_none() -> None:
 
     editor = TextEditor()
     assert editor.get_language() is None
-    editor.set_language(TextEditor.Language.python())
+    editor.set_language(TextEditor.lookup_language("Python"))
     assert editor.get_language_name() == "Python"
     editor.set_language(None)
     assert not editor.has_language()
     assert editor.get_language() is None
 
     diff = TextDiff()
-    diff.set_language(TextEditor.Language.cpp())
+    diff.set_language(TextEditor.lookup_language("C++"))
     assert diff.get_language() is not None
     diff.set_language(None)
     assert diff.get_language() is None

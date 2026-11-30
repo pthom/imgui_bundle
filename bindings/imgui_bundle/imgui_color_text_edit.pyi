@@ -1367,54 +1367,11 @@ class TextEditor:
     # struct Language    /* original C++ signature */
     class Language:
         """ language support"""
-        # predefined language definitions (shortcuts for LookupLanguage, kept for compatibility)
-        # they return None if the language was removed from TextEditorLanguages.h
-        # static inline const Language* C();    /* original C++ signature */
-        @staticmethod
-        def c() -> TextEditor.Language:
-            pass
-        # static inline const Language* Cpp();    /* original C++ signature */
-        @staticmethod
-        def cpp() -> TextEditor.Language:
-            pass
-        # static inline const Language* Cs();    /* original C++ signature */
-        @staticmethod
-        def cs() -> TextEditor.Language:
-            pass
-        # static inline const Language* AngelScript();    /* original C++ signature */
-        @staticmethod
-        def angel_script() -> TextEditor.Language:
-            pass
-        # static inline const Language* Lua();    /* original C++ signature */
-        @staticmethod
-        def lua() -> TextEditor.Language:
-            pass
-        # static inline const Language* Python();    /* original C++ signature */
-        @staticmethod
-        def python() -> TextEditor.Language:
-            pass
-        # static inline const Language* Glsl();    /* original C++ signature */
-        @staticmethod
-        def glsl() -> TextEditor.Language:
-            pass
-        # static inline const Language* Hlsl();    /* original C++ signature */
-        @staticmethod
-        def hlsl() -> TextEditor.Language:
-            pass
-        # static inline const Language* Json();    /* original C++ signature */
-        @staticmethod
-        def json() -> TextEditor.Language:
-            pass
-        # static inline const Language* Markdown();    /* original C++ signature */
-        @staticmethod
-        def markdown() -> TextEditor.Language:
-            pass
-        # static inline const Language* Sql();    /* original C++ signature */
-        @staticmethod
-        def sql() -> TextEditor.Language:
-            pass
-        def __init__(self) -> None:
-            """Auto-generated default constructor"""
+        # std::string name;    /* original C++ signature */
+        # name of the language
+        name: str
+        def __init__(self, name: str = "") -> None:
+            """Auto-generated default constructor with named params"""
             pass
 
     # void SetLanguage(const Language* language);    /* original C++ signature */
@@ -1447,13 +1404,13 @@ class TextEditor:
 
     # static const Language* LookupLanguage(const std::string& name);    /* original C++ signature */
     @staticmethod
-    def lookup_language(name: str) -> TextEditor.Language:
+    def lookup_language(name: str) -> Optional[TextEditor.Language]:
         """ return the named language definition or None if name is unknown"""
         pass
 
     # static const Language* LookupLanguageByExtension(const std::string& extension);    /* original C++ signature */
     @staticmethod
-    def lookup_language_by_extension(extension: str) -> TextEditor.Language:
+    def lookup_language_by_extension(extension: str) -> Optional[TextEditor.Language]:
         """ return the language definition based on a file extension or None if the extension is unknown"""
         pass
 
