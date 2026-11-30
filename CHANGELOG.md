@@ -43,6 +43,9 @@ Dear ImGui 1.93.1, touch screens in any Dear ImGui app, and ImGuiKit, a new libr
 - Typing: the getters that may return None are typed `Optional`, so mypy asks for the check:
   - `imgui.table_get_sort_specs()`: None when the table is not sortable;
   - the current context getters (`imgui.get_current_context()`, and the same in implot, implot3d, rich_md and the node editor) ([#512](https://github.com/pthom/imgui_bundle/issues/512)).
+- NanoVG: the functions that took a C array as one number are fixed or gone:
+  - the transforms take and return lists of 6 floats: `xform = nanovg.transform_rotate(0.5)`, `nanovg.current_transform(ctx)`; `transform_inverse()` returns None for a singular transform;
+  - `create_font_mem()`, `create_font_mem_at_index()`, `create_image_mem()`, `create_image_rgba()` and `update_image()` are gone: load fonts and images from files.
 
 ## Libraries
 
