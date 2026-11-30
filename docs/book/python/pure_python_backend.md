@@ -20,6 +20,23 @@ See [examples](https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bu
 * example_python_backend_sdl3.py
 * example_python_backend_wgpu.py
 
+## pygame or pygame-ce
+
+The pygame backend works with both pygame and pygame-ce, its community edition:
+* `pip install pygame-ce`: wheels for Python 3.10 and later, 3.14 included. `imgui-bundle[full]` installs it from Python 3.14.
+* `pip install pygame`: still supported. Its wheels stop at Python 3.13, where `imgui-bundle[full]` installs it.
+
+pygame-ce will likely become the default soon.
+
+Both provide the same `import pygame`: install only one of them in an environment. pip does not warn when both are there, and uninstalling one then breaks the other. To switch:
+
+```bash
+pip uninstall pygame pygame-ce
+pip install pygame-ce   # or pygame
+```
+
+Before switching, check that no other package of the environment needs the other one: for example, pygame-gui requires pygame-ce, and pygame-menu requires pygame.
+
 :::{note}
 Some other python libraries also provide ImGui integration, using Dear ImGui Bundle.
 

@@ -91,7 +91,7 @@ The demo tour (A5) covers each library at least once. The paths are under `bindi
 | The test engine, `immapp.testing` | `demos_immapp/demo_testengine.py`, `demo_immapp_testing.py` | |
 | Hello ImGui: docking, assets, fonts, power save, an OpenGL background | `demos_immapp/demo_docking.py`, `demo_assets_addons.py`, `demo_chinese_font.py`, `demo_powersave.py`, `demo_custom_background.py` | PyOpenGL |
 | Python specifics | `demos_python_specifics/demo_run_async.py`, `demo_pydantic.py`, `demo_python_context_manager.py`, `demo_glfw_window_manip.py` | pydantic, glfw |
-| The pure Python backends (Full path) | `python_backends/examples/example_python_backend_{glfw3,sdl2,sdl3,pyglet,pygame,wgpu}.py`, `example_python_backend_glfw3_imgui_kit.py` | glfw, PyOpenGL, pysdl2, pysdl3, pyglet, pygame, wgpu |
+| The pure Python backends (Full path) | `python_backends/examples/example_python_backend_{glfw3,sdl2,sdl3,pyglet,pygame,wgpu}.py`, `example_python_backend_glfw3_imgui_kit.py` | glfw, PyOpenGL, pysdl2, pysdl3, pyglet, pygame (pygame-ce from Python 3.14), wgpu |
 | Jupyter, `immapp.nb` (Full path) | `demos_python/notebooks/test_immapp_nb.ipynb`, with `jupyter nbconvert --execute` | jupyter |
 
 The backend examples run their own loop: run them with a timeout (5 s), and look for a traceback.

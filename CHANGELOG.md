@@ -140,6 +140,10 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 - The setters whose C++ accepts a null pointer take None: the context setters (`imgui.set_current_context(None)`...), `push_font(None)`, `set_state_storage()`, `focus_window()` ([#512](https://github.com/pthom/imgui_bundle/issues/512)).
 - The pure-Python backends (glfw, sdl2, sdl3, pygame, pyglet): without PyOpenGL, their import says so, with `pip install PyOpenGL`. It said "No module named 'OpenGL'".
 - The extras `glfw`, `sdl2`, `sdl3` and `pyglet` install PyOpenGL, which their pure-Python backend needs (`pip install "imgui-bundle[pyglet]"`).
+- The extras `opengl`, `glfw`, `sdl2`, `sdl3`, `pyglet` and `all_backends` install numpy: the OpenGL backends upload the textures with it. Without it, they stopped at the first frame.
+- pygame-ce, the community edition of pygame, from Python 3.14: the extras `full` and `all_backends` install it there, since pygame has no wheel for 3.14.
+  - pygame is still supported, and these extras keep it on Python 3.11 to 3.13. pygame-ce will likely become the default soon.
+  - Both provide `import pygame`: install only one of them in an environment. To switch, `pip uninstall pygame pygame-ce`, then install the one you want. See [Pure Python backends](https://imgui-bundle.pages.dev/doc/python/pure-python-backend/).
 
 ## C++
 
