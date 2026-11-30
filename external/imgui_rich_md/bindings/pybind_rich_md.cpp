@@ -317,6 +317,7 @@ void py_init_module_rich_md(nb::module_& m)
         .def_rw("can_use_child_windows", &RichMd::MarkdownCallbacks::CanUseChildWindows, " CanUseChildWindows: callback that tells whether child windows can be used at this moment (empty by default,\n which means yes).\n Code blocks are rendered inside a child window. Where child windows do not work (e.g. inside the canvas of\n imgui-node-editor), return False: code blocks are then rendered as inline code.\n ImmApp fills it when the node editor is available.")
         .def_rw("on_wiki_link", &RichMd::MarkdownCallbacks::OnWikiLink, " OnWikiLink: a wikilink [[target]] or [[target|label]] was clicked. Wikilinks are parsed only\n when this callback is set.")
         .def_rw("on_heading", &RichMd::MarkdownCallbacks::OnHeading, " OnHeading: called after each heading is rendered, with its level (1 to 6) and its text\n (without markup): for a table of contents, or scrolling to an anchor.")
+        .def_rw("on_context_menu", &RichMd::MarkdownCallbacks::OnContextMenu, " OnContextMenu: adds the application's items (ImGui::MenuItem...) at the end of the menu of a right click on\n the text, below a separator. For an application whose own menu would otherwise open only beside the text.")
         ;
 
     // Static storage for the Python download callable (prevents crash at exit)
