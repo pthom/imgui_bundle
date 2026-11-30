@@ -3,6 +3,7 @@
 Spawns the bridge server as a subprocess, connects a TerminalView through the
 demo's WebSocketTransport, and checks a command round-trips (POSIX only).
 """
+import os
 import shutil
 import socket
 import subprocess
@@ -50,9 +51,12 @@ def test_websocket_roundtrip() -> None:
     from imgui_bundle.imgui_terminal import TerminalView
 
     port = _free_port()
+    # A neutral shell: the user's own (its startup files, an update prompt) may swallow the first keys
+    shell_env = {k: v for k, v in os.environ.items() if k != "ENV"} | {"SHELL": "/bin/sh", "PS1": "$ "}
     server = subprocess.Popen(
         [sys.executable, str(_DEMOS / "pty_bridge_server.py"),
-         "--host", "127.0.0.1", "--port", str(port)])
+         "--host", "127.0.0.1", "--port", str(port)],
+        env=shell_env)
     try:
         view = TerminalView(cols=80, rows=24)
         transport = ws_demo.WebSocketTransport(f"ws://127.0.0.1:{port}")
@@ -66,7 +70,7 @@ def test_websocket_roundtrip() -> None:
             def display() -> str:
                 return "\n".join(view.screen.display)
 
-            # wait for the shell prompt before sending (zsh init must finish)
+            # wait for the shell prompt before sending
             assert _wait_for(lambda: display().strip() != ""), "no prompt"
             view.on_input(b"echo ws_roundtrip_$((6*7))\n")
             assert _wait_for(lambda: "ws_roundtrip_42" in display()), display()
