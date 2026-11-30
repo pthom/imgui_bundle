@@ -5,6 +5,8 @@ the renderer decides the sampling: `set_sampler_nearest()` asks it for sharp pix
 own filter, which the renderer ignores, unless `set_sampler_from_tex()` gives it back.
 """
 
+from typing import Optional
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -38,15 +40,21 @@ def make_heatmap() -> NDArray[np.uint8]:
 
 
 # The renderer backend (OpenGL, Metal, Vulkan, WebGL...) uploads it at the end of the frame that creates it
-heatmap_texture = imgui.ImTextureData()
+heatmap_texture: Optional[imgui.ImTextureData] = None
 
 
 def heatmap_texture_ref() -> imgui.ImTextureRef:
-    # "destroyed": not created yet, or destroyed with the renderer of a previous run
-    if heatmap_texture.status == imgui.ImTextureStatus.destroyed:
+    global heatmap_texture
+    # A texture belongs to one app (its Dear ImGui context and its renderer). Each app makes its own: a notebook may
+    # run this demo several times
+    context = imgui.get_current_context()
+    assert context is not None  # gui() runs inside an app
+    if heatmap_texture is None or not any(texture is heatmap_texture for texture in context.user_textures):
+        heatmap_texture = imgui.ImTextureData()
         heatmap_texture.create(imgui.ImTextureFormat.rgba32, HEATMAP_PIXELS, HEATMAP_PIXELS)
         heatmap_texture.get_pixels_array()[:] = make_heatmap().ravel()
         imgui.internal.register_user_texture(heatmap_texture)
+        opengl_heart_ids.clear()  # the OpenGL textures of a previous app went with its OpenGL context
     return heatmap_texture.get_tex_ref()
 
 

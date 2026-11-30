@@ -81,4 +81,6 @@ def test_sampler_from_tex(tmp_path) -> None:  # type: ignore[no-untyped-def]
 def test_demo_runs(tmp_path) -> None:  # type: ignore[no-untyped-def]
     from imgui_bundle.demos_python.demos_immapp import demo_sampler_callbacks
 
-    testing.capture_final_frame(demo_sampler_callbacks.gui, tmp_path / "demo.png", with_markdown=True)
+    # Twice: each app makes its own textures (a notebook may run the demo several times)
+    for i in range(2):
+        testing.capture_final_frame(demo_sampler_callbacks.gui, tmp_path / f"demo_{i}.png", with_markdown=True)
