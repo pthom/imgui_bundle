@@ -123,6 +123,7 @@ The commands are recipes of the `justfile`: `just --list` shows them by group, e
 | Web site | `cf_deploy_all_in_one` (or `cf_stage_prepare`, `cf_stage`, `cf_deploy`), `cf_serve_local`, `site_recrawl <url>...` (search engines) | `cloudflare_deploy.md` |
 | The demos' API (a Cloudflare Worker, deployed apart) | `demo_julia_points_check`, `demo_julia_points_dev`, `demo_julia_points_deploy` | `cloudflare_deploy.md` ("The demos' API") |
 | PyPI release | (CI) | `pypi_deploy.md`, `release_validation.md` (the checks) |
+| Release checks | `release_smoke <run_id>` (the wheels of a CI run, on the Mac, the VMs, a PC) | `release_validation.md` |
 
 Skills (procedures for agents, in the SKILL.md format) are in `.claude/skills/`: screenshots of a GUI (`screenshot-imgui-bundle`) and driving it with the test engine (`interact-and-screenshot`), the web builds in a browser (`screenshot-web-demos`), the bindings (`regenerate-bindings`, `customize-bindings`), the forks (`fork-maintenance`). An agent that does not load them by itself can read the one a task needs.
 

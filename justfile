@@ -250,6 +250,17 @@ cibuild_docker_manylinux:
 
 
 # ==============================================================
+# Release checks (docs/book/devel_docs/release_validation.md)
+# ==============================================================
+
+# The smoke test of a Wheels run's wheels on this Mac (`--python 3.11`, `--vms`), or of PyPI's (`--from-pypi <version>`)
+[group('release')]
+[positional-arguments]
+release_smoke *args:
+    python -u ci_scripts/release_checks/release_smoke.py "$@"
+
+
+# ==============================================================
 # Documentation
 # ==============================================================
 

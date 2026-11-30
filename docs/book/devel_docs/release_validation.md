@@ -65,10 +65,10 @@ From the CI's artifacts (the wheels of the commit to tag), before the tag.
 
 | Id | Check | Who | Time | Path | How |
 |---|---|---|---|---|---|
-| A1 | The smoke test: the imports, the new APIs, one frame of RichMd, ImPlot, immvision and the node editor, the Explorer in the dark and light themes. On macOS, Windows ARM64, Linux ARM64 | Agent, VMs | 10 min | Fast | `just release_smoke <run_id>` (to come) |
-| A2 | The same smoke test on x86_64: Windows and Linux | x86_64 PC | 5 min | Fast | one command per OS, printed by the recipe |
+| A1 | The smoke test: the imports, the new APIs, one frame of RichMd, ImPlot, immvision and the node editor, the Explorer in the dark and light themes. On macOS, Windows ARM64, Linux ARM64 | Agent, VMs | 10 min | Fast | `just release_smoke <run_id> --vms` (`--vms`: the Parallels VMs) |
+| A2 | The same smoke test on x86_64: Windows and Linux | x86_64 PC | 5 min | Fast | one command per OS, printed by `just release_smoke <run_id>` |
 | A3 | The non-GUI tests against the installed macOS wheel, which the CI does not test. Run them from a folder where `bindings/` is not importable | Agent | 5 min | Fast | until `test-skip` goes |
-| A4 | The smoke test with the oldest and newest Pythons (3.11, 3.15) | Agent | 5 min | Fast | `just release_smoke <run_id> --python 3.11` (to come) |
+| A4 | The smoke test with the oldest and newest Pythons (3.11, 3.15) | Agent | 5 min | Fast | `just release_smoke <run_id> --python 3.11`, then `--python 3.15` |
 | A5 | The demo tour: each demo below runs a few frames, hidden, and is captured | Agent | 5 min | Fast; the backends and Jupyter: Full | a GUI test of `tests/tests_python_gui/` (to come) |
 | A6 | Hands-on use of the Explorer: drag a plot and a node, type in the text editor, dock a window out (viewports), on a high DPI screen | By hand | 10 min | Full | `demo_imgui_bundle` |
 | A7 | The wheel's contents against the last release: the file list (stubs, `py.typed`, assets, demos) and the size | Agent | 3 min | Fast | `just wheel_diff <old version>` (to come) |
@@ -203,7 +203,7 @@ Within an hour of the uploads to PyPI:
 | Id | Check | Who | Time | Path | How |
 |---|---|---|---|---|---|
 | G1 | PyPI holds every expected file: each platform and Python, musllinux, the sdist, the Pyodide wheel | Agent | 2 min | Fast | PyPI's JSON API, against the CI's artifacts |
-| G2 | `pip install imgui-bundle==<version>` in a fresh venv, then the smoke test | Agent | 3 min | Fast | `just release_smoke --from-pypi` (to come) |
+| G2 | `pip install imgui-bundle==<version>` in a fresh venv, then the smoke test | Agent | 3 min | Fast | `just release_smoke --from-pypi <version>` |
 | G3 | `min_pyodide_app/demo_heart.html` installs the new version from PyPI | Agent | 2 min | Fast | |
 | G4 | The C++ template, pinned to the new tag, builds through a real FetchContent from GitHub | Agent | 15 min | Fast | `_example_integration` (see [PyPI deployment](pypi_deploy.md), step 4) |
 | G5 | The Conan package from the release's archive, and Hello ImGui's vcpkg port | Agent | 20 min | Full | `just conan_create` |

@@ -1,0 +1,26 @@
+# Smoke test of an imgui_bundle wheel on Windows: uv (if missing), a fresh venv, the wheel, then smoke.py.
+# Run in PowerShell: irm __BASE__/run_windows.ps1 | iex
+$ProgressPreference = "SilentlyContinue"
+$Base = "__BASE__"
+$Wheel = "__WHEEL_WIN__"
+$Dir = Join-Path $HOME "imgui_bundle_smoke"
+New-Item -ItemType Directory -Force $Dir | Out-Null
+Set-Location $Dir
+if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+    Write-Host "Installing uv..."
+    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+    $env:Path = "$HOME\.local\bin;$env:Path"
+}
+Write-Host "Downloading the wheel and the script..."
+curl.exe -fsS -o smoke.py "$Base/smoke.py"
+curl.exe -fsS -o $Wheel "$Base/$Wheel"
+if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
+if (Test-Path out) { Remove-Item -Recurse -Force out }
+Write-Host "Making a fresh venv (Python __PYTHON__) and installing..."
+cmd /c "uv venv -q --python __PYTHON__ .venv && uv pip install -q --python .venv\Scripts\python.exe $Wheel numpy"
+Write-Host "Running the smoke tests..."
+cmd /c "set HELLOIMGUI_TEST_HIDDEN_WINDOWS=1&& .venv\Scripts\python.exe -u smoke.py out > smoke.log 2>&1"
+Write-Host ""
+Write-Host "===== $Wheel ====="
+if (Test-Path out\summary.txt) { Get-Content out\summary.txt } else { Write-Host "SMOKE FAILED: no summary, see $Dir\smoke.log"; Get-Content smoke.log -Tail 15 }
+Write-Host "(log and screenshots in $Dir)"

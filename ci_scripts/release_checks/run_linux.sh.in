@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Smoke test of an imgui_bundle wheel on Linux: uv (if missing), a fresh venv, the wheel, then smoke.py.
+# Run in a terminal of a desktop session: curl -fsS __BASE__/run_linux.sh | bash
+BASE="__BASE__"
+WHEEL="__WHEEL_LINUX__"
+DIR="$HOME/imgui_bundle_smoke"
+mkdir -p "$DIR" && cd "$DIR" || exit 1
+UV="$(command -v uv || echo "$HOME/.local/bin/uv")"
+if [ ! -x "$UV" ]; then
+    echo "Installing uv..."
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+echo "Downloading the wheel and the script..."
+curl -fsS -o smoke.py "$BASE/smoke.py" && curl -fsS -o "$WHEEL" "$BASE/$WHEEL" || { echo "SMOKE FAILED: download"; exit 1; }
+rm -rf .venv out
+echo "Making a fresh venv (Python __PYTHON__) and installing..."
+"$UV" venv -q --python __PYTHON__ .venv && "$UV" pip install -q --python .venv/bin/python "$WHEEL" numpy
+echo "Running the smoke tests..."
+HELLOIMGUI_TEST_HIDDEN_WINDOWS=1 .venv/bin/python -u smoke.py out > smoke.log 2>&1
+echo
+echo "===== $WHEEL ====="
+if [ -f out/summary.txt ]; then cat out/summary.txt; else echo "SMOKE FAILED: no summary, see $DIR/smoke.log"; tail -15 smoke.log; fi
+echo "(log and screenshots in $DIR)"
