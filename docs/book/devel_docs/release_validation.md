@@ -69,9 +69,9 @@ From the CI's artifacts (the wheels of the commit to tag), before the tag.
 | A2 | The same smoke test on x86_64: Windows and Linux | x86_64 PC | 5 min | Fast | one command per OS, printed by `just release_smoke <run_id>` |
 | A3 | The non-GUI tests against the installed macOS wheel, which the CI does not test. Run them from a folder where `bindings/` is not importable | Agent | 5 min | Fast | until `test-skip` goes |
 | A4 | The smoke test with the oldest and newest Pythons (3.11, 3.15) | Agent | 5 min | Fast | `just release_smoke <run_id> --python 3.11`, then `--python 3.15` |
-| A5 | The demo tour: each demo below runs a few frames, hidden, and is captured | Agent | 5 min | Fast; the backends and Jupyter: Full | a GUI test of `tests/tests_python_gui/` (to come) |
+| A5 | The demo tour: each demo below runs a few frames, hidden, and is captured | Agent | 5 min | Fast; the backends and Jupyter: Full | `pytest tests/tests_python_gui/test_demo_tour.py`, with `IMGUI_BUNDLE_DEMO_TOUR_CAPTURES=<folder>` for the captures; the CI runs it too |
 | A6 | Hands-on use of the Explorer: drag a plot and a node, type in the text editor, dock a window out (viewports), on a high DPI screen | By hand | 10 min | Full | `demo_imgui_bundle` |
-| A7 | The wheel's contents against the last release: the file list (stubs, `py.typed`, assets, demos) and the size | Agent | 3 min | Fast | `just wheel_diff <old version>` (to come) |
+| A7 | The wheel's contents against the last release: the file list (stubs, `py.typed`, assets, demos) and the size | Agent | 3 min | Fast | `just wheel_diff <old version> <run_id>` |
 | A8 | The sdist installs in a fresh venv on macOS (a full build: run it in the background) | Agent | 20 min | Fast | `pip install imgui_bundle-<version>.tar.gz` |
 
 The demo tour (A5) covers each library at least once. The paths are under `bindings/imgui_bundle/`. A demo with a module-level `gui()` joins the tour by itself.
@@ -169,7 +169,7 @@ The emulators use the computer's keyboard by default: for the keyboard check, tu
 
 | Id | Check | Who | Time | Path | How |
 |---|---|---|---|---|---|
-| E1 | The API against the last release: names added and removed, changed signatures, reordered overloads | Agent | 5 min | Fast | `just api_compare <old version>` (to come) |
+| E1 | The API against the last release: names added and removed, changed signatures, reordered overloads | Agent | 5 min | Fast | `just api_compare <old version>` (`--wheel <file>` for a CI wheel) |
 | E2 | The third party renderers: wgpu-py and fastplotlib, one example each, offscreen | Agent | 10 min | Fast | below; a script (to come) |
 | E3 | fiatlight, against the last release (A/B screenshots) | Agent | 30 min | after a rebase of a tier 1 fork, of immvision or of implot | |
 

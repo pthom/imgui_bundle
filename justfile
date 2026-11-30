@@ -259,6 +259,17 @@ cibuild_docker_manylinux:
 release_smoke *args:
     python -u ci_scripts/release_checks/release_smoke.py "$@"
 
+# The Python API against a version on PyPI: the current Python's imgui_bundle, or a wheel (`--wheel <file>`)
+[group('release')]
+[positional-arguments]
+api_compare old_version *args:
+    python -u ci_scripts/release_checks/api_compare.py "$@"
+
+# The wheels of a CI Wheels run against those of a version on PyPI: the files added and removed, the sizes
+[group('release')]
+wheel_diff old_version run_id:
+    python -u ci_scripts/release_checks/wheel_diff.py {{old_version}} {{run_id}}
+
 
 # ==============================================================
 # Documentation
