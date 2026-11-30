@@ -61,7 +61,7 @@ Each check has a stable id: a release's record ticks them.
 
 ### A. The Python wheels
 
-From the CI's artifacts (the wheels of the commit to tag), before the tag.
+From the CI's artifacts (the wheels of the commit to tag), before the tag. `just release_runs` lists the recent Wheels runs, with the `<run_id>` the recipes below take (only a finished `success` has wheels).
 
 | Id | Check | Who | Time | Path | How |
 |---|---|---|---|---|---|

@@ -253,6 +253,13 @@ cibuild_docker_manylinux:
 # Release checks (docs/book/devel_docs/release_validation.md)
 # ==============================================================
 
+# The recent Wheels runs of the CI: the run id for `release_smoke` and `wheel_diff` (only a finished `success` has wheels)
+[group('release')]
+release_runs limit="8":
+    @gh run list -R pthom/imgui_bundle --workflow Wheels --limit {{limit}} \
+        --json databaseId,status,conclusion,createdAt,headSha,displayTitle \
+        --jq '.[] | [.databaseId, (if .status == "completed" then .conclusion else .status end), (.createdAt | fromdateiso8601 | strflocaltime("%a %d %H:%M")), .headSha[0:8], .displayTitle[0:60]] | @tsv'
+
 # The smoke test of a Wheels run's wheels on this Mac (`--python 3.11`, `--vms`), or of PyPI's (`--from-pypi <version>`)
 [group('release')]
 [positional-arguments]
