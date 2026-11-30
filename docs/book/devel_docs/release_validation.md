@@ -39,8 +39,8 @@ A fork's rebase does not carry the same risk for every library (the forks: [bind
 ## What the CI covers
 
 The workflows are listed in [Testing](testing.md#ci-workflows). In short:
-- `wheels.yml` builds the wheels (cp311 to cp315) and runs the non-GUI tests on Linux and Windows. Not on macOS: `test-skip` in `pyproject.toml`.
-- `pip.yml` runs the GUI tests on Linux and Windows, with Python 3.11 to 3.13.
+- `wheels.yml` builds the wheels (cp311 to cp315) and runs the non-GUI tests on each platform.
+- `pip.yml` runs the GUI tests on Linux and Windows, with Python 3.11 to 3.14: the demo tour among them.
 - `ci_automation_test.yml` runs the only C++ app: the test engine app, the node editor tests and the wheel claims, on Linux, in Release.
 - `cpp_install_package.yml` builds `_example_integration` against the installed package. `conan.yml` builds the Conan package and its test package.
 - The other workflows (C++ libraries, backends, Emscripten, Pyodide, iOS, Android) only build.
@@ -67,7 +67,7 @@ From the CI's artifacts (the wheels of the commit to tag), before the tag.
 |---|---|---|---|---|---|
 | A1 | The smoke test: the imports, the new APIs, one frame of RichMd, ImPlot, immvision and the node editor, the Explorer in the dark and light themes. On macOS, Windows ARM64, Linux ARM64 | Agent, VMs | 10 min | Fast | `just release_smoke <run_id> --vms` (`--vms`: the Parallels VMs) |
 | A2 | The same smoke test on x86_64: Windows and Linux | x86_64 PC | 5 min | Fast | one command per OS, printed by `just release_smoke <run_id>` |
-| A3 | The non-GUI tests against the installed macOS wheel, which the CI does not test. Run them from a folder where `bindings/` is not importable | Agent | 5 min | Fast | until `test-skip` goes |
+| A3 | The non-GUI tests against the installed macOS wheel | CI | | Fast | `wheels.yml` |
 | A4 | The smoke test with the oldest and newest Pythons (3.11, 3.15) | Agent | 5 min | Fast | `just release_smoke <run_id> --python 3.11`, then `--python 3.15` |
 | A5 | The demo tour: each demo below runs a few frames, hidden, and is captured | Agent | 5 min | Fast; the backends and Jupyter: Full | `pytest tests/tests_python_gui/test_demo_tour.py`, with `IMGUI_BUNDLE_DEMO_TOUR_CAPTURES=<folder>` for the captures; the CI runs it too |
 | A6 | Hands-on use of the Explorer: drag a plot and a node, type in the text editor, dock a window out (viewports), on a high DPI screen | By hand | 10 min | Full | `demo_imgui_bundle` |

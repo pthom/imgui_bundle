@@ -267,13 +267,6 @@ test-command = "pytest {project}/tests --ignore={project}/tests/tests_python_gui
 [tool.cibuildwheel.macos]
 # identify whether this is a M1 or intel
 before-build = "uname -a"
-# Skip trying to test arm64 builds on Intel Macs
-# test-skip = ["*-macosx_arm64 *-macosx_universal2:arm64"]
-#
-# Skip trying to test x86_64 builds on Mac M1
-# test-skip = ["*-macosx_x86_64 *-macosx_universal2:x86_64"]
-# test-skip = ["*-macosx_arm64 *-macosx_universal2:arm64"]
-test-skip = ["*"]
 # Environment variables
 environment = { MACOSX_DEPLOYMENT_TARGET="14.0" }
 
