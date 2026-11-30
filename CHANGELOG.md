@@ -107,6 +107,7 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
   - `rich_md.get_font_options()` changes the sizes at run time.
 
   By Mark Jansen @learn-more ([imgui_rich_md#3](https://github.com/pthom/imgui_rich_md/pull/3)).
+- The app's own fonts: `rich_md.MarkdownFontOptions.regular_font`, `bold_font`, `italic_font`, `bold_italic_font` and `code_font` take fonts the app loaded, instead of the font files. By Mark Jansen @learn-more ([imgui_rich_md#4](https://github.com/pthom/imgui_rich_md/pull/4)).
 
 ### The node editor
 
