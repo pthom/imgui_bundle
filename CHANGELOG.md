@@ -1,5 +1,14 @@
 *Version scheme: ImGui Bundle uses `major.minor.patch` where `patch = ImGui_patch × 100 + bundle_release`. For example, ImGui v1.92.6 → Bundle v1.92.600, and a bugfix becomes v1.92.601.*
 
+# v1.93.101
+
+A small release: the Pyodide wheel is back on PyPI.
+
+- **The Pyodide wheel on PyPI**: `micropip.install("imgui-bundle")` gets 1.93.101 in Pyodide. 1.93.100's Pyodide wheel was removed from PyPI, so micropip installed 1.93.0.
+- **One publishing workflow**: all the files of a release (the desktop wheels, the Pyodide wheel, the sdist) are built and uploaded by `wheels.yml`. PyPI shows their provenance as consistent.
+- ImmVision: the colormap list reads well in a light theme (the names in the text's color, the selected one amber).
+- The docs of ImmVision, ImGuiTouch and imgui_rich_md: their READMEs and CHANGELOGs.
+
 # v1.93.100
 
 Dear ImGui 1.93.1, touch screens in any Dear ImGui app, and ImGuiKit, a new library of small additions to Dear ImGui. 325 commits since v1.93.0.
