@@ -29,9 +29,9 @@
 #      e.g. `pyemscripten_2026_0` for Python 3.14). Since Pyodide 314, the
 #      ABI is stable across a whole Pyodide major (314.x <-> Python 3.14)
 #      and only changes when the Python version bumps (annually). When the
-#      tag changes, update the wheel globs in `.github/workflows/pyodide.yml`
-#      and `justfile` (pyodide_build, pyodide_clean), the docs
-#      (`.github/workflows/PYODIDE_WORKFLOW.md`, `Readme_pyodide_bundle.md`),
+#      tag changes, update the wheel globs in `.github/workflows/wheels.yml`
+#      (job build_pyodide) and `justfile` (pyodide_build, pyodide_clean),
+#      the docs (`Readme_pyodide_bundle.md`),
 #      and the hard-coded wheel filenames in pages and docs (find them with
 #      the rg command in docs/book/devel_docs/cloudflare_deploy.md).
 #   4. Whether the `pyodide xbuildenv install <version>` CLI changed

@@ -9,8 +9,9 @@
 2. Validate the release: see [Release validation](release_validation.md) (the wheels, C++, the web, phones, third parties, docs).
    Retake the API pages' pictures of the demo sections whose code changed: `just imex_ems_build`, then `just api_pictures --stale`, and review them (`--sheet`, see the docstring of `ci_scripts/api_pictures.py`).
 3. Create a GitHub release with a new tag (e.g. `v1.92.601`).
-   The `wheels.yml` CI workflow builds and uploads wheels to PyPI automatically, macOS arm64 included.
-   The `pyodide.yml` workflow does the same for the Pyodide wheel, and attaches it to the GitHub release.
+   The `wheels.yml` CI workflow builds the wheels (macOS arm64 and the Pyodide wheel included) and the sdist, then uploads them all to PyPI in one job, after Pascal's approval (the `pypi` environment).
+   It also attaches the Pyodide wheel to the GitHub release.
+   Keep `wheels.yml` the only workflow that publishes: PyPI shows "Inconsistent provenance" when the files of a release come from several workflow files, and "Change of provenance" when the publishing workflow differs from the previous release's (within 14 days).
 4. Pin the C++ template to the new tag: `GIT_TAG` in `_example_integration/CMakeLists.txt` (the submodule `pthom/imgui_bundle_template`). Push the template, then commit the submodule's new pointer in the bundle.
 
 
@@ -48,15 +49,14 @@ Since Pyodide 314 / pyodide-build 0.35, Pyodide wheels (platform tag
 can be published on PyPI alongside the desktop wheels. micropip then installs
 them directly: `micropip.install("imgui-bundle")`.
 
-At a release, the `pyodide.yml` CI workflow builds the Pyodide wheel and uploads it to PyPI and to the GitHub release:
+At a release, the `build_pyodide` job of `wheels.yml` builds the Pyodide wheel, which is uploaded to PyPI with the other wheels, and attached to the GitHub release:
 nothing to do by hand. Before the release, check it locally:
 
 1. Build locally: `just pyodide_setup_local_build` (once), then `just pyodide_build`.
 2. Test in a browser: `just pyodide_serve_projects`, then open
    http://localhost:6456/pyodide_test_bundle/test_cdn_pyodide_local_wheel.html
 
-Only if the CI's upload failed, upload the local wheel by hand (it can be added to an existing release version):
-`uv tool run twine upload dist/imgui_bundle-*pyemscripten*.whl`.
+Avoid uploading a wheel by hand: its file then has no provenance, unlike the others of the release. If the CI's Pyodide build failed, re-run the failed job before approving the upload.
 
 See the [Pyodide build guide](Readme_pyodide_bundle.md) for details on the
 build environment. Note: the legacy distribution channel (pyodide-recipes

@@ -83,9 +83,74 @@ jobs:
         path: wheelhouse/*.whl
 
 
+  build_pyodide:
+    name: Pyodide wheel
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+        submodules: recursive
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: "3.14"
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y wget bzip2
+
+    # The versions (Pyodide, pyodide-build, emsdk) are in ci_scripts/pyodide_local_build/config_versions_pyodide.sh
+    - name: Install Pyodide build environment
+      shell: bash
+      run: ./ci_scripts/pyodide_local_build/setup_pyodide_local_build.sh
+
+    - name: Build Pyodide wheel
+      shell: bash
+      run: |
+        source ci_scripts/pyodide_local_build/venv_pyo/bin/activate
+        source ci_scripts/pyodide_local_build/emsdk/emsdk_env.sh
+        IMGUI_BUNDLE_SLIM_PYODIDE_WHEEL=1 pyodide build
+
+    # `*pyemscripten*` matches the PEP 783 platform tag (`pyemscripten_YYYY_P_wasm32`).
+    # If the tag changes, see the UPGRADE RUNBOOK of ci_scripts/pyodide_local_build/config_versions_pyodide.sh.
+    # The artifact's name starts with `dist-`, so that upload_all publishes it with the other wheels.
+    - name: Upload Pyodide wheel
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: dist-pyodide
+        path: dist/*pyemscripten*.whl
+        if-no-files-found: error
+
+
+  attach_pyodide_to_release:
+    name: Attach Pyodide wheel to the GitHub release
+    needs: build_pyodide
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release' && github.event.action == 'published'
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        name: dist-pyodide
+        path: dist
+
+    - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
+      with:
+        files: dist/*.whl
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
   upload_all:
     name: Upload if release
-    needs: [build_wheels, build_sdist]
+    # One workflow publishes every file: PyPI shows "Inconsistent provenance" when a release's files
+    # come from several workflow files.
+    needs: [build_wheels, build_sdist, build_pyodide]
     runs-on: ubuntu-latest
     if: github.event_name == 'release' && github.event.action == 'published'
     # Trusted publishing: PyPI accepts this workflow's identity (project settings, "Publishing"), no stored token.
