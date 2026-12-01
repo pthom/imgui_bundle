@@ -18,33 +18,33 @@ Dear ImGui 1.93.1, touch screens in any Dear ImGui app, and ImGuiKit, a new libr
 ### Python and C++
 
 - The touch settings of `hello_imgui.RunnerParams` are one field, `touch_config`, an `imgui_touch.Config`:
-  - `touch_scroll_mode` becomes `touch_config.scroll_mode` (`imgui_touch.ScrollMode_`), and so on for `long_press_is_right_click` and `thin_scrollbars`;
-  - `pinch_mode` becomes `pinch_scales_font`, a bool: false leaves the font alone, and a plot or an image still zooms;
-  - `pinch_interrupts_widgets` is gone: a widget that holds a finger keeps it;
-  - the enums `hello_imgui.TouchScrollMode` and `TouchPinchMode` are gone;
-  - in C++: `runnerParams.touchConfig.ScrollMode = ImGuiTouchScrollMode_Always`.
+  - `touch_scroll_mode` becomes `touch_config.scroll_mode` (`imgui_touch.ScrollMode_`), and so on for `long_press_is_right_click` and `thin_scrollbars`
+  - `pinch_mode` becomes `pinch_scales_font`, a bool: false leaves the font alone, and a plot or an image still zooms
+  - `pinch_interrupts_widgets` is gone: a widget that holds a finger keeps it
+  - the enums `hello_imgui.TouchScrollMode` and `TouchPinchMode` are gone
+  - in C++: `runnerParams.touchConfig.ScrollMode = ImGuiTouchScrollMode_Always`
 - ImGuiColorTextEdit: the languages come from a registry, by their names. Its author removed the shortcuts:
-  - `editor.set_language(TextEditor.Language.python())` becomes `editor.set_language(TextEditor.lookup_language("Python"))`;
-  - in C++: `editor.SetLanguage(TextEditor::LookupLanguage("C++"))`;
+  - `editor.set_language(TextEditor.Language.python())` becomes `editor.set_language(TextEditor.lookup_language("Python"))`
+  - in C++: `editor.SetLanguage(TextEditor::LookupLanguage("C++"))`
   - the names: `TextEditor.get_registered_languages()`. An unknown name gives None (no highlighting).
 - ImGuiColorTextEdit: three methods are renamed by its author:
-  - `set_language_change_callback()` becomes `set_language_changed_callback()`;
-  - `set/get_line_number_left_margin()` become `set/get_left_margin()`;
-  - `find_word_start()` and `find_word_end()` lose their `whole_word` argument.
+  - `set_language_change_callback()` becomes `set_language_changed_callback()`
+  - `set/get_line_number_left_margin()` become `set/get_left_margin()`
+  - `find_word_start()` and `find_word_end()` lose their `whole_word` argument
 - The node editor in ImmApp (`with_node_editor=True`) uses the width of the node for the widgets inside it (`force_window_content_width_to_node_width`, on unless the app gives its own config):
-  - separators, headers, `text_wrapped()` and markdown stop at the node's border;
-  - a node is at least 10 em wide;
-  - sliders and input fields of default width are 6 em wide; to fill the node, `imgui.set_next_item_width(-imgui.FLT_MIN)` with a hidden label (`"##name"`).
+  - separators, headers, `text_wrapped()` and markdown stop at the node's border
+  - a node is at least 10 em wide
+  - sliders and input fields of default width are 6 em wide. To fill the node: `imgui.set_next_item_width(-imgui.FLT_MIN)` with a hidden label (`"##name"`).
 - C++: Dear ImGui 1.93.1 removes names obsoleted in 2024 (`ImGuiCol_TabActive`, `PushButtonRepeat()`, `io.GetClipboardTextFn`...). See its [release notes](https://github.com/ocornut/imgui/releases/tag/v1.93.1). The Python bindings never had them.
 
 ### Python
 
 - Python 3.10 is no longer supported: `imgui-bundle` needs Python 3.11 or later, like its wheels (3.11 to 3.15). Python 3.10 reaches its end of life in October 2026.
 - Typing: the getters that may return None are typed `Optional`, so mypy asks for the check:
-  - `imgui.table_get_sort_specs()`: None when the table is not sortable;
-  - the current context getters (`imgui.get_current_context()`, and the same in implot, implot3d, rich_md and the node editor) ([#512](https://github.com/pthom/imgui_bundle/issues/512)).
+  - `imgui.table_get_sort_specs()`: None when the table is not sortable
+  - the current context getters (`imgui.get_current_context()`, and the same in implot, implot3d, rich_md and the node editor) ([#512](https://github.com/pthom/imgui_bundle/issues/512))
 - NanoVG: the functions that took a C array as one number are fixed or gone:
-  - the transforms take and return lists of 6 floats: `xform = nanovg.transform_rotate(0.5)`, `nanovg.current_transform(ctx)`; `transform_inverse()` returns None for a singular transform;
+  - the transforms take and return lists of 6 floats: `xform = nanovg.transform_rotate(0.5)`, `nanovg.current_transform(ctx)`. `transform_inverse()` returns None for a singular transform.
   - `create_font_mem()`, `create_font_mem_at_index()`, `create_image_mem()`, `create_image_rgba()` and `update_image()` are gone: load fonts and images from files.
 
 ## Libraries
@@ -52,11 +52,11 @@ Dear ImGui 1.93.1, touch screens in any Dear ImGui app, and ImGuiKit, a new libr
 ### Dear ImGui 1.93.1
 
 A maintenance release. See Omar's [release notes](https://github.com/ocornut/imgui/releases/tag/v1.93.1). What shows in the bundle:
-- the arrows of tree nodes and collapsing headers are drawn as chevrons; `style.symbol_arrow_size_factor` and `symbol_arrow_thickness_factor` tune them;
-- `StyleColorsDark()` has darker window, popup and child backgrounds;
-- tables get a "Reset Sizes" entry in their context menu;
-- new in Python: `imgui.is_item_disabled()`, and a `flags` argument to `tree_node_get_open()`;
-- two fixes of the bundle went upstream: links open with `noopener` in the browser, and the SDL2 backend opens the on-screen keyboard on iOS.
+- the arrows of tree nodes and collapsing headers are drawn as chevrons. `style.symbol_arrow_size_factor` and `symbol_arrow_thickness_factor` tune them.
+- `StyleColorsDark()` has darker window, popup and child backgrounds
+- tables get a "Reset Sizes" entry in their context menu
+- new in Python: `imgui.is_item_disabled()`, and a `flags` argument to `tree_node_get_open()`
+- two fixes of the bundle went upstream: links open with `noopener` in the browser, and the SDL2 backend opens the on-screen keyboard on iOS
 
 ### ImPlot 1.1 and ImPlot3D 0.5
 
@@ -69,10 +69,10 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 
 - **ImGuiTouch** (`imgui_bundle.imgui_touch`, [book page](https://imgui-bundle.pages.dev/doc/addons/imgui-touch/)): Hello ImGui's touch layer, as a library of its own. An app with its own backend sets it up with `imgui_touch.setup()`. Hello ImGui and ImmApp still set it up by themselves.
 - **ImGuiKit** (`imgui_bundle.imgui_kit`, [book page](https://imgui-bundle.pages.dev/doc/addons/imgui-kit/)): small, standalone additions to Dear ImGui:
-  - em units;
-  - layout helpers: fill rows, aligned groups, label columns, flows;
-  - a few widgets;
-  - the wheel session: `imgui_kit.setup_wheel_session()`, for an app with its own backend.
+  - em units
+  - layout helpers: fill rows, aligned groups, label columns, flows
+  - a few widgets
+  - the wheel session: `imgui_kit.setup_wheel_session()`, for an app with its own backend
 - The ImGui Explorer has a page for each of them, with their demos in C++ and Python.
 
 ### Touch screens
@@ -81,18 +81,18 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 - In the node editor, a pinch zooms the graph, and two fingers moved together pan it. An image in a node keeps its own pinch.
 - Sliders and drags follow a finger at once: a drag along a slider's axis moves it, and a drag across scrolls the page, as on iOS. Before, a slider needed a short hold.
 - For a widget of your own:
-  - `imgui_touch.item_pinch()`: the two-finger gesture, which zooms and pans at once;
-  - `imgui_touch.set_item_pinch_as_wheel()`: for a widget that zooms with the wheel;
-  - `imgui_touch.set_item_takes_drags(imgui_touch.Axis_.x)`: for a widget dragged along one axis.
+  - `imgui_touch.item_pinch()`: the two-finger gesture, which zooms and pans at once
+  - `imgui_touch.set_item_pinch_as_wheel()`: for a widget that zooms with the wheel
+  - `imgui_touch.set_item_takes_drags(imgui_touch.Axis_.x)`: for a widget dragged along one axis
 - The node editor's demos fit a phone: their controls float in a corner panel, and the help opens in a popup.
 
 ### Hello ImGui
 
 - **Callbacks that add instead of replace:**
-  - `callbacks.add_callback(slot, f, owner)` adds a callback beside the app's own, so that `callbacks.post_init = f` no longer drops an add-on's;
-  - `callbacks.call_soon(f)` calls a function once, on the next frame;
-  - `callbacks.call_later(f, seconds)` calls it after a delay;
-  - ImmApp's add-ons use them (markdown, ImPlot, the node editor, TexInspect, ImAnim, ImmVision): an assignment of `before_exit` during a run no longer drops their teardown.
+  - `callbacks.add_callback(slot, f, owner)` adds a callback beside the app's own, so that `callbacks.post_init = f` no longer drops an add-on's
+  - `callbacks.call_soon(f)` calls a function once, on the next frame
+  - `callbacks.call_later(f, seconds)` calls it after a delay
+  - ImmApp's add-ons use them (markdown, ImPlot, the node editor, TexInspect, ImAnim, ImmVision): an assignment of `before_exit` during a run no longer drops their teardown
 - **Themes:** in the 14 Hello ImGui themes, a hover or a press shows, and text reads on a hovered or pressed item. The slider grab at rest and the check mark stand out from their frame. Dear ImGui's own three styles are unchanged.
 - **A monitor with another scale (Windows, opt-in):** with `app_window_params.window_geometry.follow_monitor_scale = True`, the window keeps its size relative to its content when it moves to a monitor with another scale: Windows resizes it, and the fonts and the style follow. Off by default. Requested by Diederick Niehorster @dcnieho ([#516](https://github.com/pthom/imgui_bundle/issues/516)).
 - **Hidden windows for tests:** with `HELLOIMGUI_TEST_HIDDEN_WINDOWS=1`, the windows of the tests and the screenshots stay hidden, while the app still renders and the test engine drives it.
@@ -103,12 +103,12 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 
 - `==text==` is highlighted, as in Obsidian and Typora (`rich_md.MarkdownOptions.highlight`, on by default). By Mark Jansen @learn-more ([imgui_md#3](https://github.com/pthom/imgui_md/pull/3)).
 - Shorter subscripts and superscripts, as options off by default:
-  - `subscripts`: `H~2~O` (a strikethrough then needs `~~x~~`);
-  - `superscripts`: `E = mc^2^`.
+  - `subscripts`: `H~2~O` (a strikethrough then needs `~~x~~`)
+  - `superscripts`: `E = mc^2^`
 - The size of the code font:
-  - `rich_md.MarkdownFontOptions.code_size_factor` sizes inline code relative to the text (e.g. 0.85, to blend into it);
-  - `code_block_size_factor` sizes the code blocks apart;
-  - `rich_md.get_font_options()` changes the sizes at run time.
+  - `rich_md.MarkdownFontOptions.code_size_factor` sizes inline code relative to the text (e.g. 0.85, to blend into it)
+  - `code_block_size_factor` sizes the code blocks apart
+  - `rich_md.get_font_options()` changes the sizes at run time
 
   By Mark Jansen @learn-more ([imgui_rich_md#3](https://github.com/pthom/imgui_rich_md/pull/3)).
 - The app's own fonts: `rich_md.MarkdownFontOptions.regular_font`, `bold_font`, `italic_font`, `bold_italic_font` and `code_font` take fonts the app loaded, instead of the font files. By Mark Jansen @learn-more ([imgui_rich_md#4](https://github.com/pthom/imgui_rich_md/pull/4)).
@@ -117,9 +117,9 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 ### The node editor
 
 - The zoom under the app's control, requested by @monster-toys ([#515](https://github.com/pthom/imgui_bundle/issues/515)):
-  - `imgui_node_editor.Config.custom_zoom_levels`: the scales the wheel steps through, e.g. `[1.0, 2.0, 3.0, 4.0]` for pixel art;
-  - `get_zoom()` and `set_zoom()`: the view's scale, in that unit (`get_current_zoom()` returns its inverse);
-  - `is_navigating()`: true while the view animates, e.g. to snap the zoom to a level once a fit has ended.
+  - `imgui_node_editor.Config.custom_zoom_levels`: the scales the wheel steps through, e.g. `[1.0, 2.0, 3.0, 4.0]` for pixel art
+  - `get_zoom()` and `set_zoom()`: the view's scale, in that unit (`get_current_zoom()` returns its inverse)
+  - `is_navigating()`: true while the view animates, e.g. to snap the zoom to a level once a fit has ended
 - A wheel step ends exactly on its zoom level (1.25, not 1.2499999).
 - With `force_window_content_width_to_node_width`: a minimum width for the nodes, `Config.node_min_content_width` (in em, 10 by default), and `set_next_node_min_content_width()` for one node. Plain text no longer wraps one character per line, and a slider with a long label no longer makes its node grow at each frame.
 
@@ -135,10 +135,11 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 ## Python
 
 - **Sharp pixels:** Dear ImGui's standard draw callbacks, which switch the sampling of the images that follow:
-  - `draw_list.set_sampler_nearest()`, then `set_sampler_linear()` to come back to the default;
-  - `set_sampler_from_tex()`: the filter of a texture you made in OpenGL (OpenGL only), then `reset_render_state()` to come back;
-  - each raises an error when the renderer backend does not support it: `draw_list.can_set_sampler_nearest()` (and the like) tells it beforehand;
-  - a demo: `demo_sampler_callbacks.py`.
+  - `draw_list.set_sampler_nearest()`, then `set_sampler_linear()` to come back to the default
+  - `set_sampler_from_tex()`: the filter of a texture you made in OpenGL (OpenGL only), then `reset_render_state()` to come back
+  - each raises an error when the renderer backend does not support it. `draw_list.can_set_sampler_nearest()` (and the like) tells it beforehand.
+  - a demo: `demo_sampler_callbacks.py`
+
 - The setters whose C++ accepts a null pointer take None: the context setters (`imgui.set_current_context(None)`...), `push_font(None)`, `set_state_storage()`, `focus_window()` ([#512](https://github.com/pthom/imgui_bundle/issues/512)).
 - The pure-Python backends (glfw, sdl2, sdl3, pygame, pyglet): without PyOpenGL, their import says so, with `pip install PyOpenGL`. It said "No module named 'OpenGL'".
 - The extras `glfw`, `sdl2`, `sdl3` and `pyglet` install PyOpenGL, which their pure-Python backend needs (`pip install "imgui-bundle[pyglet]"`).
@@ -158,31 +159,31 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 
 - The book has a [FAQ page](https://imgui-bundle.pages.dev/doc/support/faq/), from the issues labeled FAQ that still apply.
 - The playground has two Mandelbrot demos:
-  - [Make Python fast: one Mandelbrot, four ways](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py): the same picture in pure Python, with numpy, in C++, and in C++ on all the cores, with their times;
-  - [One Mandelbrot set, four engines](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py): a dive to famous places, down to 10^300, with the engine you choose.
+  - [Make Python fast: one Mandelbrot, four ways](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py): the same picture in pure Python, with numpy, in C++, and in C++ on all the cores, with their times
+  - [One Mandelbrot set, four engines](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py): a dive to famous places, down to 10^300, with the engine you choose
 - The playground: a Run clicked while the page's own demo starts no longer breaks the runner ("TearDown() called twice!").
 
 ## Fixes
 
 - Zoomable widgets keep the wheel in a page that scrolls. In a window that scrolls, the window scrolled instead:
-  - imgui_tex_inspect and ImGuizmo's editors (ImCurveEdit, GraphEditor, ImVectorEditor) now own the wheel while hovered;
-  - ImPlot and ImPlot3D own the sideways wheel too: a trackpad's zoom gesture no longer scrolls a window sideways.
+  - imgui_tex_inspect and ImGuizmo's editors (ImCurveEdit, GraphEditor, ImVectorEditor) now own the wheel while hovered
+  - ImPlot and ImPlot3D own the sideways wheel too: a trackpad's zoom gesture no longer scrolls a window sideways
 - ImPlot and ImPlot3D, on a screen at a high DPI scale (Windows at 250%): the axes' ticks are as far apart as at 100%. They were 2.5 times denser, and their labels overlapped. Reported by Diederick Niehorster @dcnieho ([#501](https://github.com/pthom/imgui_bundle/issues/501)).
 - ImmVision:
-  - a zoomed-out image is smooth again, as before v1.92.801, and so are the inspector's thumbnails (trilinear filtering);
-  - `immvision.inspector_add_image()` may be called before the app runs, e.g. at the start of a script. It crashed;
+  - a zoomed-out image is smooth again, as before v1.92.801, and so are the inspector's thumbnails (trilinear filtering)
+  - `immvision.inspector_add_image()` may be called before the app runs, e.g. at the start of a script. It crashed.
   - an image whose pan is off zooms with the wheel again, and a double click adds a watched pixel. In a node editor, a drag on it moves its node.
 - Hello ImGui:
-  - on Windows, a borderless full-screen window with `borderless_resizable` keeps its size when it is minimized and restored, or after an Alt-Tab. It came back at 640x480 ([hello_imgui#171](https://github.com/pthom/hello_imgui/issues/171));
-  - a full-screen borderless window has no resize handle, and the resize handle follows a slow drag;
-  - the theme tweaks keep each color's components in [0, 1]: harmless on screen, but wrong in an exported style;
+  - on Windows, a borderless full-screen window with `borderless_resizable` keeps its size when it is minimized and restored, or after an Alt-Tab. It came back at 640x480 ([hello_imgui#171](https://github.com/pthom/hello_imgui/issues/171)).
+  - a full-screen borderless window has no resize handle, and the resize handle follows a slow drag
+  - the theme tweaks keep each color's components in [0, 1]: harmless on screen, but wrong in an exported style
   - on macOS, an app starts while the display sleeps. It crashed.
 - LaTeX (MicroTeX): a formula that loops or nests without end is an error, and markdown shows its source. It hung the app, or crashed it.
 - Markdown:
-  - the items of an unordered list written with `-` or `+` get the dot, as those written with `*`. By Mark Jansen @learn-more ([imgui_md#2](https://github.com/pthom/imgui_md/pull/2));
-  - URLs with a port, a query or parentheses are whole links, and code blocks keep their tabs (md4c follows its master);
-  - the entities (`&amp;`, `&copy;`, `&#x2192;`) show as their characters. By Mark Jansen @learn-more ([imgui_rich_md#1](https://github.com/pthom/imgui_rich_md/pull/1), [imgui_rich_md#2](https://github.com/pthom/imgui_rich_md/pull/2));
-  - the selection's highlight over inline code, `<sub>` and `<sup>` is as tall as the line.
+  - the items of an unordered list written with `-` or `+` get the dot, as those written with `*`. By Mark Jansen @learn-more ([imgui_md#2](https://github.com/pthom/imgui_md/pull/2)).
+  - URLs with a port, a query or parentheses are whole links, and code blocks keep their tabs (md4c follows its master)
+  - the entities (`&amp;`, `&copy;`, `&#x2192;`) show as their characters. By Mark Jansen @learn-more ([imgui_rich_md#1](https://github.com/pthom/imgui_rich_md/pull/1), [imgui_rich_md#2](https://github.com/pthom/imgui_rich_md/pull/2)).
+  - the selection's highlight over inline code, `<sub>` and `<sup>` is as tall as the line
 - Touch screens: a pinch with the first finger still opens no context menu when the fingers lift. A second finger cancels the long press.
 - The pygame backend on Windows, with pygame and pygame-ce: a copy and paste with another app keeps the text. A copy arrived as Chinese characters, and a paste kept one character.
 
