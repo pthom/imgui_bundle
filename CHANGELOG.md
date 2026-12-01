@@ -101,10 +101,12 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 
 ### RichMd, the markdown renderer
 
-- `==text==` is highlighted, as in Obsidian and Typora (`rich_md.MarkdownOptions.highlight`, on by default). By Mark Jansen @learn-more ([imgui_md#3](https://github.com/pthom/imgui_md/pull/3)).
+- `==text==` is highlighted, as in Obsidian and Typora (`rich_md.MarkdownOptions.highlight`, on by default). By Mark Jansen @learn-more ([imgui_md#3](https://github.com/pthom/imgui_md/pull/3), [imgui_rich_md#2](https://github.com/pthom/imgui_rich_md/pull/2)).
 - Shorter subscripts and superscripts, as options off by default:
   - `subscripts`: `H~2~O` (a strikethrough then needs `~~x~~`)
   - `superscripts`: `E = mc^2^`
+
+  By Mark Jansen @learn-more ([imgui_md#3](https://github.com/pthom/imgui_md/pull/3), [imgui_rich_md#2](https://github.com/pthom/imgui_rich_md/pull/2)).
 - The size of the code font:
   - `rich_md.MarkdownFontOptions.code_size_factor` sizes inline code relative to the text (e.g. 0.85, to blend into it)
   - `code_block_size_factor` sizes the code blocks apart
@@ -182,14 +184,14 @@ A maintenance release. See Omar's [release notes](https://github.com/ocornut/img
 - Markdown:
   - the items of an unordered list written with `-` or `+` get the dot, as those written with `*`. By Mark Jansen @learn-more ([imgui_md#2](https://github.com/pthom/imgui_md/pull/2)).
   - URLs with a port, a query or parentheses are whole links, and code blocks keep their tabs (md4c follows its master)
-  - the entities (`&amp;`, `&copy;`, `&#x2192;`) show as their characters. By Mark Jansen @learn-more ([imgui_rich_md#1](https://github.com/pthom/imgui_rich_md/pull/1), [imgui_rich_md#2](https://github.com/pthom/imgui_rich_md/pull/2)).
+  - the entities (`&amp;`, `&copy;`, `&#x2192;`) show as their characters. By Mark Jansen @learn-more ([imgui_rich_md#1](https://github.com/pthom/imgui_rich_md/pull/1)).
   - the selection's highlight over inline code, `<sub>` and `<sup>` is as tall as the line
 - Touch screens: a pinch with the first finger still opens no context menu when the fingers lift. A second finger cancels the long press.
 - The pygame backend on Windows, with pygame and pygame-ce: a copy and paste with another app keeps the text. A copy arrived as Chinese characters, and a paste kept one character.
 
 ## Thanks
 
-- **Mark Jansen** @learn-more, for five pull requests to RichMd and imgui_md.
+- **Mark Jansen** @learn-more, for seven pull requests to RichMd and imgui_md.
 - **Johan Goossens** @goossens, for ImGuiColorTextEdit's new version, and **Michał Cichoń** @thedmd, for the stack layout.
 - **Omar Cornut** @ocornut, for Dear ImGui 1.93.1, and **Evan Pezent** @epezent and **Breno Cunha Queiroz** @brenocq, for ImPlot 1.1 and ImPlot3D 0.5.
 - **Diederick Niehorster** @dcnieho and @monster-toys, for their reports.
