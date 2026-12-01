@@ -9,3 +9,6 @@ sources:
   "1.93.100":
     url: "https://github.com/pthom/imgui_bundle/releases/download/v1.93.100/srcs-full-v1.93.100.tar.gz"
     sha256: "41eb4c9f891b95869527bb56088896454bfbc02e5199fdedb295d8dbbb610b88"
+  "1.93.101":
+    url: "https://github.com/pthom/imgui_bundle/releases/download/v1.93.101/srcs-full-v1.93.101.tar.gz"
+    sha256: "1e7b763767e6399852ad3f208326c26dccca9fc2d8c5713d4386c1124d94b2e5"
