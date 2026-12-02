@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import numpy as np
-from imgui_bundle import em_size, hello_imgui, icons_fontawesome_6, imgui, immapp, immvision, rich_md
+from imgui_bundle import em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, immapp, immvision, rich_md
 
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
@@ -349,7 +349,7 @@ def seconds_text(seconds: float) -> str:
 
 
 def step_panel(i: int, width: float, compact: bool) -> None:
-    """A step's picture, its speedup and its time; then its summary, unless compact (a phone: the notes have it)"""
+    """A step's picture, its speedup and its time; then its summary (compact, on a phone: behind an (i))"""
     step, result, python = STEPS[i], RACE.results[i], RACE.results[0]
     imgui.begin_group()
     imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)
@@ -379,7 +379,10 @@ def step_panel(i: int, width: float, compact: bool) -> None:
         imgui.text(seconds_text(result.best) + comment)
     else:
         imgui.text_disabled("Waiting" if RACE.running() != i else "Computing")
-    if not compact:
+    if compact:  # the summary behind an (i), after the time
+        imgui.same_line()
+        imgui_kit.help_marker(step.summary, width_em=18)
+    else:
         imgui.spacing()
         imgui.text_wrapped(step.summary)
     imgui.pop_text_wrap_pos()
