@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import numpy as np
-from imgui_bundle import em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, immapp, immvision, rich_md
+from imgui_bundle import em_size, hello_imgui, imgui, imgui_ctx, imgui_kit, immapp, immvision, rich_md
 
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
@@ -43,7 +43,7 @@ ACCENT = (0.24, 0.45, 0.78, 1.0)  # the chosen iterations' button, with white te
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best time
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
-THREADS = os.cpu_count() or 4  # the threads of the last step
+NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
 NARROW_EM = 40  # a window narrower than this, in em (a phone), shows the notes as a tab beside the steps
 SPEEDUP_FONT = 2.4  # the size of "477x" under each picture, in multiples of the text's
@@ -109,7 +109,7 @@ def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """The same C++ on all the cores: each thread fills bands of rows"""
     left, top, pixel_size = grid()
-    rows = np.linspace(0, HEIGHT, 4 * THREADS + 1).astype(int).tolist()  # 4 bands per thread: slow ones get shared
+    rows = np.linspace(0, HEIGHT, 4 * NB_THREADS + 1).astype(int).tolist()  # 4 bands per thread: slow ones get shared
 
     def band(row0: int, row1: int) -> None:
         KERNEL.mandelbrot(left, top, pixel_size, WIDTH, row0, row1, max_iter,
@@ -186,7 +186,7 @@ def load_kernel() -> tuple[Any, str]:
 
 
 KERNEL, KERNEL_ERROR = load_kernel()
-POOL = ThreadPoolExecutor(THREADS)  # its threads start at the first call (never, in a browser)
+POOL = ThreadPoolExecutor(NB_THREADS)  # its threads start at the first call (never, in a browser)
 WORKERS: Any = None  # in a browser: the Web Workers
 if IN_BROWSER:
     from speed_web_workers import WorkerPool
@@ -207,33 +207,61 @@ class Step:
     # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
     # it waits do not count. The GPU gives the time of one picture out of many.
     own_time: Callable[[], float] | None = None
-    phone_name: str = ""  # a shorter name, for a phone's narrow cards (empty: the name)
+
+
+def parallel_step() -> Step:
+    """Step 4, the C++ on all the cores: Web Workers in a browser, threads on the desktop"""
+    summary = """
+        A small C++ function is responsible for filling a *band* of pixel rows.
+
+        Multiple threads will fill these bands in parallel.
+
+        > [!NOTE]
+        > * On the web, multithreading is achieved via web workers.
+        > * The GIL is released by ctypes during a call.
+        """
+    if IN_BROWSER:
+        return Step(f"4. C++ {WORKERS.size} threads", workers_step, summary, needs_cpp=True,
+                    own_time=lambda: float(WORKERS.job.seconds()))
+    return Step(f"4. C++ {NB_THREADS} threads", threads_step, summary, needs_cpp=True)
 
 
 STEPS = [
-    Step("1. Python", python_step,
-         "The definition, as loops: one over the pixels, then one over the iterations of each pixel. "
-         "Python runs every step of them, millions in all."),
-    Step("2. numpy", numpy_step,
-         "All the pixels advance together: one line of Python per iteration, and numpy's C code loops "
-         "over the pixels."),
+    Step("1. Plain Python", python_step,
+         """
+         Two standard python loops will compute the pixels values:
+         - One over the pixels
+         - One over the iterations of each pixel
+
+         This is the slowest case, and where easy performance gains can be obtained, e.g by using numpy.
+
+         > [!TIP]
+         > * If possible, avoid "hot loops" in Python.
+         """),
+    Step("2. NumPy", numpy_step,
+         """
+         Thanks to [NumPy](https://numpy.org), computations can expressed in matrix operations.
+         Computations are vectorized across all matrices elements, and are heavily optimized.
+         """
+         ),
     Step("3. C++", cpp_step,
-         "The same loops as in Python, in C++. Python loads it with ctypes, and passes it the arrays to fill.",
+         """
+         A small C++ function is compiled and made available to Python via [ctypes](). It is then called from Python.
+
+         (on the web, this C++ function is compiled for WebAssembly)
+         """,
          needs_cpp=True),
-    Step(f"4. C++ on {WORKERS.size} Web Workers", workers_step,
-         "The same C++ on all the cores. In a browser, Python has one thread: Web Workers run the C++, each "
-         "one with its own copy, and fill bands of rows.",
-         needs_cpp=True, own_time=lambda: float(WORKERS.job.seconds()), phone_name=f"4. {WORKERS.size} workers")
-    if IN_BROWSER else
-    Step(f"4. C++ on {THREADS} threads", threads_step,
-         "The same C++ on all the cores: each thread fills bands of rows. The threads run at once: ctypes "
-         "releases Python's lock (the GIL) during a call.",
-         needs_cpp=True, phone_name=f"4. {THREADS} threads"),
+    parallel_step(),
 ]
 if IN_BROWSER:
-    STEPS.append(Step("5. GPU (WebGL)", gpu_step,
-                      "The same loop in a shader: the GPU runs it on thousands of pixels at once, in float32. The "
-                      "picture stays on the GPU, and ImGui shows it.",
+    STEPS.append(Step("5. GPU", gpu_step,
+                      """
+                      Here we run the computation in a shader, using WebGL and GLSL.
+                      The GPU allows for massive parallelism.
+
+                      The image is computed entirely in the GPU, then transferred into
+                      a texture which is shown here.
+                      """,
                       on_gpu=True, own_time=lambda: float(GPU.seconds)))
 STEPS_WINDOW = f"One picture, {len(STEPS)} ways"  # the window of the steps
 
@@ -353,7 +381,7 @@ def step_panel(i: int, width: float, compact: bool) -> None:
     step, result, python = STEPS[i], RACE.results[i], RACE.results[0]
     imgui.begin_group()
     imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)
-    imgui.text(step.phone_name if compact and step.phone_name else step.name)
+    imgui.text(step.name)
     if step.on_gpu:
         imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
     else:
@@ -379,12 +407,9 @@ def step_panel(i: int, width: float, compact: bool) -> None:
         imgui.text(seconds_text(result.best) + comment)
     else:
         imgui.text_disabled("Waiting" if RACE.running() != i else "Computing")
-    if compact:  # the summary behind an (i), after the time
-        imgui.same_line()
-        imgui_kit.help_marker(step.summary, width_em=18)
-    else:
-        imgui.spacing()
-        imgui.text_wrapped(step.summary)
+
+    imgui.same_line()
+    imgui_kit.help_marker(step.summary, width_em=18)
     imgui.pop_text_wrap_pos()
     imgui.end_group()
 
@@ -408,33 +433,23 @@ layout_checked = False
 
 
 def controls(compact: bool) -> None:
-    """Run again, and the iterations per pixel: one button per choice, the current one highlighted"""
-    imgui.push_style_var(imgui.StyleVar_.frame_padding, (em_size(0.8), em_size(0.35)))  # buttons for a finger
-    imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(0.3))
-    if imgui.button(f"{icons_fontawesome_6.ICON_FA_PLAY}  Run again"):
-        RACE.start()
-    if not compact:  # on a phone, the iterations go to the next line
-        imgui.same_line(0, em_size(1.5))
-    imgui.align_text_to_frame_padding()
-    imgui.text("Iterations" if compact else "Iterations per pixel")
-    for choice in ITERATION_CHOICES:
-        imgui.same_line(0, em_size(0.3))
-        current = choice == RACE.max_iter
-        if current:
-            for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
-                imgui.push_style_color(col, ACCENT)
-            imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-        if imgui.button(str(choice)) and not current:
-            RACE.max_iter = choice
-            RACE.start()
-        if current:
-            imgui.pop_style_color(4)
-    imgui.pop_style_var(2)
-    running = RACE.running()
-    if running is not None and not compact:  # on a phone, the step's card says it
-        imgui.same_line(0, em_size(1.5))
-        imgui.align_text_to_frame_padding()
-        imgui.text_disabled(f"Computing: {STEPS[running].name}")
+    """Run, and the iterations per pixel: one button per choice, the current one highlighted"""
+    with imgui_ctx.begin_horizontal("controls"):
+        imgui.push_style_var(imgui.StyleVar_.frame_padding, (em_size(0.8), em_size(0.35)))  # buttons for a finger
+        imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(0.3))
+        imgui.text("Iterations")
+        for choice in ITERATION_CHOICES:
+            current = choice == RACE.max_iter
+            if current:
+                for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
+                    imgui.push_style_color(col, ACCENT)
+                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+            if imgui.small_button(str(choice)) and not current:
+                RACE.max_iter = choice
+                RACE.start()
+            if current:
+                imgui.pop_style_color(4)
+        imgui.pop_style_var(2)
 
 
 def gui() -> None:
