@@ -44,7 +44,7 @@ class ImGuiExplorerLibrary(enum.IntEnum):
 
 # void SetImGuiExplorerLibraries(const std::vector<ImGuiExplorerLibrary>& libraries);    /* original C++ signature */
 def set_imgui_explorer_libraries(libraries: List[ImGuiExplorerLibrary]) -> None:
-    """The libraries offered by the toolbar (all of them by default), e.g. {ImGui, ImPlot, ImPlot3D}."""
+    """The libraries offered by the toolbar (by default all but ImAnim, which shows only alone), e.g. {ImGui, ImPlot}."""
     pass
 
 # void ShowImGuiExplorerGui_Cpp(std::optional<ImGuiExplorerLibrary> library = std::nullopt,    /* original C++ signature */

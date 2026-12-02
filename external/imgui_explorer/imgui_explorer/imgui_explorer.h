@@ -6,7 +6,7 @@
 
 enum class ImGuiExplorerLibrary { ImGui, ImPlot, ImPlot3D, ImAnim, ImGuiKit, ImGuiTouch };
 
-// The libraries offered by the toolbar (all of them by default), e.g. {ImGui, ImPlot, ImPlot3D}.
+// The libraries offered by the toolbar (by default all but ImAnim, which shows only alone), e.g. {ImGui, ImPlot}.
 void SetImGuiExplorerLibraries(const std::vector<ImGuiExplorerLibrary>& libraries);
 
 // C++ standalone explorer: shows C++/Python toggle and status bar option.

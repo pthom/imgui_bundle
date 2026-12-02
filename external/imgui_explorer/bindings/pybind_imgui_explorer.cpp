@@ -40,7 +40,7 @@ void py_init_module_imgui_explorer(nb::module_& m)
     m.def("set_imgui_explorer_libraries",
         SetImGuiExplorerLibraries,
         nb::arg("libraries"),
-        "The libraries offered by the toolbar (all of them by default), e.g. {ImGui, ImPlot, ImPlot3D}.");
+        "The libraries offered by the toolbar (by default all but ImAnim, which shows only alone), e.g. {ImGui, ImPlot}.");
 
     m.def("show_imgui_explorer_gui_cpp",
         ShowImGuiExplorerGui_Cpp,
