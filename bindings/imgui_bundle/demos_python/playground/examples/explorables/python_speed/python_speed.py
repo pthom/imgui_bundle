@@ -777,14 +777,17 @@ def glide() -> None:
     if scroll_target is None:
         return
     target = min(scroll_target, imgui.get_scroll_max_y())
-    left = target - imgui.get_scroll_y()
+    # A share of what is left, at each frame. A slow frame counts as a normal one: the frame that draws a new text
+    # for the first time would else take the page there in one move
+    frame_seconds = min(imgui.get_io().delta_time, 1 / 60)
+    step = (target - imgui.get_scroll_y()) * min(1.0, 4 * frame_seconds / SCROLL_SECONDS)
     if imgui.is_any_mouse_down() or imgui.get_io().mouse_wheel != 0:
         scroll_target = None  # the reader scrolls: the page is theirs
-    elif abs(left) < 1 or hello_imgui.prefers_reduced_motion():
-        imgui.set_scroll_y(target)
+    elif abs(step) < 1 or hello_imgui.prefers_reduced_motion():
+        imgui.set_scroll_y(target)  # arrived, less than a pixel per frame: the scroll moves by whole pixels
         scroll_target = None
     else:
-        imgui.set_scroll_y(imgui.get_scroll_y() + left * min(1.0, 4 * imgui.get_io().delta_time / SCROLL_SECONDS))
+        imgui.set_scroll_y(imgui.get_scroll_y() + step)
         hello_imgui.request_refresh()  # the glide goes on by itself: no idling meanwhile
 
 
