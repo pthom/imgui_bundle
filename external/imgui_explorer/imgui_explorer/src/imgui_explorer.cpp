@@ -66,6 +66,7 @@ namespace
     int                                 GDemoMarker_PrevFileIndex = -1;
 
     std::vector<std::string> GShownLibraries;  // the toolbar's libraries, by name (empty: all of them)
+    float GPythonCppToggle_Width = 0.f;        // at the last frame: the library switch gets the room it leaves
 
     const char* LibraryName(ImGuiExplorerLibrary library)
     {
@@ -370,8 +371,8 @@ namespace
         }
     }
 
-    // The library: buttons, or a combo where they do not fit (nothing in single-library mode)
-    void GuiSelectLibrary(bool asCombo)
+    // The library: buttons, or a combo where they do not fit in maxWidth (nothing in single-library mode)
+    void GuiSelectLibrary(float maxWidth)
     {
         if (IsSingleLibraryMode())
             return;
@@ -379,7 +380,23 @@ namespace
         const auto& libs = GetAllLibraryConfigs();
         int currentIdx = GetCurrentLibraryIndex();
 
-        if (asCombo)
+        // The shown libraries
+        std::vector<const char*> labels;
+        std::vector<int> indices;
+        int current = 0;
+        for (size_t i = 0; i < libs.size(); ++i)
+        {
+            if (!IsLibraryShown(libs[i].name))
+                continue;
+            if ((int)i == currentIdx)
+                current = (int)labels.size();
+            labels.push_back(libs[i].name.c_str());
+            indices.push_back((int)i);
+        }
+        if (labels.empty())
+            return;
+
+        if (ImGuiKit::SegmentedSwitchWidth(labels.data(), (int)labels.size()) > maxWidth)
         {
             // As wide as its name: the room left goes to the search, beside it
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -395,21 +412,7 @@ namespace
             return;
         }
 
-        // The shown libraries, in a pill-shaped switch 1.4 em high
-        std::vector<const char*> labels;
-        std::vector<int> indices;
-        int current = 0;
-        for (size_t i = 0; i < libs.size(); ++i)
-        {
-            if (!IsLibraryShown(libs[i].name))
-                continue;
-            if ((int)i == currentIdx)
-                current = (int)labels.size();
-            labels.push_back(libs[i].name.c_str());
-            indices.push_back((int)i);
-        }
-        if (labels.empty())
-            return;
+        // A pill-shaped switch 1.4 em high
         float height = HelloImGui::EmSize(1.4f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                             ImVec2(ImGui::GetStyle().FramePadding.x, (height - ImGui::GetFontSize()) * 0.5f));
@@ -567,7 +570,7 @@ namespace
             ImGui::BeginHorizontal("tools", ImVec2(w, 0.f));
             if (mode.narrow)
                 GuiDemoCodeSwitch();
-            GuiSelectLibrary(mode.narrow);
+            GuiSelectLibrary(mode.narrow ? 0.f : FLT_MAX);
             // One pane at a time (a phone): the search of the demos, over both panes, up to the "..." menu
             float searchWidth =
                 ImGui::GetContentRegionAvail().x - HelloImGui::EmSize(2.2f) - ImGui::GetStyle().ItemSpacing.x;
@@ -598,9 +601,12 @@ namespace
         ImGui::SameLine(w * 0.5f);
 
         ImGui::BeginHorizontal("tools", ImVec2(w * 0.5f, 0.f));
-        GuiSelectLibrary(false);
+        GuiSelectLibrary(w * 0.5f - GPythonCppToggle_Width - ImGui::GetStyle().ItemSpacing.x);
         ImGui::Spring();
+        ImGui::BeginGroup();
         GuiPythonCppToggle();
+        ImGui::EndGroup();
+        GPythonCppToggle_Width = ImGui::GetItemRectSize().x;
         ImGui::EndHorizontal();
 
         ImGui::Separator();

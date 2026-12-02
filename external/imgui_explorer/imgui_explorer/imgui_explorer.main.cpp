@@ -111,14 +111,9 @@ int main(int argc, char** argv)
     runnerParams.imGuiWindowParams.enableViewports = false;
 
     runnerParams.callbacks.ShowGui = [library]() { ShowImGuiExplorerGui_Cpp(library, true); };
-    runnerParams.callbacks.PostInit = [lang, library]() {
+    runnerParams.callbacks.PostInit = [lang]() {
         if (lang == "python" || lang == "cpp")  // a link's language becomes the remembered one (a lasting pref)
             HelloImGui::SaveLastingPref("code_language", lang);
-        // ImGuiKit and ImGuiTouch are previews: out of the main page's switch, shown alone when a link asks for them
-        // (?lib=imguikit, ?lib=imguitouch)
-        if (!library.has_value())
-            SetImGuiExplorerLibraries({ImGuiExplorerLibrary::ImGui, ImGuiExplorerLibrary::ImPlot,
-                                       ImGuiExplorerLibrary::ImPlot3D, ImGuiExplorerLibrary::ImAnim});
     };
 
     runnerParams.fpsIdling.fpsIdle = 30.f; // The demos animate, and are not ours to mark as live (SetItemIsLive)
