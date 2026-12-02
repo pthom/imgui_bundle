@@ -871,3 +871,11 @@ void SetImGuiExplorerLibraries(const std::vector<ImGuiExplorerLibrary>& librarie
                 break;
             }
 }
+
+void SelectImGuiExplorerLibrary(ImGuiExplorerLibrary library)
+{
+    const auto& libs = GetAllLibraryConfigs();
+    for (size_t i = 0; i < libs.size(); ++i)
+        if (libs[i].name == LibraryName(library))
+            SetCurrentLibraryIndex((int)i);
+}

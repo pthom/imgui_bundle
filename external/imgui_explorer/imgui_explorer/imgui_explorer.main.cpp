@@ -97,6 +97,9 @@ int main(int argc, char** argv)
         return std::nullopt;
     };
     std::optional<ImGuiExplorerLibrary> library = libraryFromString(ParseLibraryArg(argc, argv));
+    // ImAnim is out of the main switch: a link to it adds it there, selected. A link to another library shows it alone
+    bool linkToImAnim = library == ImGuiExplorerLibrary::ImAnim;
+    std::optional<ImGuiExplorerLibrary> libraryAlone = linkToImAnim ? std::nullopt : library;
     DemoCodeViewer_EnableLinks(ParseDemoArg(argc, argv));
     std::string lang = ParseLangArg(argc, argv);
     if (lang == "python")
@@ -110,10 +113,17 @@ int main(int argc, char** argv)
     runnerParams.imGuiWindowParams.defaultImGuiWindowType = HelloImGui::DefaultImGuiWindowType::ProvideFullScreenWindow;
     runnerParams.imGuiWindowParams.enableViewports = false;
 
-    runnerParams.callbacks.ShowGui = [library]() { ShowImGuiExplorerGui_Cpp(library, true); };
-    runnerParams.callbacks.PostInit = [lang]() {
+    runnerParams.callbacks.ShowGui = [libraryAlone]() { ShowImGuiExplorerGui_Cpp(libraryAlone, true); };
+    runnerParams.callbacks.PostInit = [lang, linkToImAnim]() {
         if (lang == "python" || lang == "cpp")  // a link's language becomes the remembered one (a lasting pref)
             HelloImGui::SaveLastingPref("code_language", lang);
+        if (linkToImAnim)
+        {
+            SetImGuiExplorerLibraries({ImGuiExplorerLibrary::ImGui, ImGuiExplorerLibrary::ImPlot,
+                                       ImGuiExplorerLibrary::ImPlot3D, ImGuiExplorerLibrary::ImAnim,
+                                       ImGuiExplorerLibrary::ImGuiTouch, ImGuiExplorerLibrary::ImGuiKit});
+            SelectImGuiExplorerLibrary(ImGuiExplorerLibrary::ImAnim);
+        }
     };
 
     runnerParams.fpsIdling.fpsIdle = 30.f; // The demos animate, and are not ours to mark as live (SetItemIsLive)

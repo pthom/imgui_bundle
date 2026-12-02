@@ -47,6 +47,11 @@ def set_imgui_explorer_libraries(libraries: List[ImGuiExplorerLibrary]) -> None:
     """The libraries offered by the toolbar (by default all but ImAnim, which shows only alone), e.g. {ImGui, ImPlot}."""
     pass
 
+# void SelectImGuiExplorerLibrary(ImGuiExplorerLibrary library);    /* original C++ signature */
+def select_imgui_explorer_library(library: ImGuiExplorerLibrary) -> None:
+    """Selects a library of the toolbar, e.g. the one a link asks for."""
+    pass
+
 # void ShowImGuiExplorerGui_Cpp(std::optional<ImGuiExplorerLibrary> library = std::nullopt,    /* original C++ signature */
 #                               bool show_status_bar = false);
 def show_imgui_explorer_gui_cpp(
