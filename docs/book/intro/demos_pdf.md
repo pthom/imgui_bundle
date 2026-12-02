@@ -1057,8 +1057,9 @@ each point, the two sets look alike.
 
 Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
 page opens: zoom and drag to explore on your own, or pick another trip.
-Behind the tour, four engines compute the picture: Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick
-"Engines" to compare them, and read how each one works beside its code.
+In a browser, the GPU draws the tour at 60 frames per second. Four engines on the CPU compute the same pictures:
+Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick "Engines" to compare them, and read how each one works
+beside its code.
 
 *Python*
 

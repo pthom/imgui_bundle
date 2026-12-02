@@ -2,8 +2,9 @@
 
 Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
 page opens: zoom and drag to explore on your own, or pick another trip.
-Behind the tour, four engines compute the picture: Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick
-"Engines" to compare them, and read how each one works beside its code.
+In a browser, the GPU draws the tour at 60 frames per second. Four engines on the CPU compute the same pictures:
+Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick "Engines" to compare them, and read how each one works
+beside its code.
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
 shown beside the picture, next to the code they explain. The C++ loops are in mandel_kernels.cpp.
@@ -101,6 +102,20 @@ def whole(steps: Steps) -> Counts:
     *_, (_fraction, counts, _ready) = steps
     return counts
 
+
+r"""::md GPU
+### The tour on the GPU
+In a browser, the GPU draws the tour: a WebGL shader computes all the pixels at once, at each step of a glide
+(`mandel_webgl.py`).
+* WebGL computes in float32, which holds about 7 digits. For pixels larger than about 1e-7, the shader runs the
+  plain loop.
+* Deeper, it runs the perturbation, as the C++ engine below: Python computes the reference orbit once per glide,
+  and the shader iterates each pixel's small difference from it. A float32 holds tiny numbers down to 1e-38: the
+  tour goes down to a zoom of about 10^32.
+* While the view moves, the shader computes one pixel out of 4. Once it stops, all of them.
+
+Tick **Engines** on the card: the CPU engines draw the same pictures, more slowly.
+"""
 
 r"""::md View
 ### What an engine receives, and returns
@@ -1574,6 +1589,10 @@ def explanations() -> None:
     imgui.text_disabled("Explanations")
     imgui.begin_child("##explanations text")  # under the header, which stays: the text scrolls
     rich_md.render_this_file("Intro")
+    if GPU is not None and imgui.collapsing_header("The tour on the GPU"):
+        from mandel_webgl import FRAGMENT_SHADER
+        rich_md.render_this_file("GPU")
+        rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
     rich_md.render_this_file("View")
     if imgui.collapsing_header("The view's code"):
         rich_md.render_this_file("View#code")
