@@ -38,8 +38,10 @@ function run(job) {
         k.mandelbrot(job.left, job.top, job.pixelSize, job.width, row0, row1, job.maxIter,
                      picture.iterations, picture.lastAbsZ);
         const start = row0 * job.width * 4, end = row1 * job.width * 4;  // the band, in bytes
+        // When it was done: microseconds since 1970, as a string (Safari can corrupt a fractional number in Python)
+        const done = String(Math.round((performance.timeOrigin + performance.now()) * 1000));
         const result = {
-            job: job.job, row0, row1, end: performance.timeOrigin + performance.now(),
+            job: job.job, row0, row1, end: done,
             iterations: new Int32Array(k.memory.buffer.slice(picture.iterations + start, picture.iterations + end)),
             lastAbsZ: new Float32Array(k.memory.buffer.slice(picture.lastAbsZ + start, picture.lastAbsZ + end)),
         };

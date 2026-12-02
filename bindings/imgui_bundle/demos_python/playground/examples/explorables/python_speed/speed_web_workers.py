@@ -8,19 +8,21 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from js import Blob, Object, URL, Uint8Array, Worker, navigator, performance  # type: ignore
+from js import Blob, Function, Object, URL, Uint8Array, Worker, navigator  # type: ignore
 from pyodide.ffi import create_proxy, to_js  # type: ignore
 
 HERE = Path(__file__).parent
+# The time in microseconds since 1970, as a string: Safari can corrupt a fractional number read from Python.
+# The workers send theirs the same way (mandel_worker.js): their clock is the same.
+NOW_US = Function.new("return String(Math.round((performance.timeOrigin + performance.now()) * 1000))")
 
 
 def js_object(value: dict[str, Any]) -> Any:
     return to_js(value, dict_converter=Object.fromEntries)
 
 
-def now_ms() -> float:
-    """The time in ms since 1970, with the precision of performance.now(): the workers' clock is the same"""
-    return float(performance.timeOrigin + performance.now())
+def now_us() -> int:
+    return int(NOW_US())
 
 
 class Job:
@@ -29,11 +31,11 @@ class Job:
     def __init__(self, bands: int, iterations: np.ndarray, last_abs_z: np.ndarray) -> None:
         self.total = self.waiting = bands
         self.iterations, self.last_abs_z = iterations, last_abs_z
-        self.start = now_ms()
+        self.start = now_us()
         self.end = self.start  # when the last band was done, in the worker that did it
 
     def seconds(self) -> float:
-        return (self.end - self.start) / 1000
+        return (self.end - self.start) / 1_000_000
 
 
 class WorkerPool:
@@ -76,5 +78,5 @@ class WorkerPool:
         row0, row1 = int(data.row0), int(data.row1)
         data.iterations.assign_to(job.iterations[row0:row1])
         data.lastAbsZ.assign_to(job.last_abs_z[row0:row1])
-        job.end = max(job.end, float(data.end))
+        job.end = max(job.end, int(data.end))
         job.waiting -= 1

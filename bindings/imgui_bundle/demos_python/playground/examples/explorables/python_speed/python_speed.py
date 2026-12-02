@@ -357,7 +357,9 @@ def step_panel(i: int, width: float) -> None:
     if step.needs_cpp and KERNEL is None:
         imgui.text("No C++")
     elif result.best is not None and python.best is not None:
-        imgui.text(f"{python.best / result.best:,.0f}x")
+        # A browser may tick its clock every millisecond only (a page without cross-origin isolation): a step faster
+        # than one tick takes 0 ms
+        imgui.text(f"{python.best / result.best:,.0f}x" if result.best > 0 else "Too fast to time")
     elif RACE.running() == i:
         imgui.text_disabled(f"{result.progress:.0%}")
     else:
