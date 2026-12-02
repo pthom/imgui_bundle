@@ -56,8 +56,8 @@ const LibraryConfig& GetCurrentLibrary();
 // Get demo files for current library only
 std::vector<DemoFileInfo> GetCurrentLibraryFiles();
 
-// Single-library mode: when launched with --lib <name> (desktop) or ?lib=<name> (emscripten),
-// only one library is shown and the library selection toolbar is simplified.
+// Single-library mode: when the explorer is shown for one library (e.g. a Python manual),
+// only that library is shown, with no library selection.
 bool IsSingleLibraryMode();
 void SetSingleLibraryMode(std::string libname);
 void SetMultipleLibraryMode();

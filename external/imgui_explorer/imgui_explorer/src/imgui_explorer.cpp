@@ -65,7 +65,7 @@ namespace
     int                                 GDemoMarker_PrevLibIndex = -1;   // the lookup info is reset when they change
     int                                 GDemoMarker_PrevFileIndex = -1;
 
-    // The toolbar's libraries, by name (empty: all of them). ImAnim shows only alone
+    // The toolbar's libraries, by name (empty: all of them). By default, all but ImAnim
     std::vector<std::string> GShownLibraries = {"ImGui", "ImPlot", "ImPlot3D", "ImGuiTouch", "ImGuiKit"};
     float GPythonCppToggle_Width = 0.f;        // at the last frame: the library switch gets the room it leaves
 

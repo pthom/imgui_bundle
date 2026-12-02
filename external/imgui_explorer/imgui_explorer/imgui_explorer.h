@@ -6,7 +6,7 @@
 
 enum class ImGuiExplorerLibrary { ImGui, ImPlot, ImPlot3D, ImAnim, ImGuiKit, ImGuiTouch };
 
-// The libraries offered by the toolbar (by default all but ImAnim, which shows only alone), e.g. {ImGui, ImPlot}.
+// The libraries offered by the toolbar (by default all but ImAnim), e.g. {ImGui, ImPlot}.
 void SetImGuiExplorerLibraries(const std::vector<ImGuiExplorerLibrary>& libraries);
 // Selects a library of the toolbar, e.g. the one a link asks for.
 void SelectImGuiExplorerLibrary(ImGuiExplorerLibrary library);
