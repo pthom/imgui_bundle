@@ -4,6 +4,8 @@ The GPU runs the shader once per pixel, on thousands of pixels at once, and writ
 ImGui shows that texture as an image (imgui_bundle.webgl.register_texture): the picture never comes back to Python.
 WebGL has no 64-bit floats: the shader computes in float32, which is enough for the whole set.
 """
+import time
+
 from imgui_bundle import webgl
 from js import Uint8Array, document  # type: ignore
 
@@ -92,6 +94,7 @@ class GpuPicture:
             gl.uniform3f(self.uniform(f"u_colors[{i}]"), *rgb)
         gl.useProgram(None)
         self.pixel = Uint8Array.new(4)  # one pixel read back: it waits for the GPU to finish
+        self.seconds = 0.0  # the time of one picture, at the last draw_timed()
 
     def uniform(self, name: str) -> object:
         return self.gl.getUniformLocation(self.program, name)
@@ -115,3 +118,12 @@ class GpuPicture:
         gl.bindVertexArray(None)
         gl.useProgram(None)
         gl.bindFramebuffer(gl.FRAMEBUFFER, None)
+
+    def draw_timed(self, left: float, top: float, pixel_size: float, max_iter: int, min_seconds: float) -> None:
+        """Computes the picture again and again, for min_seconds at least, and keeps the time of one in
+        self.seconds. A browser's clock may tick every millisecond only: a single picture can take less."""
+        start, count = time.perf_counter(), 0
+        while time.perf_counter() - start < min_seconds:
+            self.draw(left, top, pixel_size, max_iter)
+            count += 1
+        self.seconds = (time.perf_counter() - start) / count

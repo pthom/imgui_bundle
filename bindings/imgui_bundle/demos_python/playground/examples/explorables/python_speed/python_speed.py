@@ -40,6 +40,7 @@ CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its cen
 MAX_ITER = 256  # the iterations per pixel at start (the slider changes them)
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best time
+GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
 THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
 NARROW_EM = 40  # a window narrower than this, in em (a phone), shows the notes as a tab beside the steps
@@ -129,7 +130,7 @@ def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
     """In a browser: the same loop in a WebGL shader (speed_webgl.py). The GPU computes the pixels at once, into a
     texture that ImGui shows: the picture never comes back to Python, and the arrays stay empty."""
     left, top, pixel_size = grid()
-    GPU.draw(left, top, pixel_size, max_iter)
+    GPU.draw_timed(left, top, pixel_size, max_iter, GPU_TIMING_SECONDS)
     yield 1.0
 
 
@@ -201,7 +202,7 @@ class Step:
     needs_cpp: bool = False
     on_gpu: bool = False  # its picture is a texture of the GPU, not the arrays
     # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
-    # it waits do not count
+    # it waits do not count. The GPU gives the time of one picture out of many.
     own_time: Callable[[], float] | None = None
 
 
@@ -229,7 +230,7 @@ if IN_BROWSER:
     STEPS.append(Step("5. GPU (WebGL)", gpu_step,
                       "The same loop in a shader: the GPU runs it on thousands of pixels at once, in float32. The "
                       "picture stays on the GPU, and ImGui shows it.",
-                      on_gpu=True))
+                      on_gpu=True, own_time=lambda: float(GPU.seconds)))
 STEPS_WINDOW = f"One picture, {len(STEPS)} ways"  # the window of the steps
 
 
@@ -541,6 +542,8 @@ pixels at once. Here, it is the loop of step 1, written in GLSL, the language of
   steps. A deep zoom would need two floats per number.
 * WebGL only queues the drawing, and returns at once. To time it, the step reads one pixel back, which waits until
   the GPU is done: the time includes that wait.
+* One picture can take less than a millisecond, and a browser's clock may tick every millisecond only. So the step
+  computes the picture again and again (`GPU_TIMING_SECONDS`), and divides.
 
 Raise the iterations: the GPU's lead grows.
 """ + code(gpu_step) + "\nThe shader, for one pixel:\n```glsl\n" + FRAGMENT_SHADER + "```\n"
