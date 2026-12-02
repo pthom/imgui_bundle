@@ -42,6 +42,8 @@ SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window
 REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best time
 THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
+NARROW_EM = 40  # a window narrower than this, in em (a phone), shows the notes as a tab beside the steps
+SPEEDUP_FONT = 2.4  # the size of "477x" under each picture, in multiples of the text's
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16 (2 would do, 16 gives smoother colors)
 HERE = Path(__file__).parent
 IN_BROWSER = sys.platform == "emscripten"  # in Pyodide
@@ -327,42 +329,66 @@ def step_panel(i: int, width: float) -> None:
     imgui.text(step.name)
     immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
     result.changed = False
-    imgui.push_font(None, imgui.get_style().font_size_base * 1.6)
+    imgui.push_font(None, imgui.get_style().font_size_base * SPEEDUP_FONT)  # the speedup, the story of the demo
     if step.needs_cpp and KERNEL is None:
         imgui.text("No C++")
-    elif result.best is not None:
-        imgui.text(seconds_text(result.best))
+    elif result.best is not None and python.best is not None:
+        imgui.text(f"{python.best / result.best:,.0f}x")
     elif RACE.running() == i:
-        imgui.text(f"{result.progress:.0%}")
+        imgui.text_disabled(f"{result.progress:.0%}")
     else:
-        imgui.text_disabled("Waiting")
+        imgui.text_disabled("...")
     imgui.pop_font()
     if step.needs_cpp and KERNEL is None:
         imgui.text_wrapped(KERNEL_ERROR.splitlines()[0])
-    elif i == 0:
-        imgui.text_disabled("The reference")
-    elif result.best is not None and python.best is not None:
-        imgui.text(f"{python.best / result.best:,.0f} times faster than Python")
+    elif result.best is not None:
+        imgui.text(seconds_text(result.best) + (", the reference" if i == 0 else ", faster than Python"))
     else:
-        imgui.text("")
+        imgui.text_disabled("Waiting" if RACE.running() != i else "Computing")
     imgui.spacing()
     imgui.text_wrapped(step.summary)
     imgui.pop_text_wrap_pos()
     imgui.end_group()
 
 
+def phone_layout() -> None:
+    """On a narrow window (a phone), once: the notes become a tab beside the steps, instead of a column at their
+    right"""
+    global layout_checked
+    layout_checked = True
+    docking = hello_imgui.get_runner_params().docking_params
+    notes = docking.dockable_window_of_name("Notes and code")  # None: gui() shown by another app
+    if imgui.get_main_viewport().size.x >= em_size(NARROW_EM) or notes is None:
+        return
+    docking.docking_splits = []
+    notes.dock_space_name = "MainDockSpace"
+    docking.layout_reset = True
+    docking.dockable_window_of_name("Four ways").focus_window_at_next_frame = True  # the steps' tab shows first
+
+
+layout_checked = False
+
+
 def gui() -> None:
-    """The four steps side by side: four in a row, or two by two, whichever shows larger pictures. Then the
-    controls."""
+    """The steps side by side: all in a row, or in two rows, whichever shows larger pictures (on a phone: two per row,
+    and the window scrolls). Then the controls."""
+    if not layout_checked:
+        phone_layout()
     RACE.advance()
     start = time.perf_counter()
     spacing = imgui.get_style().item_spacing.x * 2
     available = imgui.get_content_region_avail()
-    text_height = em_size(8.5)  # around each picture: its name, its time, its speedup, its summary
-    picture_height = (available.y - em_size(3)) / np.array([1, 2]) - text_height  # one row, or two
-    width = np.minimum((available.x - spacing * np.array([3, 1])) / np.array([4, 2]), picture_height * WIDTH / HEIGHT)
-    per_row = 4 if width[0] >= width[1] else 2
-    width = max(width.max(), em_size(6))
+    if available.x < em_size(NARROW_EM):
+        per_row = 2
+        width = (available.x - spacing - imgui.get_style().scrollbar_size) / per_row
+    else:
+        text_height = em_size(9.5)  # around each picture: its name, its speedup, its time, its summary
+        rows = np.array([1, 2])
+        per_rows = -(-len(STEPS) // rows)  # the steps per row, rounded up
+        picture_height = (available.y - em_size(3)) / rows - text_height
+        widths = np.minimum((available.x - spacing * (per_rows - 1)) / per_rows, picture_height * WIDTH / HEIGHT)
+        per_row = int(per_rows[widths.argmax()])
+        width = max(widths.max(), em_size(6))
     for i in range(len(STEPS)):
         if i % per_row:
             imgui.same_line(0, spacing)
