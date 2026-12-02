@@ -99,12 +99,12 @@
     "cpp": false
   },
   "explorables/python_speed/python_speed.py": {
-    "title": "Make Python fast: one Mandelbrot, five ways",
-    "text": "The same picture, computed five times: in pure Python, with numpy, in C++ on one thread, in C++ on all the cores, and\non the GPU (in a browser). Each step shows how many times faster than Python it is, and its time. The notes explain\neach step, beside its code.",
-    "summary": "The same picture, computed five times: in pure Python, with numpy, in C++ on one thread, in C++ on all the cores, and on the GPU (in a browser).",
+    "title": "How fast can Python be? One Mandelbrot, computed five ways",
+    "text": "The same picture, computed five times: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores,\nand on the GPU (in a browser). Each card shows how many times faster than Python its step is, and its time. Click\na card to read how its step works, beside its code.",
+    "summary": "The same picture, computed five times: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores, and on the GPU (in a browser).",
     "uses": [
       "ImmVision",
-      "browser APIs"
+      "ImGuiKit"
     ],
     "cpp": false
   },

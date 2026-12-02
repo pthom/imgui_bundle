@@ -1,8 +1,8 @@
-"""Make Python fast: one Mandelbrot, five ways
+"""How fast can Python be? One Mandelbrot, computed five ways
 
-The same picture, computed five times: in pure Python, with numpy, in C++ on one thread, in C++ on all the cores, and
-on the GPU (in a browser). Each step shows how many times faster than Python it is, and its time. The notes explain
-each step, beside its code.
+The same picture, computed five times: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores,
+and on the GPU (in a browser). Each card shows how many times faster than Python its step is, and its time. Click
+a card to read how its step works, beside its code.
 
 The C++ (mandel_kernel.cpp) knows nothing of the GUI: it fills two numpy arrays, and Python shows them. So it needs
 nothing from the imgui-bundle wheel: no headers, no matching version, no build against it. Python loads it with
@@ -15,10 +15,51 @@ app's own wheel (or as a nanobind module, for a typed API).
 In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and step 4 runs in Web
 Workers (speed_web_workers.py, mandel_worker.js). Step 5 is a WebGL shader (speed_webgl.py): the desktop shows the
 first four.
+
+This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
+shown beside the cards, next to the code they explain.
 """
+
+r"""::md About
+### One picture, computed again and again
+Each card computes the same picture of the Mandelbrot set, with the same iterations at most per pixel. Its large
+number tells how many times faster than plain Python its step is.
+
+**Click a card** to read how its step works, beside its code.
+
+### How the times are measured
+* The steps run in turn, never at once: they would share the cores. The fastest runs first, Python last.
+* A time counts the computation only, not the frames drawn meanwhile. A fast step runs several times, and shows its
+  best time.
+
+### C++ computes, Python shows
+* The C++ fills two numpy arrays. It knows nothing of the GUI.
+* Python turns them into a picture, and shows it with one call (`immvision.image_display`).
+* So the C++ needs nothing from the imgui-bundle wheel: no headers, no matching version. Python loads it with
+  `ctypes`, from its standard library.
+
+### In a real project
+This demo compiles the C++ at its first run (`c++`, or MSVC on Windows). A real project builds it once with CMake,
+and ships the library in its own wheel, or as a nanobind module for a typed API.
+
+In a browser, Emscripten compiles the same file to WebAssembly (`build_wasm.sh`), and `ctypes` loads it the same
+way.
+
+### And numba, Cython, mypyc?
+They turn Python-like code into machine code. On the desktop, they come close to step 3.
+
+They are not on this page: they compile on your machine (numba when the code runs, Cython and mypyc when it is
+installed), and a browser has no compiler. The C++ of steps 3 and 4 was compiled beforehand, to WebAssembly.
+
+### Would the whole app be faster in C++?
+Very little: the heavy loop is already C++. What Python adds is the glue: the GUI calls, and the calls to the C++.
+
+This holds while the heavy work stays in arrays, in numpy or in C++. A Python loop over the pixels at each frame
+would be slow: step 1 shows how slow.
+"""
+
+# ruff: noqa: E402  # the story comes first
 import ctypes
-import inspect
-import io
 import os
 import shutil
 import subprocess
@@ -26,28 +67,32 @@ import sys
 import sysconfig
 import tempfile
 import time
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import numpy as np
-from imgui_bundle import em_size, hello_imgui, imgui, imgui_ctx, imgui_kit, immapp, immvision, rich_md
+from imgui_bundle import (ImVec2, ImVec4, em_size, icons_fontawesome_6, imgui, imgui_ctx, imgui_kit, immapp, immvision,
+                          rich_md)
 
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
 MAX_ITER = 256  # the iterations per pixel at start
-ITERATION_CHOICES = [64, 256, 1024, 2048]  # the iterations per pixel that the buttons under the steps offer
-ACCENT = (0.24, 0.45, 0.78, 1.0)  # the chosen iterations' button, with white text: it reads in dark and light themes
+ITERATION_CHOICES = [64, 256, 1024, 4096]  # the iterations per pixel that the band under the cards offers
+ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress bar: it reads in dark and light themes
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best time
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
-NARROW_EM = 40  # a window narrower than this, in em (a phone), shows the notes as a tab beside the steps
-SPEEDUP_FONT = 2.4  # the size of "477x" under each picture, in multiples of the text's
-SPEEDUP_FONT_PHONE = 1.8  # the same, on a phone: its cards are narrower
+WIDE_EM = 56  # a window at least this wide, in em, shows the panel beside the cards; a narrower one, under them
+CARDS_SHARE = 0.56  # the cards' share of a wide window's width
+TITLE_FONT = 2.0  # the title's size, in multiples of the text's (less when the window is narrower than the title)
+SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
+CARD_GAP_EM = 1.2  # between two cards, in em
+CARD_PAD_EM = 0.4  # between a card and its frame, in em
+BAND_CONTRAST = 0.1  # the band's background: the window's, this far towards the text's color
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16 (2 would do, 16 gives smoother colors)
 HERE = Path(__file__).parent
 IN_BROWSER = sys.platform == "emscripten"  # in Pyodide
@@ -66,6 +111,25 @@ def grid() -> tuple[float, float, float]:
 #    Each step fills two arrays of HEIGHT x WIDTH: for each pixel, its number of iterations (max_iter when it never
 #    escapes), and |z| at the last one (which smooths the colors).
 # ======================================================================================================================
+r"""::md Python
+### 1. Plain Python
+Two standard python loops will compute the pixels values:
+- One over the pixels
+- One over the iterations of each pixel
+
+This is the slowest case, and where easy performance gains can be obtained, e.g by using numpy.
+
+> [!TIP]
+> * If possible, avoid "hot loops" in Python.
+
+The definition, as written in a book. Each iteration of each pixel is a few steps of the Python interpreter: it
+reads the instruction, checks the types, makes a new number for each result.
+
+A `yield` after each row lets the window draw a frame: the picture fills in, row by row.
+
+![[#Python#code]]
+::code
+"""
 def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """Two loops over the pixels, then the iterations of each pixel"""
     left, top, pixel_size = grid()
@@ -78,8 +142,23 @@ def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -
                 n += 1
             iterations[row, col], last_abs_z[row, col] = n, abs(z)
         yield (row + 1) / HEIGHT
+# ::endcode
 
 
+r"""::md NumPy
+### 2. NumPy
+Thanks to [NumPy](https://numpy.org), computations can expressed in matrix operations.
+Computations are vectorized across all matrices elements, and are heavily optimized.
+
+The loop over the pixels moves into numpy: one line of Python computes one iteration for all the pixels, in C.
+The pixels that escaped leave the arrays, so the later iterations get faster.
+
+Its cost: each iteration writes whole new arrays in memory. A pixel that would stop at once still waits for the
+others' line.
+
+![[#NumPy#code]]
+::code
+"""
 def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """All the pixels advance together, one iteration per line of Python. The pixels that escaped leave."""
     left, top, pixel_size = grid()
@@ -96,16 +175,65 @@ def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) ->
         flat_iterations[remaining[escaped]], flat_last_abs_z[remaining[escaped]] = n, abs_z[escaped]
         z, c, remaining = z[~escaped], c[~escaped], remaining[~escaped]
         yield n / max_iter
+# ::endcode
 
 
+r"""::md Cpp
+### 3. C++
+A small C++ function is compiled and made available to Python via
+[ctypes](https://docs.python.org/3/library/ctypes.html). It is then called from Python.
+
+(on the web, this C++ function is compiled for WebAssembly)
+
+The same loops as in Python, in a small C++ file, compiled into a small library. No library, no Dear ImGui: just
+the loop.
+
+![[mandel_kernel.cpp]]
+
+Python loads it with `ctypes`, and passes it the addresses of the two numpy arrays: the C++ writes into them
+directly, with no copy.
+
+![[#Cpp#code]]
+
+On one core, it is only a few times faster than numpy. Each iteration of a pixel needs the result of the one
+before: a chain of multiplications, and the core waits for each. numpy computes many pixels at once, and hides
+that wait. The C++ takes the lead on all the cores: step 4.
+
+The compilation, at the first run. In a browser, the C++ was compiled beforehand to WebAssembly, by
+`build_wasm.sh`.
+
+![[#Compile]]
+::code
+"""
 def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """The same loops in C++: Python passes the addresses of the two arrays, and the C++ fills them"""
     left, top, pixel_size = grid()
     KERNEL.mandelbrot(left, top, pixel_size, WIDTH, 0, HEIGHT, max_iter,
                       iterations.ctypes.data, last_abs_z.ctypes.data)
     yield 1.0
+# ::endcode
 
 
+r"""::md Threads
+### 4. C++ on all the cores
+A small C++ function is responsible for filling a *band* of pixel rows.
+
+Multiple threads will fill these bands in parallel.
+
+> [!NOTE]
+> * The GIL is released by ctypes during a call.
+
+The same C++ function, called from a pool of Python threads: each call fills a band of rows.
+
+Threads do not speed up pure Python: only one thread at a time runs Python code (the GIL, Python's global lock).
+But `ctypes` releases the GIL during a call to C++: the calls truly run at once, one per core.
+
+There are 4 bands per thread: the rows through the set are slow, and the threads share them. In a browser, this
+step runs in Web Workers instead.
+
+![[#Threads#code]]
+::code
+"""
 def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """The same C++ on all the cores: each thread fills bands of rows"""
     left, top, pixel_size = grid()
@@ -117,8 +245,27 @@ def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
 
     list(POOL.map(band, rows[:-1], rows[1:]))
     yield 1.0
+# ::endcode
 
 
+r"""::md Web Workers
+### 4. C++ on all the cores
+A small C++ function is responsible for filling a *band* of pixel rows.
+
+Multiple threads will fill these bands in parallel.
+
+> [!NOTE]
+> * On the web, multithreading is achieved via web workers.
+
+In a browser, Python has one thread. But the page can start Web Workers: one per core but one, each with its own
+copy of the C++, compiled to WebAssembly (`speed_web_workers.py`, `mandel_worker.js`).
+
+Each worker fills bands of rows, and sends them back as messages. They arrive between two frames, and land in the
+arrays. On the desktop, this step is a pool of Python threads instead.
+
+![[#Web Workers#code]]
+::code
+"""
 def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """In a browser: the same C++ in Web Workers (speed_web_workers.py). The bands come back between two frames."""
     left, top, pixel_size = grid()
@@ -127,14 +274,40 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
     job = WORKERS.start(left, top, pixel_size, max_iter, bands, iterations, last_abs_z)
     while job.waiting:
         yield 1 - job.waiting / job.total
+# ::endcode
 
 
+r"""::md GPU
+### 5. GPU
+Here we run the computation in a shader, using WebGL and GLSL.
+The GPU allows for massive parallelism.
+
+The image is computed entirely in the GPU, then transferred into
+a texture which is shown here.
+
+A GPU has thousands of small cores. A *fragment shader* is a function that the GPU runs once per pixel, on many
+pixels at once. Here, it is the loop of step 1, written in GLSL, the language of shaders (`speed_webgl.py`).
+* The shader writes the colors into a texture. ImGui shows that texture as an image: the picture never comes back
+  to Python.
+* WebGL has no 64-bit floats: the shader computes in float32. A few pixels on the boundary differ from the other
+  steps. A deep zoom would need two floats per number.
+* WebGL only queues the drawing, and returns at once. To time it, the step reads one pixel back, which waits until
+  the GPU is done: the time includes that wait.
+* One picture can take less than a millisecond, and a browser's clock may tick every millisecond only. So the step
+  computes the picture again and again (`GPU_TIMING_SECONDS`), and divides.
+
+Raise the iterations: the GPU's lead grows.
+
+![[#GPU#code]]
+::code
+"""
 def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """In a browser: the same loop in a WebGL shader (speed_webgl.py). The GPU computes the pixels at once, into a
     texture that ImGui shows: the picture never comes back to Python, and the arrays stay empty."""
     left, top, pixel_size = grid()
     GPU.draw_timed(left, top, pixel_size, max_iter, GPU_TIMING_SECONDS)
     yield 1.0
+# ::endcode
 
 
 # ======================================================================================================================
@@ -159,6 +332,7 @@ def msvc_setup() -> str | None:
     return f'call "{vcvarsall}" {arch} >nul && '
 
 
+# ::code Compile
 def load_kernel() -> tuple[Any, str]:
     """Compiles mandel_kernel.cpp (once: again when it changes), and loads it. Returns the library and "", or
     None and the reason. In a browser: the WebAssembly module that build_wasm.sh compiled."""
@@ -183,6 +357,7 @@ def load_kernel() -> tuple[Any, str]:
     kernel = ctypes.CDLL(str(library))
     kernel.mandelbrot.argtypes = [ctypes.c_double] * 3 + [ctypes.c_int] * 4 + [ctypes.c_void_p] * 2
     return kernel, ""
+# ::endcode Compile
 
 
 KERNEL, KERNEL_ERROR = load_kernel()
@@ -199,9 +374,10 @@ if IN_BROWSER:
 # ======================================================================================================================
 @dataclass
 class Step:
-    name: str
+    name: str  # on its card
     compute: Callable[[np.ndarray, np.ndarray, int], Progress]
-    summary: str  # shown under its picture
+    section: str  # its text and its code: a ::md section of this file
+    files: list[str] = field(default_factory=list)  # its other files: its text links to them
     needs_cpp: bool = False
     on_gpu: bool = False  # its picture is a texture of the GPU, not the arrays
     # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
@@ -211,59 +387,22 @@ class Step:
 
 def parallel_step() -> Step:
     """Step 4, the C++ on all the cores: Web Workers in a browser, threads on the desktop"""
-    summary = """
-        A small C++ function is responsible for filling a *band* of pixel rows.
-
-        Multiple threads will fill these bands in parallel.
-
-        > [!NOTE]
-        > * On the web, multithreading is achieved via web workers.
-        > * The GIL is released by ctypes during a call.
-        """
     if IN_BROWSER:
-        return Step(f"4. C++ {WORKERS.size} threads", workers_step, summary, needs_cpp=True,
+        return Step(f"4. C++ {WORKERS.size} threads", workers_step, "Web Workers",
+                    ["speed_web_workers.py", "mandel_worker.js"], needs_cpp=True,
                     own_time=lambda: float(WORKERS.job.seconds()))
-    return Step(f"4. C++ {NB_THREADS} threads", threads_step, summary, needs_cpp=True)
+    return Step(f"4. C++ {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
 
 
 STEPS = [
-    Step("1. Plain Python", python_step,
-         """
-         Two standard python loops will compute the pixels values:
-         - One over the pixels
-         - One over the iterations of each pixel
-
-         This is the slowest case, and where easy performance gains can be obtained, e.g by using numpy.
-
-         > [!TIP]
-         > * If possible, avoid "hot loops" in Python.
-         """),
-    Step("2. NumPy", numpy_step,
-         """
-         Thanks to [NumPy](https://numpy.org), computations can expressed in matrix operations.
-         Computations are vectorized across all matrices elements, and are heavily optimized.
-         """
-         ),
-    Step("3. C++", cpp_step,
-         """
-         A small C++ function is compiled and made available to Python via [ctypes](). It is then called from Python.
-
-         (on the web, this C++ function is compiled for WebAssembly)
-         """,
-         needs_cpp=True),
+    Step("1. Plain Python", python_step, "Python"),
+    Step("2. NumPy", numpy_step, "NumPy"),
+    Step("3. C++", cpp_step, "Cpp", ["mandel_kernel.cpp", "build_wasm.sh"], needs_cpp=True),
     parallel_step(),
 ]
 if IN_BROWSER:
-    STEPS.append(Step("5. GPU", gpu_step,
-                      """
-                      Here we run the computation in a shader, using WebGL and GLSL.
-                      The GPU allows for massive parallelism.
-
-                      The image is computed entirely in the GPU, then transferred into
-                      a texture which is shown here.
-                      """,
-                      on_gpu=True, own_time=lambda: float(GPU.seconds)))
-STEPS_WINDOW = f"One picture, {len(STEPS)} ways"  # the window of the steps
+    STEPS.append(Step("5. GPU", gpu_step, "GPU", ["speed_webgl.py"], on_gpu=True,
+                      own_time=lambda: float(GPU.seconds)))
 
 
 @dataclass
@@ -353,21 +492,41 @@ def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.
 
 GPU: Any = None  # in a browser: the shader of step 5 and its texture (speed_webgl.py)
 if IN_BROWSER:
-    from speed_webgl import GpuPicture
+    from speed_webgl import FRAGMENT_SHADER, GpuPicture
 
     GPU = GpuPicture(WIDTH, HEIGHT, PALETTE, ESCAPE_RADIUS, NOT_YET)
 
 RACE = Race()
-DRAW_SECONDS = {"steps": 0.0, "notes": 0.0}  # the time to draw each window, averaged over the last frames
-
-
-def measured(window: str, start: float) -> None:
-    DRAW_SECONDS[window] = 0.95 * DRAW_SECONDS[window] + 0.05 * (time.perf_counter() - start)
 
 
 # ======================================================================================================================
-#    The GUI: the steps side by side, and the notes
+#    The GUI: a title, the steps as cards, a band of controls, and a panel with the text of the selected card
 # ======================================================================================================================
+TITLE = "How fast can Python be?"
+SUBTITLE = f"Optimize speed with {len(STEPS)} different strategies"
+PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
+GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
+              "examples/explorables/python_speed")
+SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py", ".cpp", ".js", ".sh")),
+                 key=lambda name: (name != "python_speed.py", name))  # the files of the demo, this one first
+
+
+@dataclass
+class Panel:
+    """What the panel shows: About, the text of the selected card's step, or one of the demo's files"""
+    step: int | None = None  # the step of the selected card (None: About, or a file)
+    file: str = ""  # the file shown ("": none)
+    moved: bool = False  # it changed since the last frame: it shows from its top
+
+    def show(self, step: int | None = None, file: str = "") -> None:
+        self.step, self.file, self.moved = step, file, True
+
+
+PANEL = Panel()
+draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
+band_height = 0.0  # the band's height at the last frame: the cards get the rest
+
+
 def seconds_text(seconds: float) -> str:
     """Three digits: 2.41 s, 895 ms, 31.7 ms, 1.84 ms"""
     if seconds >= 1:
@@ -376,296 +535,246 @@ def seconds_text(seconds: float) -> str:
     return f"{ms:.0f} ms" if ms >= 100 else f"{ms:.1f} ms" if ms >= 10 else f"{ms:.2f} ms"
 
 
-def step_panel(i: int, width: float, compact: bool) -> None:
-    """A step's picture, its speedup and its time; then its summary (compact, on a phone: behind an (i))"""
-    step, result, python = STEPS[i], RACE.results[i], RACE.results[0]
-    imgui.begin_group()
-    imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)
-    imgui.text(step.name)
-    if step.on_gpu:
-        imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
-    else:
-        immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
-    result.changed = False
-    font = SPEEDUP_FONT_PHONE if compact else SPEEDUP_FONT
-    imgui.push_font(None, imgui.get_style().font_size_base * font)  # the speedup, the story of the demo
-    if step.needs_cpp and KERNEL is None:
-        imgui.text("No C++")
-    elif result.best is not None and python.best is not None:
-        # A browser may tick its clock every millisecond only (a page without cross-origin isolation): a step faster
-        # than one tick takes 0 ms
-        imgui.text(f"{python.best / result.best:,.0f}x" if result.best > 0 else "Too fast to time")
-    elif RACE.running() == i:
-        imgui.text_disabled(f"{result.progress:.0%}")
-    else:
-        imgui.text_disabled("...")
+def title() -> None:
+    """The title, as large as the window's width allows, and the subtitle"""
+    fit = imgui.get_content_region_avail().x / imgui.calc_text_size(TITLE).x  # the scale that fills the width
+    imgui.push_font(None, imgui.get_font_size() * min(TITLE_FONT, fit))
+    imgui.text(TITLE)
     imgui.pop_font()
-    if step.needs_cpp and KERNEL is None:
-        imgui.text_wrapped(KERNEL_ERROR.splitlines()[0])
-    elif result.best is not None:
-        comment = "" if compact else ", the reference" if i == 0 else ", faster than Python"
-        imgui.text(seconds_text(result.best) + comment)
+    imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+    imgui.text_wrapped(SUBTITLE)
+    imgui.pop_style_color()
+    imgui.spacing()
+
+
+def progress_bar(top_left: ImVec2, width: float, progress: float) -> None:
+    """A thin bar along the bottom of a picture: how far its step is"""
+    bottom, thickness = top_left.y + width * HEIGHT / WIDTH, em_size(0.25)
+    draw = imgui.get_window_draw_list()
+    draw.add_rect_filled((top_left.x, bottom - thickness), (top_left.x + width, bottom),
+                         imgui.get_color_u32((0.0, 0.0, 0.0, 0.5)))
+    draw.add_rect_filled((top_left.x, bottom - thickness), (top_left.x + width * progress, bottom),
+                         imgui.get_color_u32(ACCENT))
+
+
+def speedup_font(width: Any) -> Any:
+    """The size of the speedup on a card whose picture has this width (a number, or an array of them), in multiples
+    of the text's: large, as far as the card allows"""
+    return np.clip(width / em_size(4.5), 1.3, SPEEDUP_FONT)
+
+
+def card(i: int, width: float, name_font: float) -> None:
+    """A step's card: its name, its picture, its speedup and its time. The card is a button: the panel shows the
+    text of the selected one."""
+    step, result, python = STEPS[i], RACE.results[i], RACE.results[0]
+    computing = RACE.running() == i
+    waiting = result.best is None and not computing
+    with imgui_ctx.begin_vertical(f"card {i}"):
+        imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * (0.45 if waiting else 1.0))
+        imgui.push_font(None, em_size(name_font))
+        imgui.text(step.name)
+        imgui.pop_font()
+        imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)  # a long text under the picture wraps
+        picture = imgui.get_cursor_screen_pos()
+        if step.on_gpu:
+            imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
+        else:
+            immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
+        result.changed = False
+        if computing:
+            progress_bar(picture, width, result.progress)
+        imgui.push_font(None, em_size(float(speedup_font(width))))  # the speedup, the story of the demo
+        if step.needs_cpp and KERNEL is None:
+            imgui.text("No C++")
+        elif result.best is not None and python.best is not None:
+            # A browser may tick its clock every millisecond only (a page without cross-origin isolation): a step
+            # faster than one tick takes 0 ms
+            imgui.text(f"{python.best / result.best:,.0f}x" if result.best > 0 else "Too fast to time")
+        else:
+            imgui.text(f"{result.progress:.0%}" if computing else "...")
+        imgui.pop_font()
+        if step.needs_cpp and KERNEL is None:
+            imgui.text(KERNEL_ERROR.splitlines()[0])
+        elif result.best is not None:
+            imgui.text(seconds_text(result.best))
+        else:
+            imgui.text("Computing" if computing else "Waiting")
+        imgui.pop_text_wrap_pos()
+        imgui.pop_style_var()
+    card_frame(i)
+
+
+def card_frame(i: int) -> None:
+    """The frame of the card just drawn: in the accent color when it is selected, lighter under the mouse.
+    A click on the card selects it."""
+    pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
+    top_left, bottom_right = imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad
+    hovered = imgui.is_window_hovered() and imgui.is_mouse_hovering_rect(top_left, bottom_right)
+    if hovered:
+        imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
+        dragged = imgui.get_mouse_drag_delta(0)  # on a phone, a swipe that starts on a card scrolls the page
+        if imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0:
+            PANEL.show(step=i)
+    draw, rounding = imgui.get_window_draw_list(), em_size(0.4)
+    if PANEL.step == i:
+        draw.add_rect(top_left, bottom_right, imgui.get_color_u32(ACCENT), rounding, em_size(0.15))
     else:
-        imgui.text_disabled("Waiting" if RACE.running() != i else "Computing")
-
-    imgui.same_line()
-    imgui_kit.help_marker(step.summary, width_em=18)
-    imgui.pop_text_wrap_pos()
-    imgui.end_group()
+        color = imgui.get_color_u32(imgui.Col_.text, 0.6) if hovered else imgui.get_color_u32(imgui.Col_.border)
+        draw.add_rect(top_left, bottom_right, color, rounding)
 
 
-def phone_layout() -> None:
-    """On a narrow window (a phone), once: the notes become a tab beside the steps, instead of a column at their
-    right"""
-    global layout_checked
-    layout_checked = True
-    docking = hello_imgui.get_runner_params().docking_params
-    notes = docking.dockable_window_of_name("Notes and code")  # None: gui() shown by another app
-    if imgui.get_main_viewport().size.x >= em_size(NARROW_EM) or notes is None:
-        return
-    docking.docking_splits = []
-    notes.dock_space_name = "MainDockSpace"
-    docking.layout_reset = True
-    docking.dockable_window_of_name(STEPS_WINDOW).focus_window_at_next_frame = True  # the steps' tab shows first
+def cards_fit(width: float, height: float) -> tuple[int, float]:
+    """How many cards per row, and the width of their pictures: the largest pictures that show all the cards in
+    this width and this height, in one, two or three rows"""
+    gap, pad, spacing = em_size(CARD_GAP_EM), em_size(CARD_PAD_EM), imgui.get_style().item_spacing.y
+    rows = np.array([1, 2, 3])
+    per_rows = -(-len(STEPS) // rows)  # the cards per row, rounded up
+    widths = by_width = (width - 2 * pad - gap * (per_rows - 1)) / per_rows
+    card_heights = (height - 2 * pad - gap * (rows - 1)) / rows
+    for _ in range(3):  # a card's texts depend a little on its width, through the speedup's font: it settles fast
+        texts = em_size() * (2 + speedup_font(widths)) + 3 * spacing  # its name, its speedup, its time
+        widths = np.minimum(by_width, (card_heights - texts) * WIDTH / HEIGHT)
+    best = int(widths.argmax())
+    return int(per_rows[best]), max(float(widths[best]), em_size(2))
 
 
-layout_checked = False
+def cards(width: float, height: float) -> None:
+    """The steps' cards, in rows centered in this width"""
+    per_row, picture_width = cards_fit(width, height)
+    # The names keep to one line: all smaller together, when the longest is wider than a picture
+    name_font = min(1.0, 0.95 * picture_width / max(imgui.calc_text_size(step.name).x for step in STEPS))
+    for first in range(0, len(STEPS), per_row):
+        imgui.spring(0, em_size(CARD_GAP_EM if first else CARD_PAD_EM))  # between two rows, or above the first
+        with imgui_ctx.begin_horizontal(f"row {first}", ImVec2(width, 0)):
+            imgui.spring(1, 0)
+            for i in range(first, min(first + per_row, len(STEPS))):
+                if i > first:
+                    imgui.spring(0, em_size(CARD_GAP_EM))
+                card(i, picture_width, name_font)
+            imgui.spring(1, 0)
 
 
-def controls(compact: bool) -> None:
-    """Run, and the iterations per pixel: one button per choice, the current one highlighted"""
-    with imgui_ctx.begin_horizontal("controls"):
-        imgui.push_style_var(imgui.StyleVar_.frame_padding, (em_size(0.8), em_size(0.35)))  # buttons for a finger
-        imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(0.3))
-        imgui.text("Iterations")
-        for choice in ITERATION_CHOICES:
-            current = choice == RACE.max_iter
-            if current:
+def band(width: float) -> None:
+    """The band under the cards: the iterations per pixel, and Run again. At its right: About, and the files."""
+    # Its background: the window's, a little towards the text's color (lighter in a dark theme, darker in a light one)
+    window, text = imgui.get_style_color_vec4(imgui.Col_.window_bg), imgui.get_style_color_vec4(imgui.Col_.text)
+    mixed = [w + BAND_CONTRAST * (t - w) for w, t in ((window.x, text.x), (window.y, text.y), (window.z, text.z))]
+    imgui.push_style_color(imgui.Col_.child_bg, ImVec4(mixed[0], mixed[1], mixed[2], 1.0))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
+    if imgui.begin_child("band", ImVec2(width, 0), flags):
+        with imgui_kit.flow("band"):
+            imgui_kit.flow_next()
+            imgui.begin_group()
+            imgui.align_text_to_frame_padding()
+            imgui.text("Iterations")
+            imgui.same_line()
+            changed, choice = imgui_kit.segmented_switch(
+                "##iterations", ITERATION_CHOICES.index(RACE.max_iter), [str(n) for n in ITERATION_CHOICES])
+            imgui.end_group()
+            imgui_kit.flow_next()
+            run_again = imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT)
+            imgui.set_item_tooltip("Run again")
+            if changed or run_again:
+                RACE.max_iter = ITERATION_CHOICES[choice]
+                RACE.start()
+            imgui_kit.flow_next()
+            with imgui_kit.aligned_group("links", 1.0):  # at the right of its line
+                if imgui.button("About"):
+                    PANEL.show()
+                imgui.same_line()
+                if imgui.button(f"{icons_fontawesome_6.ICON_FA_CODE}  Code"):
+                    PANEL.show(file=SOURCES[0])
+    imgui.end_child()
+    imgui.pop_style_var()
+    imgui.pop_style_color()
+
+
+def race(width: float, height: float) -> None:
+    """The cards, and the band at the bottom of this height"""
+    global band_height
+    with imgui_ctx.begin_vertical("race", ImVec2(width, height)):
+        cards(width, height - band_height - em_size(CARD_GAP_EM))
+        imgui.spring()
+        band(width)
+        band_height = imgui.get_item_rect_size().y
+
+
+def files_view() -> None:
+    """One of the demo's files, in full. Above it: where to run and find them, and the list of the files."""
+    rich_md.render(f"""
+        * [Edit and run this demo in the playground]({PLAYGROUND_URL})
+        * [All the files, on GitHub]({GITHUB_URL})
+        """)
+    if not IN_BROWSER:
+        imgui.text_wrapped(f"On this machine: {HERE}")
+    with imgui_kit.flow("files"):
+        for name in SOURCES:
+            imgui_kit.flow_next()
+            shown = name == PANEL.file
+            if shown:
                 for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
                     imgui.push_style_color(col, ACCENT)
                 imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-            if imgui.small_button(str(choice)) and not current:
-                RACE.max_iter = choice
-                RACE.start()
-            if current:
+            if imgui.button(name) and not shown:
+                PANEL.show(file=name)
+            if shown:
                 imgui.pop_style_color(4)
-        imgui.pop_style_var(2)
+    rich_md.render_file(str(HERE / PANEL.file))
+
+
+def panel() -> None:
+    """The text of the selected card's step, with its code. Without a selected card: About, or one of the files."""
+    if PANEL.file:
+        files_view()
+    elif PANEL.step is None:
+        rich_md.render_this_file("About")
+        rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear ImGui "
+                       "together. A frame lasts 16.7 ms at 60 frames per second.")
+    else:
+        step = STEPS[PANEL.step]
+        rich_md.render_this_file(step.section)
+        if step.on_gpu:
+            rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
+        if step.files:
+            with imgui_kit.flow("step files"):
+                imgui_kit.flow_next()
+                imgui.align_text_to_frame_padding()
+                imgui.text("Its files:")
+                for name in step.files:
+                    imgui_kit.flow_next()
+                    if imgui.button(name):
+                        PANEL.show(file=name)
 
 
 def gui() -> None:
-    """The steps side by side, in one, two or three rows, whichever shows larger pictures: all fit in the window.
-    On a phone, the cards leave out their summaries. Then the controls."""
-    if not layout_checked:
-        phone_layout()
+    """The title, the cards with their band, and the panel: beside the cards on a wide window, under them on a
+    narrow one. The cards and the band always fit in the window."""
+    global draw_seconds
     RACE.advance()
     start = time.perf_counter()
-    spacing = imgui.get_style().item_spacing.x * 2
+    title()
     available = imgui.get_content_region_avail()
-    compact = available.x < em_size(NARROW_EM)
-    text_height = em_size(6 if compact else 9.5)  # around each picture: its name, speedup, time (and summary)
-    rows = np.array([1, 2, 3])
-    per_rows = -(-len(STEPS) // rows)  # the steps per row, rounded up
-    controls_height = em_size(5.5 if compact else 3.5)  # on a phone, two lines
-    picture_height = (available.y - controls_height) / rows - text_height
-    widths = np.minimum((available.x - spacing * (per_rows - 1)) / per_rows, picture_height * WIDTH / HEIGHT)
-    per_row = int(per_rows[widths.argmax()])
-    width = max(widths.max(), em_size(6))
-    left = imgui.get_cursor_pos_x() + max(0.0, (available.x - per_row * width - spacing * (per_row - 1)) / 2)
-    for i in range(len(STEPS)):
-        if i % per_row:
-            imgui.same_line(0, spacing)
-        else:
-            if i:
-                imgui.dummy((0, em_size(0.5)))  # between two rows
-            imgui.set_cursor_pos_x(left)  # the rows centered
-        step_panel(i, width, compact)
-    imgui.spacing()
-    imgui.separator()
-    imgui.spacing()
-    controls(compact)
-    measured("steps", start)
-
-
-def code(function: Callable[..., Any]) -> str:
-    return f"```python\n{inspect.getsource(function)}```\n"
-
-
-CPP_CODE = f"```cpp\n{(HERE / 'mandel_kernel.cpp').read_text()}```\n"
-NOTES = {
-    "About": r"""
-### One picture, {steps} ways
-* Each step computes the same picture: {w} x {h} pixels, {max_iter} iterations at most per pixel.
-* The steps run in turn, never at once: they would share the cores. The fastest runs first, Python last.
-* A time counts the computation only, not the frames drawn meanwhile. A fast step runs several times, and shows its
-  best time.
-
-### C++ computes, Python shows
-* The C++ fills two numpy arrays. It knows nothing of the GUI.
-* Python turns them into a picture, and shows it with one call (`immvision.image_display`).
-* So the C++ needs nothing from the imgui-bundle wheel: no headers, no matching version. Python loads it with
-  `ctypes`, from its standard library.
-
-### Would the whole app be faster in C++?
-Very little: the heavy loop is already C++. What Python adds is the glue: the GUI calls, and the calls to the C++.
-
-Drawing these two windows takes **{draw_ms:.2f} ms** per frame, Python and Dear ImGui together. A frame lasts
-16.7 ms at 60 frames per second.
-
-This holds while the heavy work stays in arrays, in numpy or in C++. A Python loop over the pixels at each frame
-would be slow: step 1 shows how slow.
-
-### In a real project
-This demo compiles the C++ at its first run (`c++`, or MSVC on Windows). A real project builds it once with CMake,
-and ships the library in its own wheel, or as a nanobind module for a typed API.
-
-In a browser, Emscripten compiles the same file to WebAssembly (`build_wasm.sh`), and `ctypes` loads it the same
-way.
-
-### And numba, Cython, mypyc?
-They turn Python-like code into machine code. On the desktop, they come close to step 3.
-
-They are not on this page: they compile on your machine (numba when the code runs, Cython and mypyc when it is
-installed), and a browser has no compiler. The C++ of steps 3 and 4 was compiled beforehand, to WebAssembly.
-""",
-    "Python": r"""
-### 1. Python
-The definition, as written in a book. Each iteration of each pixel is a few steps of the Python interpreter: it
-reads the instruction, checks the types, makes a new number for each result.
-
-A `yield` after each row lets the window draw a frame: the picture fills in, row by row.
-""" + code(python_step),
-    "numpy": r"""
-### 2. numpy
-The loop over the pixels moves into numpy: one line of Python computes one iteration for all the pixels, in C.
-The pixels that escaped leave the arrays, so the later iterations get faster.
-
-Its cost: each iteration writes whole new arrays in memory. A pixel that would stop at once still waits for the
-others' line.
-""" + code(numpy_step),
-    "C++": r"""
-### 3. C++
-The same loops as in Python, in a C++ file of 30 lines, compiled into a small library. No library, no Dear ImGui:
-just the loop.
-
-Python loads it with `ctypes`, and passes it the addresses of the two numpy arrays: the C++ writes into them
-directly, with no copy.
-
-On one core, it is only a few times faster than numpy. Each iteration of a pixel needs the result of the one
-before: a chain of multiplications, and the core waits for each. numpy computes many pixels at once, and hides
-that wait. The C++ takes the lead on all the cores: step 4.
-""" + code(cpp_step) + CPP_CODE + r"""
-The compilation, at the first run. In a browser, the C++ was compiled beforehand to WebAssembly, by
-`build_wasm.sh`.
-""" + code(load_kernel),
-    "Threads": r"""
-### 4. C++ on all the cores
-In a browser, Python has one thread. But the page can start Web Workers: one per core but one, each with its own
-copy of the C++, compiled to WebAssembly (`speed_web_workers.py`, `mandel_worker.js`).
-
-Each worker fills bands of rows, and sends them back as messages. They arrive between two frames, and land in the
-arrays. On the desktop, this step is a pool of Python threads instead.
-""" + code(workers_step) if IN_BROWSER else r"""
-### 4. C++ on all the cores
-The same C++ function, called from a pool of Python threads: each call fills a band of rows.
-
-Threads do not speed up pure Python: only one thread at a time runs Python code (the GIL, Python's global lock).
-But `ctypes` releases the GIL during a call to C++: the calls truly run at once, one per core.
-
-There are 4 bands per thread: the rows through the set are slow, and the threads share them. In a browser, this
-step runs in Web Workers instead.
-""" + code(threads_step),
-}
-if IN_BROWSER:
-    from speed_webgl import FRAGMENT_SHADER
-
-    NOTES["GPU"] = r"""
-### 5. The GPU
-A GPU has thousands of small cores. A *fragment shader* is a function that the GPU runs once per pixel, on many
-pixels at once. Here, it is the loop of step 1, written in GLSL, the language of shaders (`speed_webgl.py`).
-* The shader writes the colors into a texture. ImGui shows that texture as an image: the picture never comes back
-  to Python.
-* WebGL has no 64-bit floats: the shader computes in float32. A few pixels on the boundary differ from the other
-  steps. A deep zoom would need two floats per number.
-* WebGL only queues the drawing, and returns at once. To time it, the step reads one pixel back, which waits until
-  the GPU is done: the time includes that wait.
-* One picture can take less than a millisecond, and a browser's clock may tick every millisecond only. So the step
-  computes the picture again and again (`GPU_TIMING_SECONDS`), and divides.
-
-Raise the iterations: the GPU's lead grows.
-""" + code(gpu_step) + "\nThe shader, for one pixel:\n```glsl\n" + FRAGMENT_SHADER + "```\n"
-LANGUAGES = {".py": "python", ".cpp": "cpp", ".js": "javascript", ".sh": "bash", ".html": "html"}  # of the code
-SOURCES = sorted((path.relative_to(HERE).as_posix() for path in HERE.rglob("*") if path.suffix in LANGUAGES),
-                 key=lambda name: (name != "python_speed.py", name))  # the files of the demo, this one first
-shown_source = SOURCES[0]  # the file shown in the Source tab
-
-
-def source_tab() -> None:
-    """The files of the demo, each one in full. In a browser, a button downloads them all."""
-    global shown_source
-    if IN_BROWSER:
-        if imgui.button("Download all the files (zip)"):
-            download_zip()
+    wide = available.x >= em_size(WIDE_EM)
+    race(available.x * CARDS_SHARE if wide else available.x, available.y)
+    if wide:
+        imgui.same_line()
+        if PANEL.moved:
+            imgui.set_next_window_scroll((0, 0))
+        imgui.begin_child("panel", ImVec2(0, 0), imgui.ChildFlags_.always_use_window_padding)
+        panel()
+        imgui.end_child()
     else:
-        imgui.text_wrapped(f"The files are in {HERE}")
-    imgui.set_next_item_width(em_size(16))
-    if imgui.begin_combo("File", shown_source):
-        for name in SOURCES:
-            if imgui.selectable(name, name == shown_source)[0]:
-                shown_source = name
-        imgui.end_combo()
-    text = (HERE / shown_source).read_text()
-    rich_md.render(f"```{LANGUAGES[Path(shown_source).suffix]}\n{text}```\n")
-
-
-def download_zip() -> None:
-    """In a browser: the folder of the demo as a zip file, which the browser saves"""
-    from js import URL, Blob, Uint8Array, document  # type: ignore
-
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(HERE.rglob("*")):
-            if path.is_file() and "__pycache__" not in path.parts:
-                archive.write(path, f"python_speed/{path.relative_to(HERE).as_posix()}")
-    data = buffer.getvalue()
-    array = Uint8Array.new(len(data))
-    array.assign(data)
-    link = document.createElement("a")
-    link.href = URL.createObjectURL(Blob.new([array]))
-    link.download = "python_speed.zip"
-    link.click()
-
-
-def notes() -> None:
-    """The notes of each step, and its code"""
-    start = time.perf_counter()
-    if imgui.begin_tab_bar("##notes"):
-        for name, text in NOTES.items():
-            if imgui.begin_tab_item_simple(name):
-                if name == "About":
-                    text = text.format(w=WIDTH, h=HEIGHT, max_iter=RACE.max_iter, steps=len(STEPS),
-                                       draw_ms=1000 * sum(DRAW_SECONDS.values()))
-                rich_md.render(text)
-                imgui.end_tab_item()
-        if imgui.begin_tab_item_simple("Source"):
-            source_tab()
-            imgui.end_tab_item()
-        imgui.end_tab_bar()
-    measured("notes", start)
+        imgui.dummy(ImVec2(0, imgui.get_style().window_padding.y))  # the panel starts under the window's bottom
+        if PANEL.moved:
+            imgui.set_scroll_here_y(0.0)  # a tap on a card scrolls to its text
+        panel()
+    PANEL.moved = False
+    draw_seconds = 0.95 * draw_seconds + 0.05 * (time.perf_counter() - start)
 
 
 def main() -> None:
-    runner_params = hello_imgui.RunnerParams()
-    runner_params.app_window_params.window_title = "Make Python fast: one Mandelbrot, five ways"
-    runner_params.app_window_params.window_geometry.size = (1600, 860)
-    runner_params.imgui_window_params.default_imgui_window_type = \
-        hello_imgui.DefaultImGuiWindowType.provide_full_screen_dock_space
-    runner_params.docking_params.docking_splits = [
-        hello_imgui.DockingSplit("MainDockSpace", "NotesSpace", imgui.Dir.right, 0.4)]
-    runner_params.docking_params.dockable_windows = [
-        hello_imgui.DockableWindow(STEPS_WINDOW, "MainDockSpace", gui, can_be_closed_=False),
-        hello_imgui.DockableWindow("Notes and code", "NotesSpace", notes, can_be_closed_=False),
-    ]
-    immapp.run(runner_params, immapp.AddOnsParams(with_markdown=True))
+    immapp.run(gui, window_title=TITLE, window_size=(1600, 860), with_markdown=True)
 
 
 if __name__ == "__main__":
