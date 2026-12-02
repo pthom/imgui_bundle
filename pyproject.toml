@@ -249,7 +249,7 @@ ignore_missing_imports = true
 # folder, not on mypy's path)
 [[tool.mypy.overrides]]
 module = ["tiny_nn", "julia_points", "grok_train", "narrator", "mandel_web_workers", "speed_web_workers",
-          "speed_webgl"]
+          "speed_webgl", "mandel_webgl"]
 ignore_missing_imports = true
 
 #####################################
