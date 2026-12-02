@@ -75,9 +75,11 @@ MOVING_BUDGET = 0.04  # seconds for a picture while the view moves. An engine th
 STILL_BUDGET = 0.3  # in its budget computes one out of 4, 16 or 64. This one: once the view stopped
 BAND_ROWS = 4  # the C++ engines compute the picture in bands of this many rows
 USE_WEB_WORKERS = True  # in a browser, "All the pixels" of the C++ engines on all the cores
-USE_GPU = True  # in a browser, during the tour: the GPU draws the picture at each frame, while float32 is enough
-GPU_SMALLEST_PIXEL = 1e-7  # the GPU draws the views whose pixels are larger than this (float32's limit, with margin)
-GPU_PROBE = 64  # the width of a small picture by the CPU, beside the GPU's: where the palette starts
+USE_GPU = True  # in a browser, during the tour: the GPU draws the picture at each frame (see mandel_webgl.py)
+GPU_PLAIN_PIXEL = 1e-7  # the GPU's plain loop for pixels larger than this (float32's limit), perturbation below
+GPU_DEEPEST_PIXEL = 1e-36  # and the CPU engines below this (float32's smallest numbers, about 1e-38)
+GPU_PROBE = 48  # the width of the GPU's small picture of counts, read back: where the palette starts
+GPU_MOVING_SCALE = 2  # while the view moves, the GPU computes one pixel out of this many, in each direction
 WORKERS_EFFICIENCY = 0.67  # n Web Workers compute about 0.67 n times as fast as the page's thread (measured)
 SLICE_SECONDS = 0.03  # "All the pixels" computes this long at each frame
 QUICK_SECONDS = 2.5  # and starts by itself, once the view stopped, when it would take less than this
@@ -646,6 +648,9 @@ class State:
         self.explained = self.engine  # the engine that the explanations are about: it follows the engine chosen
         self.shown_tab: Engine | None = None  # the tab open at the last frame
         self.show_engines = SHOW_ENGINES  # the engines' controls. Hidden: the engine follows the depth
+        self.gpu_ref: tuple[Decimal, Decimal, int, float] | None = None  # the GPU's reference orbit: its point,
+        # its iterations, and the pixel size it has the digits for
+        self.gpu_drawn: tuple[Any, ...] | None = None  # what the GPU's texture shows: a still view is not drawn again
         self.go_to(WHOLE_SET, 300, animate=False)
         trip = next((zooms for name, _point, zooms in PLACES if name == START_TRIP), None)
         if trip:  # the page opens on a trip, which plays from its first view
@@ -912,7 +917,7 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             state.max_iter, state.late = min(int(state.max_iter * 1.5), 500000), None
         elif state.late < 0.05 * state.max_iter and state.max_iter > 300:
             state.max_iter, state.late = max(int(state.max_iter / 1.5), 300), None
-    if GPU is not None and not state.show_engines and state.fade is None and state.width / w > GPU_SMALLEST_PIXEL:
+    if GPU is not None and not state.show_engines and state.fade is None and state.width / w > GPU_DEEPEST_PIXEL:
         gpu_picture(top_left, w, h)
         return top_left, w, h
     engines = [state.engine] + ([state.other] if state.other is not None else [])  # two: a split view
@@ -1000,27 +1005,64 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
     return top_left, w, h
 
 
+def gpu_reference(pixel: float) -> tuple[Decimal, Decimal]:
+    """The point of the GPU's reference orbit, computed again when the view left it: during a journey, the end of
+    its leg (or its start, zooming out), else the view's center"""
+    state = STATE
+    assert state is not None
+    ref = state.gpu_ref
+    in_view = ref is not None and ref[2] == state.max_iter and pixel > ref[3] and \
+        max(abs(ref[0] - state.center_re), abs(ref[1] - state.center_im)) < Decimal(state.width)
+    if ref is None or not in_view:
+        point, ref_pixel = (state.center_re, state.center_im), pixel / 1e6  # digits for zooming in a little
+        if state.dive:
+            (re0, im0, w0), (re1, im1, w1) = state.dive[0]
+            point = (re1, im1) if w1 <= w0 else (re0, im0)
+            ref_pixel = min(ref_pixel, pixel * min(w0, w1) / state.width)
+        GPU.set_reference(reference_orbit(View(point[0], point[1], ref_pixel, 1, 1, state.max_iter)))
+        state.gpu_ref = ref = (point[0], point[1], state.max_iter, ref_pixel)
+    return ref[0], ref[1]
+
+
 def gpu_picture(top_left: imgui.ImVec2, w: int, h: int) -> None:
-    """The picture by the GPU, at each frame, and a small one by the CPU: the lowest count, where the palette
-    starts, and the late counts, for the automatic iterations"""
+    """The picture by the GPU, drawn again when the view changes: while it moves, one pixel out of 4"""
     state = STATE
     assert state is not None
     if state.all_pixels is not None:
         state.all_pixels.steps.close()
         state.all_pixels = None
-    probe = View(state.center_re, state.center_im, state.width / GPU_PROBE, GPU_PROBE, max(GPU_PROBE * h // w, 1),
-                 state.max_iter)
-    counts = whole(state.engine.compute(probe))
-    escaped = counts[0][counts[0] < state.max_iter]
-    state.late = float(np.percentile(escaped, 90)) if escaped.size else math.inf
-    GPU.draw((float(state.center_re), float(state.center_im)), state.width / w, w, h, state.max_iter,
-             float(smooth_counts(counts).min()), PALETTES[state.palette])
+    moving = state.dive or imgui.get_time() - state.moved_at < STILL_SECONDS
+    scale = GPU_MOVING_SCALE if moving else 1
+    drawn = (state.where, state.max_iter, state.palette, scale)
+    if drawn != state.gpu_drawn:
+        gpu_draw(w, h, scale)
+        state.gpu_drawn = drawn
     imgui.set_cursor_screen_pos(top_left)
     imgui.image(imgui.ImTextureRef(GPU.texture_id), (w, h))
     if state.dive:
         hello_imgui.set_item_is_live()  # a journey goes on by itself: no idling meanwhile
     # What the CPU's path reads: a complete picture (a trip plays on), and nothing to reuse when it takes over
     state.shrinks, state.computed, state.painted, state.composed = [1], None, None, None
+
+
+def gpu_draw(w: int, h: int, scale: int) -> None:
+    """Queues the GPU's picture (one pixel out of scale x scale), after a small picture of its counts, read back:
+    the lowest count, where the palette starts, and the late counts, for the automatic iterations"""
+    state = STATE
+    assert state is not None
+    pixel = state.width / w
+    perturbation = pixel < GPU_PLAIN_PIXEL
+    if perturbation:  # the view's center, from the reference point
+        ref_re, ref_im = gpu_reference(pixel)
+        center = (float(state.center_re - ref_re), float(state.center_im - ref_im))
+    else:
+        center = (float(state.center_re), float(state.center_im))
+    probe_h = max(GPU_PROBE * h // w, 1)
+    counts = GPU.probe_counts(GPU_PROBE, probe_h, center, state.width / GPU_PROBE, state.max_iter, perturbation)
+    escaped = counts[~np.isnan(counts)]
+    state.late = float(np.percentile(escaped, 90)) if escaped.size else math.inf
+    GPU.draw(GPU.picture, w // scale, h // scale, center, pixel * scale, state.max_iter, perturbation,
+             float(escaped.min()) if escaped.size else 0.0, PALETTES[state.palette])
 
 
 def all_pixels_slice(job: AllPixels, w: int, h: int) -> None:
