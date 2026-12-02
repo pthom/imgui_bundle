@@ -352,8 +352,8 @@ Dear ImGui Bundle excels at real-time scientific visualization: 60 frames per se
   Uses: ImmVision
   Python: https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/julia_map/julia_map.py
   Run, Python: https://imgui-bundle.pages.dev/playground/?demo=explorables/julia_map/julia_map.py
-- One Mandelbrot set, four engines: Python, numpy, C++, deep zoom: One Mandelbrot picture, computed by the engine you choose: Python, numpy, C++, or a C++ deep zoom down to 10^300. Dive to famous places, split the view to compare two engines, and read how each one works beside its code. Python draws the GUI; an engine only fills arrays of numbers, and the C++ is 70 lines loaded with ctypes, on the desktop and in the browser.
-  Uses: ImmVision, ImGuiKit
+- A guided tour of the Mandelbrot set, down to 10^30: Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the page opens: zoom and drag to explore on your own, or pick another trip. Behind the tour, four engines compute the picture: Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick "Engines" to compare them, and read how each one works beside its code.
+  Uses: ImmVision, ImGuiKit, ImGuiTouch
   Python: https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py
   Run, Python: https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py
 - Make Python fast: one Mandelbrot, four ways: The same picture, computed four times: in pure Python, with numpy, in C++ on one thread, and in C++ on all the cores. Each step shows its time, and how many times faster than Python it is. The window on the right explains each step, beside its code.

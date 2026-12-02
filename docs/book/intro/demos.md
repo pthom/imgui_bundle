@@ -1262,18 +1262,18 @@ Fly to famous values of c, and zoom into both pictures: near each point, the two
 
 ::::{card}
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg
-:alt: One Mandelbrot set, four engines: Python, numpy, C++, deep zoom
+:alt: A guided tour of the Mandelbrot set, down to 10^30
 :::
 
-### One Mandelbrot set, four engines: Python, numpy, C++, deep zoom
+### A guided tour of the Mandelbrot set, down to 10^30
 
-One Mandelbrot picture, computed by the engine you choose: Python, numpy, C++, or a C++ deep zoom down to 10^300.
+Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28.
 
 :::{dropdown} More
-Dive to famous places, split the view to compare two engines, and read how each one works beside its code. Python draws the GUI; an engine only fills arrays of numbers, and the C++ is 70 lines loaded with ctypes, on the desktop and in the browser.
+The Sun King plays when the page opens: zoom and drag to explore on your own, or pick another trip. Behind the tour, four engines compute the picture: Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick "Engines" to compare them, and read how each one works beside its code.
 :::
 
-*Uses: ImmVision, ImGuiKit*
+*Uses: ImmVision, ImGuiKit, ImGuiTouch*
 
 {span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
 

@@ -1048,21 +1048,21 @@ each point, the two sets look alike.
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/julia_map/julia_map.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/julia_map/julia_map.py)
 
-### One Mandelbrot set, four engines: Python, numpy, C++, deep zoom
+### A guided tour of the Mandelbrot set, down to 10^30
 
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg
-:alt: One Mandelbrot set, four engines: Python, numpy, C++, deep zoom
+:alt: A guided tour of the Mandelbrot set, down to 10^30
 :width: 400px
 :::
 
-One Mandelbrot picture, computed by the engine you choose: Python, numpy, C++, or a C++ deep zoom down to 10^300.
-Dive to famous places, split the view to compare two engines, and read how each one works beside its code.
-Python draws the GUI; an engine only fills arrays of numbers, and the C++ is 70 lines loaded with ctypes, on the
-desktop and in the browser.
+Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
+page opens: zoom and drag to explore on your own, or pick another trip.
+Behind the tour, four engines compute the picture: Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick
+"Engines" to compare them, and read how each one works beside its code.
 
 *Python*
 
-*Uses: ImmVision, ImGuiKit*
+*Uses: ImmVision, ImGuiKit, ImGuiTouch*
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
 

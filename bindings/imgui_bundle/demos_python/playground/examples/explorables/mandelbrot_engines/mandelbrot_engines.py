@@ -1,34 +1,37 @@
-"""One Mandelbrot set, four engines: Python, numpy, C++, and a deep zoom
+"""A guided tour of the Mandelbrot set, down to 10^30
 
-One Mandelbrot picture, computed by the engine you choose: Python, numpy, C++, or a C++ deep zoom down to 10^300.
-Dive to famous places, split the view to compare two engines, and read how each one works beside its code.
-Python draws the GUI; an engine only fills arrays of numbers, and the C++ is 70 lines loaded with ctypes, on the
-desktop and in the browser.
+Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
+page opens: zoom and drag to explore on your own, or pick another trip.
+Behind the tour, four engines compute the picture: Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick
+"Engines" to compare them, and read how each one works beside its code.
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
 shown beside the picture, next to the code they explain. The C++ loops are in mandel_kernels.cpp.
 """
 
 r"""::md Intro
-# One Mandelbrot set, four engines
+# A guided tour of the Mandelbrot set
 Every pixel is a number $c$. Iterate $z \leftarrow z^2 + c$ from $z = 0$, and count the steps until $|z| > 16$:
 the count gives the color. Points that never escape are in the set, in black.
 
-Pick a place and an engine on the card at the bottom left, and watch the time. The gauge on the right shows how deep
-we are: its white part, down to a zoom of 10^13, is where every engine works. Its orange part is for the
-perturbation only.
+The trips dive into the set, a view at a time. Pick one in the menu of the place, on the card at the bottom left.
+The gauge on the right shows how deep we are.
+
+Four engines can compute the picture. Tick **Engines** on the card to pick one and watch its time. On the gauge,
+the white part, down to a zoom of 10^13, is where every engine works. The orange part is for the perturbation
+only.
 """
 
 r"""::md Help
 **Moving around**
-* **Wheel**: zoom, around the mouse. **Drag**: move the view.
+* **Wheel** or **pinch**: zoom. **Drag**: move the view.
 * **Double click**: dive towards the clicked point.
 * The arrow, bottom left, or **Backspace**: back to the view before your last jump, zoom or drag.
 
 **The card, bottom left**
 * The **place's name** is a menu: the places, then the trips (a trip has several views, from the whole set).
-* The **engine's name** is a menu: pick another one, and watch its time.
-* **Split**: a second engine draws the right part of the picture. Drag the divider; each side has its own menu.
+* **Engines**: show the engine that computes the picture. Its name is a menu: pick another one, and watch its time.
+  **Split**: a second engine draws the right part of the picture. Drag the divider; each side has its own menu.
 * The gear: the iterations and the colors. The bookmark: add this view to my places (a file beside the demo).
 * The copy button: this location as a line of text. The places menu pastes one, and travels there.
 
@@ -62,8 +65,11 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import numpy as np
-from imgui_bundle import em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, immapp, immvision, rich_md
+from imgui_bundle import (em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, imgui_touch, immapp, immvision,
+                          rich_md)
 
+START_TRIP = "The Sun King"  # the trip that plays when the page opens ("": none)
+SHOW_ENGINES = False  # the engines' controls at start (their menu, their times, the split view)
 THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ engines (in a browser: one)
 MOVING_BUDGET = 0.04  # seconds for a picture while the view moves. An engine that cannot afford all the pixels
 STILL_BUDGET = 0.3  # in its budget computes one out of 4, 16 or 64. This one: once the view stopped
@@ -623,10 +629,22 @@ class State:
         self.notes_open = False  # the explanations beside the picture
         self.caption_height = em_size(5.0)
         self.card_height = em_size(5.0)  # the sizes of the panels over the picture, measured at the last frame
+        self.card_width = em_size(25.0)
         self.side_widths = [em_size(20), em_size(20)]
         self.explained = self.engine  # the engine that the explanations are about: it follows the engine chosen
         self.shown_tab: Engine | None = None  # the tab open at the last frame
+        self.show_engines = SHOW_ENGINES  # the engines' controls. Hidden: the engine follows the depth
         self.go_to(WHOLE_SET, 300, animate=False)
+        trip = next((zooms for name, _point, zooms in PLACES if name == START_TRIP), None)
+        if trip:  # the page opens on a trip, which plays from its first view
+            self.playing = True
+            self.go_to((*trip[0][4], trip[0][0]), trip[0][1], START_TRIP, animate=False, stop=0)
+
+    def tour_engine(self) -> "Engine":
+        """The fastest engine that draws this view right: C++ in double precision, the perturbation deeper"""
+        if KERNELS is None:
+            return ENGINES[1]
+        return ENGINES[3] if self.width < WHOLE_SET[2] / 10.0 ** (DOUBLE_ENDS - 1) else ENGINES[2]
 
     def seconds_for(self, engine: "Engine", pixels: int) -> float | None:
         """The time a picture of this many pixels should take, from the pictures already computed here"""
@@ -774,6 +792,9 @@ PLAY_WHOLE_SECONDS = 1.5  # and at the whole set, where a trip starts
 FADE_DECADES = 2.0  # a journey that would zoom out by more decades fades instead
 FADE_SECONDS = 0.7
 DOUBLE_CLICK_ZOOM = 6.0  # a double click zooms in by this factor, around the clicked point
+WHEEL_ZOOM = 1.25  # a notch of the wheel zooms in by this factor
+STILL_SECONDS = 0.3  # "All the pixels" shows its button once the view stopped for this long
+NARROW_EM = 36  # a picture narrower than this, in em (a phone), gets a slim gauge with no labels
 DEEPEST = 300  # the deepest zoom, in decades: a double holds numbers down to 1e-308
 GAUGE_DECADES = 60  # the gauge's last decade: deeper pictures take minutes
 DOUBLE_ENDS = 13  # the decade where the engines in double precision start to be wrong
@@ -790,6 +811,8 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
     top_left = imgui.get_cursor_screen_pos()
     imgui.invisible_button("##picture", imgui.ImVec2(w, h))
     imgui.set_item_key_owner(imgui.Key.mouse_wheel_y)
+    imgui_touch.set_item_takes_drags()  # on a touch screen: a finger's drag moves the view
+    imgui_touch.set_item_pinch_as_wheel(WHEEL_ZOOM)  # and a pinch zooms, as the wheel
     io = imgui.get_io()
     mx, my = io.mouse_pos.x - top_left.x - w / 2, io.mouse_pos.y - top_left.y - h / 2  # the mouse, from the center
     on_divider = state.other is not None and imgui.is_item_hovered() and \
@@ -806,7 +829,7 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         state.gesture()
         state.move(-io.mouse_delta.x * pixel, io.mouse_delta.y * pixel)
     if imgui.is_item_hovered() and io.mouse_wheel and state.dive is None:
-        factor = 0.8 ** io.mouse_wheel
+        factor = WHEEL_ZOOM ** -io.mouse_wheel
         if 10.0 ** -DEEPEST < state.width * factor < 8:  # zoom around the mouse: the point under it stays there
             state.gesture()
             state.move(mx * pixel * (1 - factor), -my * pixel * (1 - factor))
@@ -862,6 +885,9 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             state.playing = state.stop != before  # the last view: the trip is over
         state.playing = state.playing and state.stop is not None
 
+    tour = state.tour_engine()
+    if not state.show_engines and tour is not state.engine:  # the tour: the engine follows the depth
+        state.engine = state.explained = tour
     # Compute, when the view or the engine changed, and again once the view stopped, with a larger budget
     where = (state.center_re, state.center_im, state.width, w, h)
     if where != state.where:
@@ -1176,7 +1202,7 @@ def add_view_popup() -> None:
     imgui.end_popup()
 
 
-def caption(top_left: imgui.ImVec2) -> None:
+def caption(top_left: imgui.ImVec2, width: float) -> None:
     """Top left, in a place with views: the trip's player. Previous, the step (a menu of the views), next, play;
     then, at a view, its name and what to see there."""
     state = STATE
@@ -1188,7 +1214,7 @@ def caption(top_left: imgui.ImVec2) -> None:
         return
     margin = em_size(0.6)
     begin_over_picture("##caption", imgui.ImVec2(top_left.x + margin, top_left.y + margin),
-                       imgui.ImVec2(em_size(27), state.caption_height))
+                       imgui.ImVec2(width, state.caption_height))
     imgui.push_font(None, imgui.get_style().font_size_base * 1.45)  # the trip's name, first
     imgui.text(place)
     imgui.pop_font()
@@ -1234,7 +1260,7 @@ def caption(top_left: imgui.ImVec2) -> None:
     if at_view and state.stop is not None:
         _width, _max_iter, short, story, _point = views[state.stop]
         if len(views) > 1:
-            imgui.same_line(0, em_size(0.8))
+            same_line_if_room(short)  # after the player, or under it on a narrow picture
         imgui.push_font(None, imgui.get_style().font_size_base * 1.15)
         imgui.align_text_to_frame_padding()
         imgui.text_wrapped(short)
@@ -1245,9 +1271,10 @@ def caption(top_left: imgui.ImVec2) -> None:
     end_over_picture()
 
 
-def title_card(top_left: imgui.ImVec2, h: int) -> None:
-    """Bottom left: where we are, and the controls. First line: back, the place and its zoom (two menus), the
-    help. Second line: the engine (a menu) and its cost, the split view, the settings."""
+def title_card(top_left: imgui.ImVec2, h: int, narrow: bool) -> None:
+    """Bottom left: where we are, and the controls. First line: back, the place (a menu) and its zoom, the help.
+    Second line: the engines' toggle, the settings (and the zoom, on a narrow picture). Third line, with the engines:
+    the engine (a menu) and its cost, the split view."""
     state = STATE
     assert state is not None
     margin = em_size(0.6)
@@ -1289,31 +1316,20 @@ def title_card(top_left: imgui.ImVec2, h: int) -> None:
     if imgui.get_time() - state.paste_failed_at < 3:
         imgui.set_tooltip("The clipboard holds no location (a text with re=, im= and width=).")
 
-    imgui.same_line()
-    imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + tall - imgui.get_frame_height())  # on the name's baseline
-    imgui.align_text_to_frame_padding()
-    imgui.text(f"zoom {zoom_number(state.width)}")
+    if not narrow:
+        imgui.same_line()
+        imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + tall - imgui.get_frame_height())  # on the name's baseline
+        imgui.align_text_to_frame_padding()
+        imgui.text(f"zoom {zoom_number(state.width)}")
     imgui.same_line(0, em_size(1.0))
     imgui.dummy((imgui_kit.help_marker_width() + em_size(0.5), 1))  # room for the (i), drawn last in this corner
 
-    # Second line: the engine and its cost, the split view, the settings
-    if state.other is None:
-        menu_button(state.engine.name, "engine")
-        chosen = engine_menu("engine", state.engine, None)
-        if chosen is not state.engine:
-            state.engine = state.explained = chosen  # the explanations follow the engine, when it changes
-        if state.counts and state.shrinks:
-            imgui.same_line()
-            imgui.text_disabled(cost_text(0))
-    else:
-        imgui.align_text_to_frame_padding()
-        imgui.text_disabled("Two engines: pick each one beside the divider")
+    # Second line: the engines (shown on demand), the settings. Third line: the engine and its cost, the split view
+    changed, state.show_engines = imgui.checkbox("Engines", state.show_engines)
+    if changed and not state.show_engines:  # back to the tour: one engine, which follows the depth
+        state.other = None
+    imgui.set_item_tooltip("The engine that computes the picture, its time, and a split view to compare two")
     imgui.same_line(0, em_size(1.5))
-    split = state.other is not None
-    if imgui.checkbox("Split", split)[0]:  # a second engine draws the right part of the picture
-        fallback = ENGINES[3] if state.engine is not ENGINES[3] else ENGINES[2]
-        state.other = None if split else (fallback if KERNELS is not None else ENGINES[1 - ENGINES.index(state.engine)])
-    imgui.same_line()
     if imgui.button(icons_fontawesome_6.ICON_FA_GEAR):
         imgui.open_popup("settings")
     imgui.set_item_tooltip("Iterations and colors")
@@ -1333,7 +1349,13 @@ def title_card(top_left: imgui.ImVec2, h: int) -> None:
     else:
         imgui.set_item_tooltip("Copy this location as text (its center, its width, its iterations).\n"
                                "The places menu can paste it.")
-    imgui.set_next_window_pos(imgui.get_item_rect_min(), imgui.Cond_.always, (0, 1))  # above the gear
+    settings_at = imgui.get_item_rect_min()  # the settings' menu opens above the gear's line
+    if narrow:
+        imgui.same_line(0, em_size(1.0))
+        imgui.text(f"zoom {zoom_number(state.width)}")
+    if state.show_engines:
+        engines_line()
+    imgui.set_next_window_pos(settings_at, imgui.Cond_.always, (0, 1))
     if imgui.begin_popup("settings"):
         imgui.set_next_item_width(em_size(9))
         changed, state.max_iter = imgui.slider_int("iterations", state.max_iter, 50, 500000,
@@ -1355,7 +1377,30 @@ def title_card(top_left: imgui.ImVec2, h: int) -> None:
             imgui.text_wrapped(zoom_in_words(state.width))
             imgui.separator()
             rich_md.render_this_file("Help")
-    state.card_height = end_over_picture().y
+    card = end_over_picture()
+    state.card_width, state.card_height = card.x, card.y
+
+
+def engines_line() -> None:
+    """On the card, once "Engines" is ticked: the engine (a menu) and its cost, the split view"""
+    state = STATE
+    assert state is not None
+    if state.other is None:
+        menu_button(state.engine.name, "engine")
+        chosen = engine_menu("engine", state.engine, None)
+        if chosen is not state.engine:
+            state.engine = state.explained = chosen  # the explanations follow the engine, when it changes
+        if state.counts and state.shrinks:
+            imgui.same_line()
+            imgui.text(cost_text(0))
+    else:
+        imgui.align_text_to_frame_padding()
+        imgui.text("Two engines: pick each one beside the divider")
+    imgui.same_line(0, em_size(1.5))
+    split = state.other is not None
+    if imgui.checkbox("Split", split)[0]:  # a second engine draws the right part of the picture
+        fallback = ENGINES[3] if state.engine is not ENGINES[3] else ENGINES[2]
+        state.other = None if split else (fallback if KERNELS is not None else ENGINES[1 - ENGINES.index(state.engine)])
 
 
 def all_pixels_control(side: int, width: float) -> None:
@@ -1401,14 +1446,14 @@ def side_panel(side: int, x: float, y: float) -> None:
             state.other = chosen
     if side < len(state.shrinks) and side < len(state.counts):
         imgui.same_line()
-        imgui.text_disabled(cost_text(side))
+        imgui.text(cost_text(side))
     all_pixels_control(side, em_size(17))
     state.side_widths[side] = end_over_picture().x
 
 
-def depth_gauge(right: float, top: float, bottom: float) -> None:
+def depth_gauge(right: float, top: float, bottom: float, labels: bool) -> None:
     """Along the right edge: how deep we are, from a zoom of 1 to 10^60, and where double precision ends. A deeper
-    view stays at its bottom, with its decade."""
+    view stays at its bottom, with its decade. Without labels: a slim gauge, for a narrow picture."""
     state = STATE
     assert state is not None
     draw_list = imgui.get_window_draw_list()
@@ -1419,8 +1464,8 @@ def depth_gauge(right: float, top: float, bottom: float) -> None:
     def y_of(decade: float) -> float:
         return top + (bottom - top) * min(max(decade, 0), GAUGE_DECADES) / GAUGE_DECADES
 
-    draw_list.add_rect_filled((right - em_size(4.6), top - em_size(0.8)), (right, bottom + em_size(0.8)),
-                              imgui.IM_COL32(0, 0, 0, 170), em_size(0.4))
+    draw_list.add_rect_filled((right - em_size(4.6 if labels else 1.8), top - em_size(0.8)),
+                              (right, bottom + em_size(0.8)), imgui.IM_COL32(0, 0, 0, 170), em_size(0.4))
     draw_list.add_line((x, top), (x, y_of(DOUBLE_ENDS)), white, 3)  # where every engine works
     draw_list.add_line((x, y_of(DOUBLE_ENDS)), (x, bottom), orange, 3)  # the perturbation only
     depth = math.log10(WHOLE_SET[2] / state.width)
@@ -1429,8 +1474,9 @@ def depth_gauge(right: float, top: float, bottom: float) -> None:
         if decade == GAUGE_DECADES and depth > GAUGE_DECADES:  # deeper than the gauge: the view's decade
             label, color = f"10^{depth:.0f}", white
         draw_list.add_line((x - em_size(0.3), y_of(decade)), (x, y_of(decade)), color, 1)
-        draw_list.add_text((x - em_size(0.6) - imgui.calc_text_size(label).x, y_of(decade) - line_height / 2), color,
-                           label)
+        if labels:
+            draw_list.add_text((x - em_size(0.6) - imgui.calc_text_size(label).x, y_of(decade) - line_height / 2),
+                               color, label)
     here = y_of(depth)
     draw_list.add_circle_filled((x, here), em_size(0.45), white)
     draw_list.add_circle_filled((x, here), em_size(0.28), orange if here > y_of(DOUBLE_ENDS) else imgui.IM_COL32(
@@ -1481,23 +1527,35 @@ def gui() -> None:
     state = STATE
     available = imgui.get_content_region_avail()
     spacing = imgui.get_style().item_spacing.x
+    if state.notes_open and available.x < em_size(NARROW_EM):  # a phone: the explanations take the whole window
+        imgui.begin_child("##explanations", available)
+        explanations()
+        imgui.end_child()  # the text
+        imgui.end_child()
+        return
     notes_width = min(em_size(34), available.x * 0.45) if state.notes_open else 0.0
     top_left, w, h = picture(imgui.ImVec2(available.x - notes_width - (spacing if state.notes_open else 0),
                                           available.y))
     right, bottom = top_left.x + w, top_left.y + h
 
     # Over the picture: the gauge, the title card with the controls, and "All the pixels"
-    gauge = em_size(5.2)  # the width kept for the gauge, along the right edge
-    depth_gauge(right - em_size(0.6), top_left.y + em_size(4.2), bottom - em_size(4.2))
-    title_card(top_left, h)
-    caption(top_left)
+    narrow = w < em_size(NARROW_EM)  # a phone: a slim gauge, and a narrower card
+    gauge = em_size(2.4 if narrow else 5.2)  # the width kept for the gauge, along the right edge
+    card_top = bottom - em_size(0.6) - state.card_height
+    under_card = top_left.x + em_size(0.6) + state.card_width > right - gauge  # the card reaches the gauge
+    depth_gauge(right - em_size(0.6), top_left.y + em_size(4.2),
+                card_top - em_size(1.4) if under_card else bottom - em_size(4.2), labels=not narrow)
+    title_card(top_left, h, narrow)
+    caption(top_left, min(em_size(27), w - em_size(1.2) - gauge))
     if state.other is None:  # bottom right
         job = state.all_pixels
-        if job is not None or (state.shrinks and state.shrinks[0] > 1):
+        still = imgui.get_time() - state.moved_at > STILL_SECONDS  # a quick "All the pixels" has started by then
+        if job is not None or (state.shrinks and state.shrinks[0] > 1 and still):
             width = em_size(18)
             frame = imgui.get_frame_height() + 2 * imgui.get_style().window_padding.y
-            begin_over_picture("##all pixels", imgui.ImVec2(right - gauge - em_size(1.8) - width,
-                                                            bottom - em_size(0.6) - frame))
+            at = imgui.ImVec2(top_left.x + em_size(0.6), card_top - em_size(0.6) - frame) if narrow else \
+                imgui.ImVec2(right - gauge - em_size(1.8) - width, bottom - em_size(0.6) - frame)  # beside the card
+            begin_over_picture("##all pixels", at)
             all_pixels_control(0, width)
             end_over_picture()
     elif len(state.shrinks) > 1:  # beside the divider: each side has its engine, its cost and its button

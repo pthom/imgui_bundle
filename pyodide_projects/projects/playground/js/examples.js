@@ -65,8 +65,9 @@ function getDemoFromUrl() {
 
 // Run this function on page load
 document.addEventListener('DOMContentLoaded', async () => {
-    // The welcome hides its code (index.html): no "browse the code on the left" while Pyodide loads
-    if (!getDemoFromUrl() && !narrowScreen.matches)
+    // The welcome hides its code (index.html), and so may a linked demo: no "browse the code on the left" while
+    // Pyodide loads
+    if (!narrowScreen.matches && (!getDemoFromUrl() || await linkedDemoHidesCode()))
         document.querySelector('#loading-banner .loading-hint').hidden = true;
     const initialCode = await initial_example_code();
     editor.setValue(initialCode);
@@ -511,6 +512,20 @@ function markOwnCodeSwitch(example) {
     if (own && narrowScreen.matches) setPane('demo');
 }
 
+// The welcome, the manuals and a demo with "hides_code" hide the code (they show their own); the other demos show it,
+// to be edited
+function demoHidesCode(filename, example) {
+    return filename === WELCOME_FILENAME
+        || (!!example && (example.category === 'Interactive manuals' || !!example.hides_code));
+}
+
+// The same, for the demo of the ?demo= link, before it loads
+async function linkedDemoHidesCode() {
+    if (examplesMetadata.length === 0) examplesMetadata = await fetchExampleMetadata();
+    const filename = resolveDemoName(getDemoFromUrl());
+    return demoHidesCode(filename, examplesMetadata.find(e => e.filename === filename));
+}
+
 // Load a demo by filename (works for both visible and hidden demos)
 async function loadDemoByFilename(filename, updateHistory = true) {
     // Look up in metadata (includes hidden demos)
@@ -535,9 +550,7 @@ async function loadDemoByFilename(filename, updateHistory = true) {
     const bundleFiles = example ? example.bundle_files : undefined;
     const source = example ? example.source : undefined;
     markOwnCodeSwitch(example);
-    // The welcome and the manuals hide the code (a manual shows its own); the other demos show it, to be edited
-    const hidesCode = filename === WELCOME_FILENAME || (!!example && example.category === 'Interactive manuals');
-    if (!narrowScreen.matches) setCodeFolded(hidesCode);
+    if (!narrowScreen.matches) setCodeFolded(demoHidesCode(filename, example));
     await loadExample(filename, packages, label, bundleFolders, source, bundleFiles);
     markCurrentExample(filename);
     showHackHint(example);

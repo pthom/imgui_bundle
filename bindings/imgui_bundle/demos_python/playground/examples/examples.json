@@ -127,9 +127,10 @@
             ]
         },
         {
-            "label": "One Mandelbrot set, four engines: Python, numpy, C++, deep zoom",
+            "label": "A guided tour of the Mandelbrot set, down to 10^30",
             "filename": "explorables/mandelbrot_engines/mandelbrot_engines.py",
             "category": "Interactive science",
+            "hides_code": true,
             "bundle_folders": [
                 "explorables/mandelbrot_engines"
             ]
@@ -138,6 +139,7 @@
             "label": "Make Python fast: one Mandelbrot, four ways",
             "filename": "explorables/python_speed/python_speed.py",
             "category": "Interactive science",
+            "hides_code": true,
             "bundle_folders": [
                 "explorables/python_speed"
             ]
