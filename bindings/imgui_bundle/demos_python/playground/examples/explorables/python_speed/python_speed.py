@@ -815,6 +815,8 @@ def gui() -> None:
     narrow one. The cards and the band always fit in the window."""
     global draw_seconds, scroll_target
     RACE.advance()
+    if RACE.running() is not None:
+        hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
     start = time.perf_counter()
     title()
     available = imgui.get_content_region_avail()
