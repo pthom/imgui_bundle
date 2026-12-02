@@ -170,13 +170,13 @@ function(iex_add_imgui_explorer_app)
     if(EMSCRIPTEN)
         set(HELLO_IMGUI_ICON_DISPLAY_NAME "Dear ImGui Explorer")
     endif()
-    set(HELLO_IMGUI_SHELL_LOADING_TEXT [=[<p><b>Dear ImGui Explorer</b>: the demos of Dear ImGui, ImPlot and ImPlot3D, live, each beside its code, in C++ and Python.</p>
+    set(HELLO_IMGUI_SHELL_LOADING_TEXT [=[<p><b>Dear ImGui Explorer</b>: the demos of Dear ImGui, ImPlot, ImPlot3D, ImGuiTouch and ImGuiKit, live, each beside its code, in C++ and Python.</p>
     <p>Part of <a href="https://imgui-bundle.pages.dev/">Dear ImGui Bundle</a></p>
     <p>For AI assistants: <a href="https://imgui-bundle.pages.dev/llms/explorers.txt">imgui-bundle.pages.dev/llms/explorers.txt</a></p>]=])
-    set(HELLO_IMGUI_SHELL_HEAD [=[<meta name="description" content="The Dear ImGui, ImPlot and ImPlot3D demos, live in your browser, each beside its code, in C++ and Python, with the API at hand.">
+    set(HELLO_IMGUI_SHELL_HEAD [=[<meta name="description" content="The demos of Dear ImGui, ImPlot, ImPlot3D, ImGuiTouch and ImGuiKit, live in your browser, each beside its code, in C++ and Python, with the API at hand.">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Dear ImGui Explorer">
-    <meta property="og:description" content="The Dear ImGui, ImPlot and ImPlot3D demos, live in your browser, each beside its code, in C++ and Python, with the API at hand.">
+    <meta property="og:description" content="The demos of Dear ImGui, ImPlot, ImPlot3D, ImGuiTouch and ImGuiKit, live in your browser, each beside its code, in C++ and Python, with the API at hand.">
     <meta property="og:url" content="https://pthom.github.io/imgui_explorer/">
     <meta property="og:image" content="https://imgui-bundle.pages.dev/resources/og/imgui_explorer.jpg">
     <meta property="og:image:width" content="1200">

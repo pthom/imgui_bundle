@@ -534,7 +534,7 @@ namespace
         if (withStatus)
         {
             ImGui::Separator();
-            ImGui::TextUnformatted("Dear ImGui Explorer: an interactive manual for Dear ImGui, ImPlot & ImPlot3D.");
+            ImGui::TextUnformatted("Dear ImGui Explorer: an interactive manual for Dear ImGui and its libraries.");
             RenderLink("A part of Dear ImGui Bundle", "https://imgui-bundle.pages.dev/");
 
             auto & params = *HelloImGui::GetRunnerParams();
@@ -641,7 +641,7 @@ namespace
         ImVec2 pos = ImGui::GetCursorScreenPos();
         pos.x -= ImGui::GetStyle().ItemSpacing.x;
         ImGui::SetCursorScreenPos(pos);
-        ImGui::Text(" - An Interactive Manual for Dear ImGui, ImPlot & ImPlot3D");
+        ImGui::Text(" - An Interactive Manual for Dear ImGui and its libraries");
 
         if (ImGui::BeginPopupModal("BundleInfoPopup", NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar))
         {
