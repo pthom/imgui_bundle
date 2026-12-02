@@ -105,6 +105,9 @@ CARD_GAP_EM = 1.2  # between two cards, in em
 CARD_PAD_EM = 0.4  # between a card and its frame, in em
 BAND_CONTRAST = 0.1  # the band's background: the window's, this far towards the text's color
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16 (2 would do, 16 gives smoother colors)
+PALETTE = [(0.0, (0, 7, 100)), (0.16, (32, 107, 203)), (0.42, (237, 255, 255)), (0.64, (255, 170, 0)),
+           (0.86, (0, 2, 0)), (1.0, (0, 7, 100))]  # the colors of the pixels that escape: a cycle, from 0 to 1
+NOT_YET = (60, 60, 66)  # the color of the pixels not computed yet
 HERE = Path(__file__).parent
 IN_BROWSER = sys.platform == "emscripten"  # in Pyodide
 
@@ -424,7 +427,7 @@ class Result:
     """What a step computed, and its time"""
     iterations: np.ndarray = field(default_factory=lambda: np.full((HEIGHT, WIDTH), -1, np.int32))  # -1: not yet
     last_abs_z: np.ndarray = field(default_factory=lambda: np.zeros((HEIGHT, WIDTH), np.float32))
-    rgb: np.ndarray = field(default_factory=lambda: np.zeros((HEIGHT, WIDTH, 3), np.uint8))
+    rgb: np.ndarray = field(default_factory=lambda: np.full((HEIGHT, WIDTH, 3), NOT_YET, np.uint8))
     progress: float = 0.0
     best: float | None = None  # its best time, in seconds
     changed: bool = True  # its picture must be shown again
@@ -456,6 +459,7 @@ class Race:
     def advance(self) -> None:
         """Computes for SLICE_SECONDS at most: called at each frame"""
         slice_end = time.perf_counter() + SLICE_SECONDS
+        filling: Result | None = None  # the result of a step in its first run: its picture shows it as it fills
         while self.waiting and time.perf_counter() < slice_end:
             step, result = STEPS[self.waiting[0]], self.results[self.waiting[0]]
             if step.needs_cpp and KERNEL is None:
@@ -464,7 +468,6 @@ class Race:
             if self.run is None:
                 self.run = step.compute(result.iterations, result.last_abs_z, self.max_iter)
                 self.run_seconds = 0.0
-            result.changed = result.best is None  # the picture shows the first run: the others only time it
             start = time.perf_counter()
             progress = next(self.run, None)
             self.run_seconds += time.perf_counter() - start
@@ -472,25 +475,26 @@ class Race:
                 self.finish(self.run_seconds if step.own_time is None else step.own_time())
                 continue
             result.progress = progress
+            if result.best is None:
+                filling = result
             if step.own_time is not None:
                 break  # its results arrive between two frames
-        for result in self.results:
-            if result.changed:
-                result.rgb = colors(result.iterations, result.last_abs_z, self.max_iter)
+        if filling is not None and filling.best is None:
+            self.picture(filling)
+
+    def picture(self, result: Result) -> None:
+        """The picture of what a step computed so far"""
+        result.rgb, result.changed = colors(result.iterations, result.last_abs_z, self.max_iter), True
 
     def finish(self, seconds: float) -> None:
         """A run is done. A fast step runs again, for REPEAT_SECONDS: its best time is less noisy."""
         result = self.results[self.waiting[0]]
+        if result.best is None:
+            self.picture(result)  # the picture is the first run's: the next ones only time it
         result.best = seconds if result.best is None else min(result.best, seconds)
-        result.changed = True
         self.run = None
         if seconds > 0.1 or time.perf_counter() - self.step_start > REPEAT_SECONDS:
             self.next_step()
-
-
-PALETTE = [(0.0, (0, 7, 100)), (0.16, (32, 107, 203)), (0.42, (237, 255, 255)), (0.64, (255, 170, 0)),
-           (0.86, (0, 2, 0)), (1.0, (0, 7, 100))]  # the colors of the pixels that escape: a cycle, from 0 to 1
-NOT_YET = (60, 60, 66)  # the color of the pixels not computed yet
 
 
 def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.ndarray:
@@ -581,7 +585,7 @@ def card(i: int, width: float, name_font: float) -> None:
     """A step's card: its name, its picture, its speedup and its time. The card is a button: the panel shows the
     text of the selected one."""
     step, result, python = STEPS[i], RACE.results[i], RACE.results[0]
-    computing = RACE.running() == i
+    computing = RACE.running() == i and result.best is None  # its first run: the next ones only time it
     waiting = result.best is None and not computing
     with imgui_ctx.begin_vertical(f"card {i}"):
         imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * (0.45 if waiting else 1.0))
