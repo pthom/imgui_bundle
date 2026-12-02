@@ -1066,16 +1066,16 @@ Behind the tour, four engines compute the picture: Python, numpy, C++, and a C++
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
 
-### Make Python fast: one Mandelbrot, four ways
+### Make Python fast: one Mandelbrot, five ways
 
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
-:alt: Make Python fast: one Mandelbrot, four ways
+:alt: Make Python fast: one Mandelbrot, five ways
 :width: 400px
 :::
 
-The same picture, computed four times: in pure Python, with numpy, in C++ on one thread, and in C++ on all the cores.
-Each step shows its time, and how many times faster than Python it is. The window on the right explains each step,
-beside its code.
+The same picture, computed five times: in pure Python, with numpy, in C++ on one thread, in C++ on all the cores, and
+on the GPU (in a browser). Each step shows how many times faster than Python it is, and its time. The notes explain
+each step, beside its code.
 
 *Python*
 

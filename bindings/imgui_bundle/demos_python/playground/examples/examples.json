@@ -136,7 +136,7 @@
             ]
         },
         {
-            "label": "Make Python fast: one Mandelbrot, four ways",
+            "label": "Make Python fast: one Mandelbrot, five ways",
             "filename": "explorables/python_speed/python_speed.py",
             "category": "Interactive science",
             "hides_code": true,

@@ -1281,15 +1281,15 @@ The Sun King plays when the page opens: zoom and drag to explore on your own, or
 
 ::::{card}
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
-:alt: Make Python fast: one Mandelbrot, four ways
+:alt: Make Python fast: one Mandelbrot, five ways
 :::
 
-### Make Python fast: one Mandelbrot, four ways
+### Make Python fast: one Mandelbrot, five ways
 
-The same picture, computed four times: in pure Python, with numpy, in C++ on one thread, and in C++ on all the cores.
+The same picture, computed five times: in pure Python, with numpy, in C++ on one thread, in C++ on all the cores, and on the GPU (in a browser).
 
 :::{dropdown} More
-Each step shows its time, and how many times faster than Python it is. The window on the right explains each step, beside its code.
+Each step shows how many times faster than Python it is, and its time. The notes explain each step, beside its code.
 :::
 
 *Uses: ImmVision, browser APIs*

@@ -1,8 +1,8 @@
-"""Make Python fast: one Mandelbrot, four ways
+"""Make Python fast: one Mandelbrot, five ways
 
-The same picture, computed four times: in pure Python, with numpy, in C++ on one thread, and in C++ on all the cores.
-Each step shows its time, and how many times faster than Python it is. The window on the right explains each step,
-beside its code.
+The same picture, computed five times: in pure Python, with numpy, in C++ on one thread, in C++ on all the cores, and
+on the GPU (in a browser). Each step shows how many times faster than Python it is, and its time. The notes explain
+each step, beside its code.
 
 The C++ (mandel_kernel.cpp) knows nothing of the GUI: it fills two numpy arrays, and Python shows them. So it needs
 nothing from the imgui-bundle wheel: no headers, no matching version, no build against it. Python loads it with
@@ -13,7 +13,8 @@ vswhere.exe, or set VISUAL_STUDIO below). A real project builds it once with CMa
 app's own wheel (or as a nanobind module, for a typed API).
 
 In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and step 4 runs in Web
-Workers (speed_web_workers.py, mandel_worker.js).
+Workers (speed_web_workers.py, mandel_worker.js). Step 5 is a WebGL shader (speed_webgl.py): the desktop shows the
+first four.
 """
 import ctypes
 import inspect
@@ -37,7 +38,6 @@ from imgui_bundle import em_size, hello_imgui, imgui, immapp, immvision, rich_md
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
 MAX_ITER = 256  # the iterations per pixel at start (the slider changes them)
-RUN_ORDER = (3, 2, 1, 0)  # the steps run in this order (indexes in STEPS): the fastest first, Python last
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best time
 THREADS = os.cpu_count() or 4  # the threads of the last step
@@ -58,7 +58,7 @@ def grid() -> tuple[float, float, float]:
 
 
 # ======================================================================================================================
-#    The four steps. Each pixel is a complex number c: iterate z <- z^2 + c from z = 0, until |z| > ESCAPE_RADIUS.
+#    The steps. Each pixel is a complex number c: iterate z <- z^2 + c from z = 0, until |z| > ESCAPE_RADIUS.
 #    Each step fills two arrays of HEIGHT x WIDTH: for each pixel, its number of iterations (max_iter when it never
 #    escapes), and |z| at the last one (which smooths the colors).
 # ======================================================================================================================
@@ -123,6 +123,14 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
     job = WORKERS.start(left, top, pixel_size, max_iter, bands, iterations, last_abs_z)
     while job.waiting:
         yield 1 - job.waiting / job.total
+
+
+def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+    """In a browser: the same loop in a WebGL shader (speed_webgl.py). The GPU computes the pixels at once, into a
+    texture that ImGui shows: the picture never comes back to Python, and the arrays stay empty."""
+    left, top, pixel_size = grid()
+    GPU.draw(left, top, pixel_size, max_iter)
+    yield 1.0
 
 
 # ======================================================================================================================
@@ -191,6 +199,7 @@ class Step:
     compute: Callable[[np.ndarray, np.ndarray, int], Progress]
     summary: str  # shown under its picture
     needs_cpp: bool = False
+    on_gpu: bool = False  # its picture is a texture of the GPU, not the arrays
     # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
     # it waits do not count
     own_time: Callable[[], float] | None = None
@@ -216,6 +225,12 @@ STEPS = [
          "releases Python's lock (the GIL) during a call.",
          needs_cpp=True),
 ]
+if IN_BROWSER:
+    STEPS.append(Step("5. GPU (WebGL)", gpu_step,
+                      "The same loop in a shader: the GPU runs it on thousands of pixels at once, in float32. The "
+                      "picture stays on the GPU, and ImGui shows it.",
+                      on_gpu=True))
+STEPS_WINDOW = f"One picture, {len(STEPS)} ways"  # the window of the steps
 
 
 @dataclass
@@ -239,7 +254,7 @@ class Race:
 
     def start(self) -> None:
         self.results = [Result() for _ in STEPS]
-        self.waiting = list(RUN_ORDER)  # the steps still to run: the first one runs
+        self.waiting = list(reversed(range(len(STEPS))))  # the steps still to run, the fastest first: the first runs
         self.run: Progress | None = None
         self.run_seconds = 0.0  # the time of this run, so far
         self.step_start = time.perf_counter()  # when the first run of this step started
@@ -303,6 +318,12 @@ def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.
     return rgb.astype(np.uint8)
 
 
+GPU: Any = None  # in a browser: the shader of step 5 and its texture (speed_webgl.py)
+if IN_BROWSER:
+    from speed_webgl import GpuPicture
+
+    GPU = GpuPicture(WIDTH, HEIGHT, PALETTE, ESCAPE_RADIUS, NOT_YET)
+
 RACE = Race()
 DRAW_SECONDS = {"steps": 0.0, "notes": 0.0}  # the time to draw each window, averaged over the last frames
 
@@ -327,7 +348,10 @@ def step_panel(i: int, width: float) -> None:
     imgui.begin_group()
     imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)
     imgui.text(step.name)
-    immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
+    if step.on_gpu:
+        imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
+    else:
+        immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
     result.changed = False
     imgui.push_font(None, imgui.get_style().font_size_base * SPEEDUP_FONT)  # the speedup, the story of the demo
     if step.needs_cpp and KERNEL is None:
@@ -363,7 +387,7 @@ def phone_layout() -> None:
     docking.docking_splits = []
     notes.dock_space_name = "MainDockSpace"
     docking.layout_reset = True
-    docking.dockable_window_of_name("Four ways").focus_window_at_next_frame = True  # the steps' tab shows first
+    docking.dockable_window_of_name(STEPS_WINDOW).focus_window_at_next_frame = True  # the steps' tab shows first
 
 
 layout_checked = False
@@ -420,7 +444,7 @@ def code(function: Callable[..., Any]) -> str:
 CPP_CODE = f"```cpp\n{(HERE / 'mandel_kernel.cpp').read_text()}```\n"
 NOTES = {
     "About": r"""
-### One picture, four ways
+### One picture, {steps} ways
 * Each step computes the same picture: {w} x {h} pixels, {max_iter} iterations at most per pixel.
 * The steps run in turn, never at once: they would share the cores. The fastest runs first, Python last.
 * A time counts the computation only, not the frames drawn meanwhile. A fast step runs several times, and shows its
@@ -447,6 +471,12 @@ and ships the library in its own wheel, or as a nanobind module for a typed API.
 
 In a browser, Emscripten compiles the same file to WebAssembly (`build_wasm.sh`), and `ctypes` loads it the same
 way.
+
+### And numba, Cython, mypyc?
+They turn Python-like code into machine code. On the desktop, they come close to step 3.
+
+They are not on this page: they compile on your machine (numba when the code runs, Cython and mypyc when it is
+installed), and a browser has no compiler. The C++ of steps 3 and 4 was compiled beforehand, to WebAssembly.
 """,
     "Python": r"""
 ### 1. Python
@@ -496,6 +526,22 @@ There are 4 bands per thread: the rows through the set are slow, and the threads
 step runs in Web Workers instead.
 """ + code(threads_step),
 }
+if IN_BROWSER:
+    from speed_webgl import FRAGMENT_SHADER
+
+    NOTES["GPU"] = r"""
+### 5. The GPU
+A GPU has thousands of small cores. A *fragment shader* is a function that the GPU runs once per pixel, on many
+pixels at once. Here, it is the loop of step 1, written in GLSL, the language of shaders (`speed_webgl.py`).
+* The shader writes the colors into a texture. ImGui shows that texture as an image: the picture never comes back
+  to Python.
+* WebGL has no 64-bit floats: the shader computes in float32. A few pixels on the boundary differ from the other
+  steps. A deep zoom would need two floats per number.
+* WebGL only queues the drawing, and returns at once. To time it, the step reads one pixel back, which waits until
+  the GPU is done: the time includes that wait.
+
+Raise the iterations: the GPU's lead grows.
+""" + code(gpu_step) + "\nThe shader, for one pixel:\n```glsl\n" + FRAGMENT_SHADER + "```\n"
 LANGUAGES = {".py": "python", ".cpp": "cpp", ".js": "javascript", ".sh": "bash", ".html": "html"}  # of the code
 SOURCES = sorted((path.relative_to(HERE).as_posix() for path in HERE.rglob("*") if path.suffix in LANGUAGES),
                  key=lambda name: (name != "python_speed.py", name))  # the files of the demo, this one first
@@ -545,7 +591,7 @@ def notes() -> None:
         for name, text in NOTES.items():
             if imgui.begin_tab_item_simple(name):
                 if name == "About":
-                    text = text.format(w=WIDTH, h=HEIGHT, max_iter=RACE.max_iter,
+                    text = text.format(w=WIDTH, h=HEIGHT, max_iter=RACE.max_iter, steps=len(STEPS),
                                        draw_ms=1000 * sum(DRAW_SECONDS.values()))
                 rich_md.render(text)
                 imgui.end_tab_item()
@@ -558,14 +604,14 @@ def notes() -> None:
 
 def main() -> None:
     runner_params = hello_imgui.RunnerParams()
-    runner_params.app_window_params.window_title = "Make Python fast: one Mandelbrot, four ways"
+    runner_params.app_window_params.window_title = "Make Python fast: one Mandelbrot, five ways"
     runner_params.app_window_params.window_geometry.size = (1600, 860)
     runner_params.imgui_window_params.default_imgui_window_type = \
         hello_imgui.DefaultImGuiWindowType.provide_full_screen_dock_space
     runner_params.docking_params.docking_splits = [
         hello_imgui.DockingSplit("MainDockSpace", "NotesSpace", imgui.Dir.right, 0.4)]
     runner_params.docking_params.dockable_windows = [
-        hello_imgui.DockableWindow("Four ways", "MainDockSpace", gui, can_be_closed_=False),
+        hello_imgui.DockableWindow(STEPS_WINDOW, "MainDockSpace", gui, can_be_closed_=False),
         hello_imgui.DockableWindow("Notes and code", "NotesSpace", notes, can_be_closed_=False),
     ]
     immapp.run(runner_params, immapp.AddOnsParams(with_markdown=True))
