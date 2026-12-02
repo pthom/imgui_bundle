@@ -84,8 +84,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import numpy as np
-from imgui_bundle import (ImVec2, ImVec4, em_size, icons_fontawesome_6, imgui, imgui_ctx, imgui_kit, immapp, immvision,
-                          rich_md)
+from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_ctx, imgui_kit,
+                          immapp, immvision, rich_md)
 
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
@@ -97,6 +97,7 @@ REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
+SCROLL_SECONDS = 0.3  # on a narrow window, the page glides to a step's text, and back, in about this long
 WIDE_EM = 56  # a window at least this wide, in em, shows the panel beside the cards. A narrower one: under them
 CARDS_SHARE = 0.56  # the cards' share of a wide window's width
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's (less when the window is narrower than the title)
@@ -394,7 +395,7 @@ class Step:
     name: str  # on its card
     compute: Callable[[np.ndarray, np.ndarray, int], Progress]
     section: str  # its text and its code: a ::md section of this file
-    files: list[str] = field(default_factory=list)  # its other files: its text links to them
+    files: list[str] = field(default_factory=list)  # its other files: each one unfolds under its text
     needs_cpp: bool = False
     on_gpu: bool = False  # its picture is a texture of the GPU, not the arrays
     # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
@@ -414,7 +415,7 @@ def parallel_step() -> Step:
 STEPS = [
     Step("1. Plain Python", python_step, "Python"),
     Step("2. NumPy", numpy_step, "NumPy"),
-    Step("3. C++", cpp_step, "Cpp", ["mandel_kernel.cpp", "build_wasm.sh"], needs_cpp=True),
+    Step("3. C++", cpp_step, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
     parallel_step(),
 ]
 if IN_BROWSER:
@@ -543,6 +544,7 @@ class Panel:
 PANEL = Panel()
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
 band_height = 0.0  # the band's height at the last frame: the cards get the rest
+scroll_target: float | None = None  # on a narrow window: where the page glides to (None: it stays)
 
 
 def seconds_text(seconds: float) -> str:
@@ -553,15 +555,30 @@ def seconds_text(seconds: float) -> str:
     return f"{ms:.0f} ms" if ms >= 100 else f"{ms:.1f} ms" if ms >= 10 else f"{ms:.2f} ms"
 
 
+def dimmed_text(text: str) -> None:
+    """A wrapped text, in the color of disabled text"""
+    imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+    imgui.text_wrapped(text)
+    imgui.pop_style_color()
+
+
+def accent_button(label: str) -> bool:
+    """A button in the accent color, with white text"""
+    for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
+        imgui.push_style_color(col, ACCENT)
+    imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+    clicked = imgui.button(label)
+    imgui.pop_style_color(4)
+    return clicked
+
+
 def title() -> None:
     """The title, as large as the window's width allows, and the subtitle"""
     fit = imgui.get_content_region_avail().x / imgui.calc_text_size(TITLE).x  # the scale that fills the width
     imgui.push_font(None, imgui.get_font_size() * min(TITLE_FONT, fit))
     imgui.text(TITLE)
     imgui.pop_font()
-    imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
-    imgui.text_wrapped(SUBTITLE)
-    imgui.pop_style_color()
+    dimmed_text(SUBTITLE)
     imgui.spacing()
 
 
@@ -719,25 +736,20 @@ def race(width: float, height: float) -> None:
 
 
 def files_view() -> None:
-    """One of the demo's files, in full. Above it: where to run and find them, and the list of the files."""
+    """One of the demo's files, in full. Above it: where else the code is, and the list of the files."""
     rich_md.render(f"""
-        * [Edit and run this demo in the playground]({PLAYGROUND_URL})
-        * [All the files, on GitHub]({GITHUB_URL})
+        The code of this demo: browse its files below, see them [on GitHub]({GITHUB_URL}), or
+        [edit and run the demo in the playground]({PLAYGROUND_URL}).
         """)
     if not IN_BROWSER:
-        imgui.text_wrapped(f"On this machine: {HERE}")
+        dimmed_text(f"On this machine: {HERE}")
     with imgui_kit.flow("files"):
         for name in SOURCES:
             imgui_kit.flow_next()
-            shown = name == PANEL.file
-            if shown:
-                for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
-                    imgui.push_style_color(col, ACCENT)
-                imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-            if imgui.button(name) and not shown:
+            if name == PANEL.file:
+                accent_button(name)
+            elif imgui.button(name):
                 PANEL.show(file=name)
-            if shown:
-                imgui.pop_style_color(4)
     rich_md.render_file(str(HERE / PANEL.file))
 
 
@@ -754,21 +766,54 @@ def panel() -> None:
         rich_md.render_this_file(step.section)
         if step.on_gpu:
             rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
-        if step.files:
-            with imgui_kit.flow("step files"):
-                imgui_kit.flow_next()
-                imgui.align_text_to_frame_padding()
-                imgui.text("Its files:")
-                for name in step.files:
-                    imgui_kit.flow_next()
-                    if imgui.button(name):
-                        PANEL.show(file=name)
+        for name in step.files:
+            if imgui.collapsing_header(name):
+                rich_md.render_file(str(HERE / name))
+
+
+def glide() -> None:
+    """On a narrow window, the page scrolls to its target little by little: a jump would lose the reader"""
+    global scroll_target
+    if scroll_target is None:
+        return
+    target = min(scroll_target, imgui.get_scroll_max_y())
+    left = target - imgui.get_scroll_y()
+    if imgui.is_any_mouse_down() or imgui.get_io().mouse_wheel != 0:
+        scroll_target = None  # the reader scrolls: the page is theirs
+    elif abs(left) < 1 or hello_imgui.prefers_reduced_motion():
+        imgui.set_scroll_y(target)
+        scroll_target = None
+    else:
+        imgui.set_scroll_y(imgui.get_scroll_y() + left * min(1.0, 4 * imgui.get_io().delta_time / SCROLL_SECONDS))
+        hello_imgui.request_refresh()  # the glide goes on by itself: no idling meanwhile
+
+
+def back_button() -> None:
+    """On a narrow window, while the page is scrolled down: a button that floats at the bottom right, back to
+    the cards. It is a window of its own, over the page and its code blocks."""
+    global scroll_target
+    if imgui.get_scroll_y() < em_size(6):
+        return
+    corner = imgui.get_window_pos() + imgui.get_window_size() - ImVec2(em_size(1.5), em_size(1))
+    imgui.set_next_window_pos(corner, imgui.Cond_.always, ImVec2(1, 1))
+    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_background | imgui.WindowFlags_.no_move
+             | imgui.WindowFlags_.always_auto_resize | imgui.WindowFlags_.no_saved_settings
+             | imgui.WindowFlags_.no_focus_on_appearing | imgui.WindowFlags_.no_nav)
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(0, 0))
+    imgui.begin("##back to the cards", None, flags)
+    imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(1))
+    imgui.push_style_var(imgui.StyleVar_.frame_padding, ImVec2(em_size(0.8), em_size(0.4)))
+    if accent_button(f"{icons_fontawesome_6.ICON_FA_ARROW_UP}  Back to the pictures"):
+        scroll_target = 0.0
+    imgui.pop_style_var(2)
+    imgui.end()
+    imgui.pop_style_var()
 
 
 def gui() -> None:
     """The title, the cards with their band, and the panel: beside the cards on a wide window, under them on a
     narrow one. The cards and the band always fit in the window."""
-    global draw_seconds
+    global draw_seconds, scroll_target
     RACE.advance()
     start = time.perf_counter()
     title()
@@ -785,8 +830,10 @@ def gui() -> None:
     else:
         imgui.dummy(ImVec2(0, imgui.get_style().window_padding.y))  # the panel starts under the window's bottom
         if PANEL.moved:
-            imgui.set_scroll_here_y(0.0)  # a tap on a card scrolls to its text
+            scroll_target = imgui.get_cursor_pos_y()  # a tap on a card: the page glides to its text
         panel()
+        glide()
+        back_button()
     PANEL.moved = False
     draw_seconds = 0.95 * draw_seconds + 0.05 * (time.perf_counter() - start)
 
