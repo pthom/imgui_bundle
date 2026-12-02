@@ -978,8 +978,8 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             refresh = True
     imgui.set_cursor_screen_pos(top_left)
     immvision.image_display("##mandelbrot", shown, (w, h), refresh_image=refresh)
-    if state.fade is not None:
-        hello_imgui.set_item_is_live()  # the fade goes on by itself: no idling meanwhile
+    if state.fade is not None or state.dive:
+        hello_imgui.set_item_is_live()  # a fade or a journey goes on by itself: no idling meanwhile
     if state.other is not None and len(state.each_seconds) > 1 and len(state.shrinks) > 1:
         divider(top_left, w, h)
     return top_left, w, h
