@@ -33,11 +33,13 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import numpy as np
-from imgui_bundle import em_size, hello_imgui, imgui, immapp, immvision, rich_md
+from imgui_bundle import em_size, hello_imgui, icons_fontawesome_6, imgui, immapp, immvision, rich_md
 
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
-MAX_ITER = 256  # the iterations per pixel at start (the slider changes them)
+MAX_ITER = 256  # the iterations per pixel at start
+ITERATION_CHOICES = [64, 256, 1024, 2048]  # the iterations per pixel that the buttons under the steps offer
+ACCENT = (0.24, 0.45, 0.78, 1.0)  # the chosen iterations' button, with white text: it reads in dark and light themes
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best time
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
@@ -45,6 +47,7 @@ THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
 NARROW_EM = 40  # a window narrower than this, in em (a phone), shows the notes as a tab beside the steps
 SPEEDUP_FONT = 2.4  # the size of "477x" under each picture, in multiples of the text's
+SPEEDUP_FONT_PHONE = 1.8  # the same, on a phone: its cards are narrower
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16 (2 would do, 16 gives smoother colors)
 HERE = Path(__file__).parent
 IN_BROWSER = sys.platform == "emscripten"  # in Pyodide
@@ -204,6 +207,7 @@ class Step:
     # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
     # it waits do not count. The GPU gives the time of one picture out of many.
     own_time: Callable[[], float] | None = None
+    phone_name: str = ""  # a shorter name, for a phone's narrow cards (empty: the name)
 
 
 STEPS = [
@@ -219,12 +223,12 @@ STEPS = [
     Step(f"4. C++ on {WORKERS.size} Web Workers", workers_step,
          "The same C++ on all the cores. In a browser, Python has one thread: Web Workers run the C++, each "
          "one with its own copy, and fill bands of rows.",
-         needs_cpp=True, own_time=lambda: float(WORKERS.job.seconds()))
+         needs_cpp=True, own_time=lambda: float(WORKERS.job.seconds()), phone_name=f"4. {WORKERS.size} workers")
     if IN_BROWSER else
     Step(f"4. C++ on {THREADS} threads", threads_step,
          "The same C++ on all the cores: each thread fills bands of rows. The threads run at once: ctypes "
          "releases Python's lock (the GIL) during a call.",
-         needs_cpp=True),
+         needs_cpp=True, phone_name=f"4. {THREADS} threads"),
 ]
 if IN_BROWSER:
     STEPS.append(Step("5. GPU (WebGL)", gpu_step,
@@ -344,17 +348,19 @@ def seconds_text(seconds: float) -> str:
     return f"{ms:.0f} ms" if ms >= 100 else f"{ms:.1f} ms" if ms >= 10 else f"{ms:.2f} ms"
 
 
-def step_panel(i: int, width: float) -> None:
+def step_panel(i: int, width: float, compact: bool) -> None:
+    """A step's picture, its speedup and its time; then its summary, unless compact (a phone: the notes have it)"""
     step, result, python = STEPS[i], RACE.results[i], RACE.results[0]
     imgui.begin_group()
     imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)
-    imgui.text(step.name)
+    imgui.text(step.phone_name if compact and step.phone_name else step.name)
     if step.on_gpu:
         imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
     else:
         immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
     result.changed = False
-    imgui.push_font(None, imgui.get_style().font_size_base * SPEEDUP_FONT)  # the speedup, the story of the demo
+    font = SPEEDUP_FONT_PHONE if compact else SPEEDUP_FONT
+    imgui.push_font(None, imgui.get_style().font_size_base * font)  # the speedup, the story of the demo
     if step.needs_cpp and KERNEL is None:
         imgui.text("No C++")
     elif result.best is not None and python.best is not None:
@@ -369,11 +375,13 @@ def step_panel(i: int, width: float) -> None:
     if step.needs_cpp and KERNEL is None:
         imgui.text_wrapped(KERNEL_ERROR.splitlines()[0])
     elif result.best is not None:
-        imgui.text(seconds_text(result.best) + (", the reference" if i == 0 else ", faster than Python"))
+        comment = "" if compact else ", the reference" if i == 0 else ", faster than Python"
+        imgui.text(seconds_text(result.best) + comment)
     else:
         imgui.text_disabled("Waiting" if RACE.running() != i else "Computing")
-    imgui.spacing()
-    imgui.text_wrapped(step.summary)
+    if not compact:
+        imgui.spacing()
+        imgui.text_wrapped(step.summary)
     imgui.pop_text_wrap_pos()
     imgui.end_group()
 
@@ -396,47 +404,67 @@ def phone_layout() -> None:
 layout_checked = False
 
 
+def controls(compact: bool) -> None:
+    """Run again, and the iterations per pixel: one button per choice, the current one highlighted"""
+    imgui.push_style_var(imgui.StyleVar_.frame_padding, (em_size(0.8), em_size(0.35)))  # buttons for a finger
+    imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(0.3))
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_PLAY}  Run again"):
+        RACE.start()
+    if not compact:  # on a phone, the iterations go to the next line
+        imgui.same_line(0, em_size(1.5))
+    imgui.align_text_to_frame_padding()
+    imgui.text("Iterations" if compact else "Iterations per pixel")
+    for choice in ITERATION_CHOICES:
+        imgui.same_line(0, em_size(0.3))
+        current = choice == RACE.max_iter
+        if current:
+            for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
+                imgui.push_style_color(col, ACCENT)
+            imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
+        if imgui.button(str(choice)) and not current:
+            RACE.max_iter = choice
+            RACE.start()
+        if current:
+            imgui.pop_style_color(4)
+    imgui.pop_style_var(2)
+    running = RACE.running()
+    if running is not None and not compact:  # on a phone, the step's card says it
+        imgui.same_line(0, em_size(1.5))
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled(f"Computing: {STEPS[running].name}")
+
+
 def gui() -> None:
-    """The steps side by side: all in a row, or in two rows, whichever shows larger pictures (on a phone: two per row,
-    and the window scrolls). Then the controls."""
+    """The steps side by side, in one, two or three rows, whichever shows larger pictures: all fit in the window.
+    On a phone, the cards leave out their summaries. Then the controls."""
     if not layout_checked:
         phone_layout()
     RACE.advance()
     start = time.perf_counter()
     spacing = imgui.get_style().item_spacing.x * 2
     available = imgui.get_content_region_avail()
-    if available.x < em_size(NARROW_EM):
-        per_row = 2
-        width = (available.x - spacing - imgui.get_style().scrollbar_size) / per_row
-    else:
-        text_height = em_size(9.5)  # around each picture: its name, its speedup, its time, its summary
-        rows = np.array([1, 2])
-        per_rows = -(-len(STEPS) // rows)  # the steps per row, rounded up
-        picture_height = (available.y - em_size(3)) / rows - text_height
-        widths = np.minimum((available.x - spacing * (per_rows - 1)) / per_rows, picture_height * WIDTH / HEIGHT)
-        per_row = int(per_rows[widths.argmax()])
-        width = max(widths.max(), em_size(6))
+    compact = available.x < em_size(NARROW_EM)
+    text_height = em_size(6 if compact else 9.5)  # around each picture: its name, speedup, time (and summary)
+    rows = np.array([1, 2, 3])
+    per_rows = -(-len(STEPS) // rows)  # the steps per row, rounded up
+    controls_height = em_size(5.5 if compact else 3.5)  # on a phone, two lines
+    picture_height = (available.y - controls_height) / rows - text_height
+    widths = np.minimum((available.x - spacing * (per_rows - 1)) / per_rows, picture_height * WIDTH / HEIGHT)
+    per_row = int(per_rows[widths.argmax()])
+    width = max(widths.max(), em_size(6))
+    left = imgui.get_cursor_pos_x() + max(0.0, (available.x - per_row * width - spacing * (per_row - 1)) / 2)
     for i in range(len(STEPS)):
         if i % per_row:
             imgui.same_line(0, spacing)
-        elif i:
-            imgui.dummy((0, em_size(0.5)))  # between two rows
-        step_panel(i, width)
+        else:
+            if i:
+                imgui.dummy((0, em_size(0.5)))  # between two rows
+            imgui.set_cursor_pos_x(left)  # the rows centered
+        step_panel(i, width, compact)
     imgui.spacing()
     imgui.separator()
     imgui.spacing()
-    if imgui.button("Run again"):
-        RACE.start()
-    imgui.same_line(0, em_size(1.5))
-    imgui.set_next_item_width(em_size(14))
-    _, RACE.max_iter = imgui.slider_int("Iterations per pixel", RACE.max_iter, 32, 2048,
-                                        flags=imgui.SliderFlags_.logarithmic.value)
-    if imgui.is_item_deactivated_after_edit():
-        RACE.start()
-    imgui.same_line(0, em_size(1.5))
-    running = RACE.running()
-    if running is not None:
-        imgui.text_disabled(f"Computing: {STEPS[running].name}")
+    controls(compact)
     measured("steps", start)
 
 
