@@ -2,7 +2,7 @@
 
 ## Dear ImGui Explorer
 
-[Dear ImGui Explorer](https://pthom.github.io/imgui_explorer/) lets you explore all the widgets and features of Dear ImGui, with live examples and the corresponding python or C++ code. It is built using Dear ImGui Bundle.
+[Dear ImGui Explorer](https://pthom.github.io/imgui_explorer/) shows the demos of Dear ImGui, ImPlot, ImPlot3D, ImGuiTouch and ImGuiKit, live in your browser, each beside its code, in C++ and Python. It is built using Dear ImGui Bundle.
 
 Its "API" tab documents the code: click a name in the code, then the book button, and you get its Python and C++ signatures, its doc, where the demo uses it, and links to the [API reference](../api/index.md). A tooltip gives the same for the identifier under the mouse.
 
