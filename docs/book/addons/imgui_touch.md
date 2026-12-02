@@ -61,4 +61,5 @@ Where the gestures work:
 ## Learn more
 
 - [Try it on a phone](https://pthom.github.io/imgui_touch/): its demo, in a browser.
+- [Try online](https://pthom.github.io/imgui_explorer/?lib=imguitouch): the demo, with its code in C++ or Python.
 - The repository: [pthom/imgui_touch](https://github.com/pthom/imgui_touch).
