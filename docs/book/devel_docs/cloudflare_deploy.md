@@ -7,6 +7,7 @@ named `imgui-bundle`, reachable at <https://imgui-bundle.pages.dev/>:
 |------------------------------------|-------------------------------------------------------------|
 | `doc/`                             | Jupyter-book documentation (this book);                     |
 | `/playground/`                     | Pyodide playground (Python examples in the browser)         |
+| `/python_speed/`                   | A demo on its own page, out of the playground (its shell: `/demo_page/`) |
 | `/min_pyodide_app/`                | Minimal Pyodide template (single-file demo)                 |
 | `/explorer/`                       | Dear ImGui Bundle Explorer (Emscripten build with OpenCV)   |
 | `/local_wheels/`                   | Shared `imgui_bundle-*.whl`, loaded by the pyodide subparts |

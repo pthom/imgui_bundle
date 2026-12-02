@@ -1,0 +1,69 @@
+/* A demo's own page (demo_page.js): the canvas takes the whole window, the loading screen covers it meanwhile */
+html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;  /* a swipe in the demo never pulls the page */
+    background: #1f2022;  /* close to the demo's dark theme: no flash when the loading screen leaves */
+    color: #e6e6e6;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+#canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    outline: none;
+}
+
+#loader {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px;
+    box-sizing: border-box;
+    background: #1f2022;
+    text-align: center;
+    transition: opacity 0.35s;
+}
+#loader.leaving { opacity: 0; pointer-events: none; }
+#loader h1 { margin: 0; font-size: clamp(1.5rem, 6vw, 2.4rem); font-weight: 500; }
+#loader .subtitle { margin: 0; color: #9a9a9a; }
+#loader video {
+    width: min(560px, 100%);
+    max-height: 42vh;
+    object-fit: contain;
+    border-radius: 6px;
+    border: 1px solid #3a3b3e;
+    background: #000;
+}
+#loader .bar { width: min(560px, 100%); height: 6px; border-radius: 3px; background: #3a3b3e; overflow: hidden; }
+#bar-fill { width: 0; height: 100%; background: #3d73c7; transition: width 0.2s linear; }
+#loader .progress { margin: 0; font-variant-numeric: tabular-nums; }
+#percent { font-weight: 600; margin-right: 0.5em; }
+#loader .hint { margin: 0; color: #9a9a9a; font-size: 0.85rem; }
+
+/* What Python or the loader reports, when something fails */
+#error {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-height: 40vh;
+    overflow: auto;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #5a1f1f;
+    color: #ffe9e9;
+    font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    z-index: 2;
+}
