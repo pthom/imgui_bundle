@@ -5,6 +5,7 @@ twin of imgui_touch_demo.cpp, section by section.
 """
 ###############################################################################
 # imgui_touch_demo.py is a port of imgui_touch_demo.cpp (https://github.com/pthom/imgui_touch).
+# Keep the two in sync: a change to one goes to the other. tests/test_demo_python_twins.py checks their sections.
 ###############################################################################
 import math
 

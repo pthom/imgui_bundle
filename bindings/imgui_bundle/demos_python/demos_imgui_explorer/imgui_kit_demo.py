@@ -7,6 +7,7 @@ section.
 ###############################################################################
 # imgui_kit_demo.py is a port of imgui_kit_demo.cpp (https://github.com/pthom/imgui_kit). In Python, the
 # Begin/End pairs are also context managers: `with imgui_kit.fill_row("slice") as row: ... row.tail() ...`.
+# Keep the two in sync: a change to one goes to the other. tests/test_demo_python_twins.py checks their sections.
 ###############################################################################
 from typing import List
 
@@ -338,7 +339,8 @@ def demo_segmented_switch() -> None:
     imgui.pop_style_var()
 
     imgui.text_wrapped(
-        "A fill color, e.g. an app's accent color: the current label turns white or black, whichever reads better on it."
+        "A fill color, e.g. an app's accent color: the current label turns white or black, whichever "
+        "reads better on it."
     )
     _, state.speed = imgui_kit.segmented_switch(
         "##speed", state.speed, ["Slow", "Normal", "Fast"], imgui.IM_COL32(61, 115, 199, 255)
