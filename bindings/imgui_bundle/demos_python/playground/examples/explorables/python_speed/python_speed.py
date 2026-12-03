@@ -371,6 +371,14 @@ def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 # ::endcode
 
 
+r"""::md GPU with little work
+With fewer iterations, your GPU looks slower. A picture has a fixed cost: the call must reach the GPU, and the page
+waits for its answer. With little work, that cost takes most of the time.
+
+GPUs excel at large computations.
+"""
+
+
 r"""::md JavaScript
 ### JavaScript
 The same two loops, written in plain JavaScript: no WebAssembly, no library. Python calls the function through
@@ -751,8 +759,7 @@ class CardLook:
     width: float  # of a picture
     name_font: float  # the names' font, in em: smaller when the longest name is wider than a picture
     speed_unit: str  # after a speed: the first of SPEED_UNITS that fits
-    play_speed: bool  # during a play, its line has room for the speed, after the speedup
-    play_font: float  # that line's font, in em: smaller when its speedup alone is wider than a picture
+    play_unit: str | None  # during a play, the unit of the speed on its line. None: no room for the speed
 
 
 def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
@@ -772,9 +779,28 @@ def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
 
 def play_text(play: Race, i: int, look: CardLook) -> str:
     """A card's line during a play: at the play's limit, the step's speedup, and its speed where the card has room"""
-    speedup, speed = card_figures(play, i, look.speed_unit)
-    with_speed = look.play_speed and play.speed(i)
+    speedup, speed = card_figures(play, i, look.play_unit or "")
+    with_speed = look.play_unit and play.speed(i)
     return f"at {play.play_max_iter}: {speedup}" + (f", {speed}" if with_speed else "")
+
+
+def play_line(play: Race, i: int, look: CardLook) -> None:
+    """A card's line during a play. On the GPU's card, an (i) tells why a lower limit makes it slower. The line is
+    drawn smaller where it is wider than the picture."""
+    text, step = play_text(play, i, look), STEPS[i]
+    with_note = step.on_gpu and play.max_iter(i) < step.benchmark_max_iter
+    line_width = imgui.calc_text_size(text).x + (imgui_kit.help_marker_width() if with_note else 0)
+    line_height = imgui.get_text_line_height()  # the same on every card, whatever its font: the cards stay level
+    with imgui_ctx.begin_horizontal(f"play {i}", ImVec2(0, line_height), 0.5):
+        imgui.push_font(None, em_size(min(1.0, look.width / line_width)))
+        imgui.text(text)
+        if with_note:
+            with imgui_kit.help_marker_ctx("##gpu with little work", HELP_WIDTH_EM) as shown:
+                if shown:
+                    imgui.push_font(None, em_size())  # the note keeps the text's size
+                    rich_md.render_this_file("GPU with little work")
+                    imgui.pop_font()
+        imgui.pop_font()
 
 
 def card(i: int, look: CardLook) -> None:
@@ -804,10 +830,10 @@ def card(i: int, look: CardLook) -> None:
         imgui.text("No C++" if no_cpp else speedup)
         imgui.pop_font()
         imgui.text(KERNEL_ERROR.splitlines()[0] if no_cpp else speed)
-        if PLAY is not None:
-            imgui.push_font(None, em_size(look.play_font))
-            imgui.text("" if no_cpp else play_text(PLAY, i, look))
-            imgui.pop_font()
+        if PLAY is not None and no_cpp:
+            imgui.text("")  # the cards stay level
+        elif PLAY is not None:
+            play_line(PLAY, i, look)
         imgui.pop_text_wrap_pos()
         imgui.pop_style_var()
     card_frame(i)
@@ -819,7 +845,7 @@ def card_frame(i: int) -> None:
     pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
     top_left, bottom_right = imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad
     hovered = imgui.is_window_hovered() and imgui.is_mouse_hovering_rect(top_left, bottom_right)
-    if hovered:
+    if hovered and not imgui.is_any_item_hovered():  # not over an (i) of the card: its click is its own
         imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
         dragged = imgui.get_mouse_drag_delta(0)  # on a phone, a swipe that starts on a card scrolls the page
         if imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0:
@@ -858,9 +884,8 @@ def cards(width: float, height: float) -> None:
         return imgui.calc_text_size(text).x <= picture_width
 
     speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
-    longest_play = f"at {max(PLAY_MAX_ITERS)}: ~888,888x"  # a play's line, at its longest
-    look = CardLook(picture_width, name_font, speed_unit, play_speed=fits(f"{longest_play}, 888 M {speed_unit}"),
-                    play_font=min(1.0, picture_width / imgui.calc_text_size(longest_play).x))
+    play_units = (unit for unit in SPEED_UNITS if fits(f"at {max(PLAY_MAX_ITERS)}: ~88,888x, 888 M {unit}"))
+    look = CardLook(picture_width, name_font, speed_unit, play_unit=next(play_units, None))
     for first in range(0, len(STEPS), per_row):
         imgui.spring(0, em_size(CARD_GAP_EM if first else CARD_PAD_EM))  # between two rows, or above the first
         with imgui_ctx.begin_horizontal(f"row {first}", ImVec2(width, 0)):
@@ -970,8 +995,8 @@ def panel() -> None:
         step, shown = STEPS[PANEL.step], current_race()
         max_iter, best = shown.max_iter(PANEL.step), shown.results[PANEL.step].best
         if best and max_iter in WORK:  # what its run was
-            dimmed_text(f"Its best run: {WORK[max_iter]:,} iterations in {seconds_text(best)} "
-                        f"({max_iter} per pixel at most).")
+            dimmed_text(f"Its best run: {WORK[max_iter]:,} iterations in {seconds_text(best)}. "
+                        f"The limit was {max_iter} iterations per pixel.")
         rich_md.render_this_file(step.section)
         if step.on_gpu:
             rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
