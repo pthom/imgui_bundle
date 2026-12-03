@@ -62,11 +62,13 @@ def system_and_device(user_agent: str, touch_points: int) -> tuple[str, str]:
 
 def gpu_name(renderer: str) -> str:
     """A GPU's name, from what WebGL calls its renderer. Chrome wraps it, with the maker before and the driver
-    after: "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)" is "Apple M4 Max"."""
+    after: "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)" is "Apple M4 Max". Firefox names
+    a family of GPUs, and says so after the name: "..., or similar"."""
+    renderer = re.sub(r", or similar$", "", renderer.strip())
     wrapped = re.match(r"ANGLE \([^,]*, (.*?)(?:, [^,()]*)?\)$", renderer)  # the driver is not always there
     name = wrapped.group(1) if wrapped else renderer
     name = re.sub(r"^ANGLE Metal Renderer: ", "", name)
-    name = re.sub(r" \(0x[0-9A-Fa-f]+\)| Direct3D.*$|, or similar$", "", name)  # a device's id, a driver's version
+    name = re.sub(r" \(0x[0-9A-Fa-f]+\)| Direct3D.*$", "", name)  # a device's id, a driver's version
     return name.strip()[:MAX_GPU]
 
 
