@@ -149,6 +149,7 @@ BADGE_EM = 1.25  # the diameter of an (i) badge, in em
 BADGE_REACH_EM = 0.75  # a badge takes the clicks this far around it, in em: a finger is wider than a pointer
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
+RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: nine columns are wide
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 2e12)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
@@ -1361,7 +1362,9 @@ def runs_view() -> None:
     else:
         dimmed_text(f"{len(shown)} of {len(others)} machines, and you. Speeds in iterations per second. A click on a "
                     "title sorts the table, a click on a row draws its line.")
+    imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
     runs_table(own, shown)
+    imgui.pop_font()
 
 
 def panel() -> None:
