@@ -757,12 +757,12 @@ class TextEditor:
     class Scroll(enum.IntEnum):
         """ scrolling support"""
         # alignTop,    /* original C++ signature */
-        align_top = enum.auto()                        # (= 0)
+        align_top = enum.auto()                             # (= 0)
         # alignMiddle,    /* original C++ signature */
-        align_middle = enum.auto()                     # (= 1)
+        align_middle = enum.auto()                          # (= 1)
         # alignBottom    /* original C++ signature */
         # 	}
-        align_bottom = enum.auto()                     # (= 2)
+        align_bottom = enum.auto()                          # (= 2)
 
     # inline void ScrollToLine(size_t line, Scroll alignment=Scroll::alignMiddle);    /* original C++ signature */
     def scroll_to_line(
@@ -972,10 +972,10 @@ class TextEditor:
          tooltips must be UTF-8 encoded
         """
         # wave,    /* original C++ signature */
-        wave = enum.auto()                             # (= 0)
+        wave = enum.auto()                                  # (= 0)
         # background    /* original C++ signature */
         # 	}
-        background = enum.auto()                       # (= 1)
+        background = enum.auto()                            # (= 1)
 
     # inline void AddSquiggle(DocPos start, DocPos end, size_t type, ImU32 color, const std::string_view& tooltip = std::string_view(), SquiggleStyle style = SquiggleStyle::wave);    /* original C++ signature */
     def add_squiggle(
@@ -1053,7 +1053,7 @@ class TextEditor:
     class Decorator:
         """ line-based decoration"""
         # size_t line;    /* original C++ signature */
-        line: int                                      # zero-based
+        line: int                                           # zero-based
         # float width;    /* original C++ signature */
         width: float
         # float height;    /* original C++ signature */
@@ -1344,120 +1344,120 @@ class TextEditor:
     class Function(enum.IntEnum):
         """ key mapping support"""
         # moveUp,    /* original C++ signature */
-        move_up = enum.auto()                          # (= 0)
+        move_up = enum.auto()                               # (= 0)
         # moveUpAndSelect,    /* original C++ signature */
-        move_up_and_select = enum.auto()               # (= 1)
+        move_up_and_select = enum.auto()                    # (= 1)
         # moveDown,    /* original C++ signature */
-        move_down = enum.auto()                        # (= 2)
+        move_down = enum.auto()                             # (= 2)
         # moveDownAndSelect,    /* original C++ signature */
-        move_down_and_select = enum.auto()             # (= 3)
+        move_down_and_select = enum.auto()                  # (= 3)
         # shrinkSelections,    /* original C++ signature */
-        shrink_selections = enum.auto()                # (= 4)
+        shrink_selections = enum.auto()                     # (= 4)
         # growSelections,    /* original C++ signature */
-        grow_selections = enum.auto()                  # (= 5)
+        grow_selections = enum.auto()                       # (= 5)
         # moveLeft,    /* original C++ signature */
-        move_left = enum.auto()                        # (= 6)
+        move_left = enum.auto()                             # (= 6)
         # moveLeftAndSelect,    /* original C++ signature */
-        move_left_and_select = enum.auto()             # (= 7)
+        move_left_and_select = enum.auto()                  # (= 7)
         # moveLeftFast,    /* original C++ signature */
-        move_left_fast = enum.auto()                   # (= 8)
+        move_left_fast = enum.auto()                        # (= 8)
         # moveLeftFastAndSelect,    /* original C++ signature */
-        move_left_fast_and_select = enum.auto()        # (= 9)
+        move_left_fast_and_select = enum.auto()             # (= 9)
         # moveRight,    /* original C++ signature */
-        move_right = enum.auto()                       # (= 10)
+        move_right = enum.auto()                            # (= 10)
         # moveRightAndSelect,    /* original C++ signature */
-        move_right_and_select = enum.auto()            # (= 11)
+        move_right_and_select = enum.auto()                 # (= 11)
         # moveRightFast,    /* original C++ signature */
-        move_right_fast = enum.auto()                  # (= 12)
+        move_right_fast = enum.auto()                       # (= 12)
         # moveRightFastAndSelect,    /* original C++ signature */
-        move_right_fast_and_select = enum.auto()       # (= 13)
+        move_right_fast_and_select = enum.auto()            # (= 13)
         # movePageUp,    /* original C++ signature */
-        move_page_up = enum.auto()                     # (= 14)
+        move_page_up = enum.auto()                          # (= 14)
         # movePageUpAndSelect,    /* original C++ signature */
-        move_page_up_and_select = enum.auto()          # (= 15)
+        move_page_up_and_select = enum.auto()               # (= 15)
         # movePageDown,    /* original C++ signature */
-        move_page_down = enum.auto()                   # (= 16)
+        move_page_down = enum.auto()                        # (= 16)
         # movePageDownAndSelect,    /* original C++ signature */
-        move_page_down_and_select = enum.auto()        # (= 17)
+        move_page_down_and_select = enum.auto()             # (= 17)
         # moveToTop,    /* original C++ signature */
-        move_to_top = enum.auto()                      # (= 18)
+        move_to_top = enum.auto()                           # (= 18)
         # moveToTopAndSelect,    /* original C++ signature */
-        move_to_top_and_select = enum.auto()           # (= 19)
+        move_to_top_and_select = enum.auto()                # (= 19)
         # moveToBottom,    /* original C++ signature */
-        move_to_bottom = enum.auto()                   # (= 20)
+        move_to_bottom = enum.auto()                        # (= 20)
         # moveToBottomAndSelect,    /* original C++ signature */
-        move_to_bottom_and_select = enum.auto()        # (= 21)
+        move_to_bottom_and_select = enum.auto()             # (= 21)
         # moveToStartOfLine,    /* original C++ signature */
-        move_to_start_of_line = enum.auto()            # (= 22)
+        move_to_start_of_line = enum.auto()                 # (= 22)
         # moveToStartOfLineAndSelect,    /* original C++ signature */
-        move_to_start_of_line_and_select = enum.auto() # (= 23)
+        move_to_start_of_line_and_select = enum.auto()      # (= 23)
         # moveToEndOfLine,    /* original C++ signature */
-        move_to_end_of_line = enum.auto()              # (= 24)
+        move_to_end_of_line = enum.auto()                   # (= 24)
         # moveToEndOfLineAndSelect,    /* original C++ signature */
-        move_to_end_of_line_and_select = enum.auto()   # (= 25)
+        move_to_end_of_line_and_select = enum.auto()        # (= 25)
         # selectAll,    /* original C++ signature */
-        select_all = enum.auto()                       # (= 26)
+        select_all = enum.auto()                            # (= 26)
         # addNextOccurrence,    /* original C++ signature */
-        add_next_occurrence = enum.auto()              # (= 27)
+        add_next_occurrence = enum.auto()                   # (= 27)
         # addNextWholeWordOccurrence,    /* original C++ signature */
-        add_next_whole_word_occurrence = enum.auto()   # (= 28)
+        add_next_whole_word_occurrence = enum.auto()        # (= 28)
         # selectAllOccurrence,    /* original C++ signature */
-        select_all_occurrence = enum.auto()            # (= 29)
+        select_all_occurrence = enum.auto()                 # (= 29)
         # selectAllWholeWordOccurrence,    /* original C++ signature */
-        select_all_whole_word_occurrence = enum.auto() # (= 30)
+        select_all_whole_word_occurrence = enum.auto()      # (= 30)
         # cut,    /* original C++ signature */
-        cut = enum.auto()                              # (= 31)
+        cut = enum.auto()                                   # (= 31)
         # copy,    /* original C++ signature */
-        copy = enum.auto()                             # (= 32)
+        copy = enum.auto()                                  # (= 32)
         # paste,    /* original C++ signature */
-        paste = enum.auto()                            # (= 33)
+        paste = enum.auto()                                 # (= 33)
         # undo,    /* original C++ signature */
-        undo = enum.auto()                             # (= 34)
+        undo = enum.auto()                                  # (= 34)
         # redo,    /* original C++ signature */
-        redo = enum.auto()                             # (= 35)
+        redo = enum.auto()                                  # (= 35)
         # handleDelete,    /* original C++ signature */
-        handle_delete = enum.auto()                    # (= 36)
+        handle_delete = enum.auto()                         # (= 36)
         # handleDeleteWholeWord,    /* original C++ signature */
-        handle_delete_whole_word = enum.auto()         # (= 37)
+        handle_delete_whole_word = enum.auto()              # (= 37)
         # handleBackspace,    /* original C++ signature */
-        handle_backspace = enum.auto()                 # (= 38)
+        handle_backspace = enum.auto()                      # (= 38)
         # handleBackspaceWholeWord,    /* original C++ signature */
-        handle_backspace_whole_word = enum.auto()      # (= 39)
+        handle_backspace_whole_word = enum.auto()           # (= 39)
         # triggerAutoComplete,    /* original C++ signature */
-        trigger_auto_complete = enum.auto()            # (= 40)
+        trigger_auto_complete = enum.auto()                 # (= 40)
         # removeSelectedLines,    /* original C++ signature */
-        remove_selected_lines = enum.auto()            # (= 41)
+        remove_selected_lines = enum.auto()                 # (= 41)
         # deindentLines,    /* original C++ signature */
-        deindent_lines = enum.auto()                   # (= 42)
+        deindent_lines = enum.auto()                        # (= 42)
         # indentLines,    /* original C++ signature */
-        indent_lines = enum.auto()                     # (= 43)
+        indent_lines = enum.auto()                          # (= 43)
         # moveUpLines,    /* original C++ signature */
-        move_up_lines = enum.auto()                    # (= 44)
+        move_up_lines = enum.auto()                         # (= 44)
         # moveDownLines,    /* original C++ signature */
-        move_down_lines = enum.auto()                  # (= 45)
+        move_down_lines = enum.auto()                       # (= 45)
         # toggleComments,    /* original C++ signature */
-        toggle_comments = enum.auto()                  # (= 46)
+        toggle_comments = enum.auto()                       # (= 46)
         # openFindReplace,    /* original C++ signature */
-        open_find_replace = enum.auto()                # (= 47)
+        open_find_replace = enum.auto()                     # (= 47)
         # findAll,    /* original C++ signature */
-        find_all = enum.auto()                         # (= 48)
+        find_all = enum.auto()                              # (= 48)
         # findNext,    /* original C++ signature */
-        find_next = enum.auto()                        # (= 49)
+        find_next = enum.auto()                             # (= 49)
         # toggleInsertMode,    /* original C++ signature */
-        toggle_insert_mode = enum.auto()               # (= 50)
+        toggle_insert_mode = enum.auto()                    # (= 50)
         # handleEnter,    /* original C++ signature */
-        handle_enter = enum.auto()                     # (= 51)
+        handle_enter = enum.auto()                          # (= 51)
         # insertLineBelow,    /* original C++ signature */
-        insert_line_below = enum.auto()                # (= 52)
+        insert_line_below = enum.auto()                     # (= 52)
         # insertLineAbove,    /* original C++ signature */
-        insert_line_above = enum.auto()                # (= 53)
+        insert_line_above = enum.auto()                     # (= 53)
         # handleTab,    /* original C++ signature */
-        handle_tab = enum.auto()                       # (= 54)
+        handle_tab = enum.auto()                            # (= 54)
         # handleEscape,    /* original C++ signature */
-        handle_escape = enum.auto()                    # (= 55)
+        handle_escape = enum.auto()                         # (= 55)
         # custom    /* original C++ signature */
         # 	}
-        custom = enum.auto()                           # (= 56)
+        custom = enum.auto()                                # (= 56)
 
     # struct KeyMapping    /* original C++ signature */
     class KeyMapping:
@@ -1543,71 +1543,71 @@ class TextEditor:
     class Color(enum.IntEnum):
         """ color palette support"""
         # text,    /* original C++ signature */
-        text = enum.auto()                             # (= 0)
+        text = enum.auto()                                  # (= 0)
         # keyword,    /* original C++ signature */
-        keyword = enum.auto()                          # (= 1)
+        keyword = enum.auto()                               # (= 1)
         # declaration,    /* original C++ signature */
-        declaration = enum.auto()                      # (= 2)
+        declaration = enum.auto()                           # (= 2)
         # number,    /* original C++ signature */
-        number = enum.auto()                           # (= 3)
+        number = enum.auto()                                # (= 3)
         # string,    /* original C++ signature */
-        string = enum.auto()                           # (= 4)
+        string = enum.auto()                                # (= 4)
         # punctuation,    /* original C++ signature */
-        punctuation = enum.auto()                      # (= 5)
+        punctuation = enum.auto()                           # (= 5)
         # preprocessor,    /* original C++ signature */
-        preprocessor = enum.auto()                     # (= 6)
+        preprocessor = enum.auto()                          # (= 6)
         # identifier,    /* original C++ signature */
-        identifier = enum.auto()                       # (= 7)
+        identifier = enum.auto()                            # (= 7)
         # qualifiedSeparator,    /* original C++ signature */
-        qualified_separator = enum.auto()              # (= 8)
+        qualified_separator = enum.auto()                   # (= 8)
         # comment,    /* original C++ signature */
-        comment = enum.auto()                          # (= 9)
+        comment = enum.auto()                               # (= 9)
         # background,    /* original C++ signature */
-        background = enum.auto()                       # (= 10)
+        background = enum.auto()                            # (= 10)
         # cursor,    /* original C++ signature */
-        cursor = enum.auto()                           # (= 11)
+        cursor = enum.auto()                                # (= 11)
         # selection,    /* original C++ signature */
-        selection = enum.auto()                        # (= 12)
+        selection = enum.auto()                             # (= 12)
         # whitespace,    /* original C++ signature */
-        whitespace = enum.auto()                       # (= 13)
+        whitespace = enum.auto()                            # (= 13)
         # matchingBracketBackground,    /* original C++ signature */
-        matching_bracket_background = enum.auto()      # (= 14)
+        matching_bracket_background = enum.auto()           # (= 14)
         # matchingBracketActive,    /* original C++ signature */
-        matching_bracket_active = enum.auto()          # (= 15)
+        matching_bracket_active = enum.auto()               # (= 15)
         # matchingBracketLevel1,    /* original C++ signature */
-        matching_bracket_level1 = enum.auto()          # (= 16)
+        matching_bracket_level1 = enum.auto()               # (= 16)
         # matchingBracketLevel2,    /* original C++ signature */
-        matching_bracket_level2 = enum.auto()          # (= 17)
+        matching_bracket_level2 = enum.auto()               # (= 17)
         # matchingBracketLevel3,    /* original C++ signature */
-        matching_bracket_level3 = enum.auto()          # (= 18)
+        matching_bracket_level3 = enum.auto()               # (= 18)
         # matchingBracketError,    /* original C++ signature */
-        matching_bracket_error = enum.auto()           # (= 19)
+        matching_bracket_error = enum.auto()                # (= 19)
         # lineNumber,    /* original C++ signature */
-        line_number = enum.auto()                      # (= 20)
+        line_number = enum.auto()                           # (= 20)
         # currentLineNumber,    /* original C++ signature */
-        current_line_number = enum.auto()              # (= 21)
+        current_line_number = enum.auto()                   # (= 21)
         # currentLineHighlight,    /* original C++ signature */
-        current_line_highlight = enum.auto()           # (= 22)
+        current_line_highlight = enum.auto()                # (= 22)
         # currentLineHighlightBorder,    /* original C++ signature */
-        current_line_highlight_border = enum.auto()    # (= 23)
+        current_line_highlight_border = enum.auto()         # (= 23)
         # customColor1,    /* original C++ signature */
-        custom_color1 = enum.auto()                    # (= 24)
+        custom_color1 = enum.auto()                         # (= 24)
         # customColor2,    /* original C++ signature */
-        custom_color2 = enum.auto()                    # (= 25)
+        custom_color2 = enum.auto()                         # (= 25)
         # customColor3,    /* original C++ signature */
-        custom_color3 = enum.auto()                    # (= 26)
+        custom_color3 = enum.auto()                         # (= 26)
         # customColor4,    /* original C++ signature */
-        custom_color4 = enum.auto()                    # (= 27)
+        custom_color4 = enum.auto()                         # (= 27)
         # customColor5,    /* original C++ signature */
-        custom_color5 = enum.auto()                    # (= 28)
+        custom_color5 = enum.auto()                         # (= 28)
         # customColor6,    /* original C++ signature */
-        custom_color6 = enum.auto()                    # (= 29)
+        custom_color6 = enum.auto()                         # (= 29)
         # customColor7,    /* original C++ signature */
-        custom_color7 = enum.auto()                    # (= 30)
+        custom_color7 = enum.auto()                         # (= 30)
         # customColor8,    /* original C++ signature */
-        custom_color8 = enum.auto()                    # (= 31)
+        custom_color8 = enum.auto()                         # (= 31)
         # customColor9,    /* original C++ signature */
-        custom_color9 = enum.auto()                    # (= 32)
+        custom_color9 = enum.auto()                         # (= 32)
 
     # struct Palette    /* original C++ signature */
     class Palette:
@@ -1693,7 +1693,9 @@ class TextEditor:
     # static const Language* LookupLanguage(const std::string& name);    /* original C++ signature */
     @staticmethod
     def lookup_language(name: str) -> Optional[TextEditor.Language]:
-        """ return the named language definition or None if name is unknown"""
+        """ return the named language definition or None if name is unknown
+         available default languages: AngelScript, C, C++, C#, G-code, GLSL, HLSL, JavaScript, JSON, Julia, Lua, Markdown, Python, Shell, SQL, WGSL
+        """
         pass
 
     # static const Language* LookupLanguageByExtension(const std::string& extension);    /* original C++ signature */

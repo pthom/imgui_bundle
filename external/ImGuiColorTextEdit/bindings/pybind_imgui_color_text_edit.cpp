@@ -1041,7 +1041,7 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
         .def_static("lookup_language",
             &TextEditor::LookupLanguage,
             nb::arg("name"),
-            "return the named language definition or None if name is unknown",
+            " return the named language definition or None if name is unknown\n available default languages: AngelScript, C, C++, C#, G-code, GLSL, HLSL, JavaScript, JSON, Julia, Lua, Markdown, Python, Shell, SQL, WGSL",
             nb::rv_policy::reference)
         .def_static("lookup_language_by_extension",
             &TextEditor::LookupLanguageByExtension,

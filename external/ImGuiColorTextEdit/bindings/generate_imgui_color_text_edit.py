@@ -1,5 +1,6 @@
 # Part of ImGui Bundle - MIT License - Copyright (c) 2022-2026 Pascal Thomet - https://github.com/pthom/imgui_bundle
 import os
+import re
 
 import litgen
 from srcmlcpp.scrml_warning_settings import WarningType
@@ -73,6 +74,23 @@ def _strip_language_internals(code: str) -> str:
     return code[:body_start] + "\n\t\t// name of the language\n\t\tstd::string name;" + code[end:]
 
 
+def _move_language_list(code: str) -> str:
+    """Upstream lists the default languages in a comment of `struct Language`, which _strip_language_internals()
+    removes: the list goes to the comment of LookupLanguage(), the docstring of lookup_language() in Python."""
+    list_match = re.search(r"\n\t*// available default languages: [^\n]*", code)
+    lookup_comment = "\t// return the named language definition or nullptr if name is unknown"
+    if list_match is None or lookup_comment not in code:
+        if "class TEXTEDITOR_API TextEditor" in code:  # the full TextEditor.h, not a snippet
+            raise RuntimeError(
+                "ImGuiColorTextEdit preprocess: the list of default languages or the comment of LookupLanguage() "
+                "moved upstream; review _move_language_list() in generate_imgui_color_text_edit.py."
+            )
+        return code
+    language_list = "\t" + list_match.group(0).strip()
+    code = code[: list_match.start()] + code[list_match.end() :]
+    return code.replace(lookup_comment, lookup_comment + "\n" + language_list)
+
+
 def _expand_tabs_in_comments(code: str) -> str:
     """Upstream indents some comment lines with tabs: the stub's docstrings may not mix them with spaces (ruff E101)"""
     lines = []
@@ -88,6 +106,7 @@ def preprocess(code: str) -> str:
     # srcML cannot parse a brace-initialized default value in a function with a body (srcML#1833)
     code = code.replace("labels={}", "labels=std::vector<std::string>()")
     code = _replace_color_count(code)
+    code = _move_language_list(code)
     code = _strip_language_internals(code)
     code = _expand_tabs_in_comments(code)
     return code
