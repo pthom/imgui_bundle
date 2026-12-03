@@ -1,4 +1,4 @@
--- The points that users share in the Julia map demo (the API: src/index.ts)
+-- The points that users share in the Julia map demo (the API: src/julia_points.ts)
 CREATE TABLE IF NOT EXISTS points (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS votes (
   PRIMARY KEY (point_id, voter)
 );
 
--- The rate limits (src/index.ts, rateLimited): one row per event, by kind ("submit", "vote", "list"...), with the
+-- The rate limits (src/common.ts, rateLimited): one row per event, by kind ("submit", "vote", "list"...), with the
 -- sender's IP hashed, deleted after an hour. Replaces the former `submissions` table (drop it after the deploy).
 CREATE TABLE IF NOT EXISTS rate_limits (
   kind TEXT NOT NULL,

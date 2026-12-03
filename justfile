@@ -622,30 +622,31 @@ site_recrawl +urls:
 # ==============================================================
 # The demos' API: the points shared by the users of the Julia map, the runs shared from the speed benchmark
 # ==============================================================
-# A Cloudflare Worker (cloudflare/julia_points), deployed on its own: the site's deploy does not touch it.
+# A Cloudflare Worker (cloudflare/demos_api), deployed on its own: the site's deploy does not touch it.
 # The Julia points' curation is done in the demo, in admin mode (see the top of julia_points.py).
-_JP_DIR := "cloudflare/julia_points"
-_JP_DB := "imgui_bundle_api"
+_DEMOS_API_DIR := "cloudflare/demos_api"
+_DEMOS_API_DB := "imgui_bundle_api"
 
 # Type checks the Worker
 [group('demos')]
-demo_julia_points_check:
-    cd {{_JP_DIR}} && wrangler types >/dev/null && npx -y -p typescript tsc --noEmit -p .
+demos_api_check:
+    cd {{_DEMOS_API_DIR}} && wrangler types >/dev/null && npx -y -p typescript tsc --noEmit -p .
 
-# Runs the Worker locally (http://localhost:8787/julia_points), with a local database
+# Runs the Worker locally (http://localhost:8787), with a local database
 [group('demos')]
-demo_julia_points_dev:
-    cd {{_JP_DIR}} && wrangler d1 execute {{_JP_DB}} --local --file=schema.sql && wrangler d1 execute {{_JP_DB}} --local --file=seed.sql && wrangler dev
+demos_api_dev:
+    cd {{_DEMOS_API_DIR}} && wrangler d1 execute {{_DEMOS_API_DB}} --local --file=schema.sql \
+        && wrangler d1 execute {{_DEMOS_API_DB}} --local --file=seed.sql && wrangler dev
 
 # Applies schema.sql to the production database: before a deploy that needs a new table (a second run changes nothing)
 [group('demos')]
-demo_julia_points_schema:
-    cd {{_JP_DIR}} && wrangler d1 execute {{_JP_DB}} --remote --file=schema.sql
+demos_api_schema:
+    cd {{_DEMOS_API_DIR}} && wrangler d1 execute {{_DEMOS_API_DB}} --remote --file=schema.sql
 
 # Deploys the Worker (only when it changes)
 [group('demos')]
-demo_julia_points_deploy: demo_julia_points_check
-    cd {{_JP_DIR}} && wrangler deploy
+demos_api_deploy: demos_api_check
+    cd {{_DEMOS_API_DIR}} && wrangler deploy
 
 
 

@@ -1,4 +1,4 @@
-// The API of the points that users share in the Julia map demo. Recipes: `just --list` (group demos)
+// The demos' API: the Julia map's shared points, the speed benchmark's runs. Recipes: `just --list` (group demos)
 {
   "name": "imgui-bundle-api",
   "main": "src/index.ts",

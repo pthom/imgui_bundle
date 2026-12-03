@@ -1,6 +1,6 @@
 """The values of c found by the users of the Julia map: shared, listed, voted on
 
-They live on a server: a Cloudflare Worker with a database (cloudflare/julia_points in the repository of Dear ImGui
+They live on a server: a Cloudflare Worker with a database (cloudflare/demos_api in the repository of Dear ImGui
 Bundle). Its requests run in the background (immapp.start_download): the GUI looks at their answers at each frame.
 
 The admin mode (the curation): with the server's admin token in JULIA_POINTS_ADMIN (an environment variable on the
@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from imgui_bundle import imgui, immapp, hello_imgui, em_size, icons_fontawesome_4 as fa, __bundle_pyodide__
 
-# The server. For local tests (just demo_julia_points_dev): http://localhost:8787/julia_points
+# The server. For local tests (just demos_api_dev): http://localhost:8787/julia_points
 POINTS_API = "https://imgui-bundle-api.pthomet.workers.dev/julia_points"
 TAB_EM = 26.0  # the width of the tabs (the room of the users' table), in em
 MAX_NAME, MAX_STORY, MAX_AUTHOR = 40, 300, 40  # the server's limits, in characters

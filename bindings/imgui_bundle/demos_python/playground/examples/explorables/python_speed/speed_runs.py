@@ -1,6 +1,6 @@
 """The runs that visitors share from the speed benchmark: what a run holds, how it is sent, how the runs are listed
 
-They live on a server: a Cloudflare Worker with a database (cloudflare/julia_points in the repository of Dear ImGui
+They live on a server: a Cloudflare Worker with a database (cloudflare/demos_api in the repository of Dear ImGui
 Bundle: src/speed_runs.ts). Its requests run in the background (immapp.start_download): the GUI looks at their
 answers at each frame.
 
@@ -20,7 +20,7 @@ from typing import Any
 
 from imgui_bundle import __bundle_pyodide__, hello_imgui, immapp
 
-# The server. For local tests (just demo_julia_points_dev): http://localhost:8787/speed_runs
+# The server. For local tests (just demos_api_dev): http://localhost:8787/speed_runs
 RUNS_API = "https://imgui-bundle-api.pthomet.workers.dev/speed_runs"
 SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "gpu_speed"]  # of a run
 MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in characters
