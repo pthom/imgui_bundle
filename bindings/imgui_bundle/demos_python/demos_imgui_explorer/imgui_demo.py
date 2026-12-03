@@ -88,14 +88,16 @@ Explorer](https://pthom.github.io/imgui_explorer/?lib=imgui).
 # [SECTION] Helpers
 # [SECTION] Demo Window / ShowDemoWindow()
 # - ShowDemoWindow()
-# - sub section: ShowDemoWindowWidgets()
-# - sub section: ShowDemoWindowLayout()
-# - sub section: ShowDemoWindowPopups()
-# - sub section: ShowDemoWindowTables()
-# - sub section: ShowDemoWindowInputs()
-# [SECTION] About Window / ShowAboutWindow()
-# [SECTION] Style Editor / ShowStyleEditor()
-# [SECTION] User Guide / ShowUserGuide()
+# - DemoWindowMenuBar()
+# [SECTION] Helpers: ExampleTreeNode, ExampleMemberInfo (for use by Property Editor & Multi-Select demos)
+# - sub section: DemoWindowWidgetsBasic() ... DemoWindowWidgetsVerticalSliders(), one per widgets section
+# - sub section: DemoWindowWidgets()
+# - sub section: DemoWindowLayout()
+# - sub section: DemoWindowPopups()
+# - sub section: DemoWindowTables()
+# - sub section: DemoWindowColumns()
+# - sub section: DemoWindowInputs()
+# [SECTION] About Window / ShowAboutWindow(), Style Editor / ShowStyleEditor()
 # [SECTION] Example App: Main Menu Bar / ShowExampleAppMainMenuBar()
 # [SECTION] Example App: Debug Console / ShowExampleAppConsole()
 # [SECTION] Example App: Debug Log / ShowExampleAppLog()
@@ -110,6 +112,7 @@ Explorer](https://pthom.github.io/imgui_explorer/?lib=imgui).
 # [SECTION] Example App: Custom Rendering using ImDrawList API / ShowExampleAppCustomRendering()
 # [SECTION] Example App: Docking, DockSpace / ShowExampleAppDockSpace()
 # [SECTION] Example App: Documents Handling / ShowExampleAppDocuments()
+# [SECTION] Example App: Assets Browser / ShowExampleAppAssetsBrowser()
 
 
 from imgui_bundle import imgui
@@ -118,7 +121,7 @@ from imgui_bundle import ImVec2, ImVec4
 import time
 import math
 import numpy as np
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 
 IMGUI_DISABLE_DEBUG_TOOLS = False  # or True, depending on your configuration
@@ -151,7 +154,10 @@ def show_example_app_log(p_open: Optional[bool]) -> Optional[bool]:
 def show_example_app_layout(p_open: Optional[bool]) -> Optional[bool]:
     return True
 
-def show_example_app_property_editor(p_open: Optional[bool]) -> Optional[bool]:
+def show_example_app_property_editor(p_open: Optional[bool], demo_data: "ImGuiDemoWindowData") -> Optional[bool]:
+    return True
+
+def show_example_app_assets_browser(p_open: Optional[bool]) -> Optional[bool]:
     return True
 
 def show_example_app_simple_overlay(p_open: Optional[bool]) -> Optional[bool]:
@@ -171,187 +177,6 @@ def show_example_app_long_text(p_open: Optional[bool]) -> Optional[bool]:
 
 def show_example_app_window_titles(p_open: Optional[bool]) -> Optional[bool]:
     return True
-
-def show_demo_window_columns():
-    # Demonstrate old/legacy Columns API!
-    open = imgui.tree_node("Legacy Columns API")
-    imgui.same_line()
-    help_marker("Columns() is an old API! Prefer using the more flexible and powerful BeginTable() API!")
-    if not open:
-        return
-
-    static = show_demo_window_columns
-
-    # Basic columns
-    if imgui.tree_node("Basic"):
-        IMGUI_DEMO_MARKER("Columns (legacy API)/Basic")
-        imgui.text("Without border:")
-        imgui.columns(3, "mycolumns3", False)
-        imgui.separator()
-        for n in range(14):
-            label = f"Item {n}"
-            imgui.selectable(label, False)
-            imgui.next_column()
-        imgui.columns(1)
-        imgui.separator()
-
-        imgui.text("With border:")
-        imgui.columns(4, "mycolumns")
-        imgui.separator()
-        imgui.text("ID"); imgui.next_column()
-        imgui.text("Name"); imgui.next_column()
-        imgui.text("Path"); imgui.next_column()
-        imgui.text("Hovered"); imgui.next_column()
-        imgui.separator()
-        names = ["One", "Two", "Three"]
-        paths = ["/path/one", "/path/two", "/path/three"]
-        if not hasattr(static, "col_selected"):
-            static.col_selected = -1
-        for i in range(3):
-            label = f"{i:04d}"
-            clicked, _ = imgui.selectable(label, static.col_selected == i, imgui.SelectableFlags_.span_all_columns)
-            if clicked:
-                static.col_selected = i
-            hovered = imgui.is_item_hovered()
-            imgui.next_column()
-            imgui.text(names[i]); imgui.next_column()
-            imgui.text(paths[i]); imgui.next_column()
-            imgui.text(str(int(hovered))); imgui.next_column()
-        imgui.columns(1)
-        imgui.separator()
-        imgui.tree_pop()
-
-    if imgui.tree_node("Borders"):
-        IMGUI_DEMO_MARKER("Columns (legacy API)/Borders")
-        if not hasattr(static, "h_borders"):
-            static.h_borders = True
-            static.v_borders = True
-            static.columns_count = 4
-        lines_count = 3
-        imgui.set_next_item_width(imgui.get_font_size() * 8)
-        _, static.columns_count = imgui.drag_int("##columns_count", static.columns_count, 0.1, 2, 10, "%d columns")
-        if static.columns_count < 2:
-            static.columns_count = 2
-        imgui.same_line()
-        _, static.h_borders = imgui.checkbox("horizontal", static.h_borders)
-        imgui.same_line()
-        _, static.v_borders = imgui.checkbox("vertical", static.v_borders)
-        imgui.columns(static.columns_count, None, static.v_borders)
-        for i in range(static.columns_count * lines_count):
-            if static.h_borders and imgui.get_column_index() == 0:
-                imgui.separator()
-            imgui.push_id(i)
-            c = chr(ord('a') + i)
-            imgui.text(f"{c}{c}{c}")
-            imgui.text(f"Width {imgui.get_column_width():.2f}")
-            imgui.text(f"Avail {imgui.get_content_region_avail().x:.2f}")
-            imgui.text(f"Offset {imgui.get_column_offset():.2f}")
-            imgui.text("Long text that is likely to clip")
-            imgui.button("Button", ImVec2(-imgui.FLT_MIN, 0.0))
-            imgui.pop_id()
-            imgui.next_column()
-        imgui.columns(1)
-        if static.h_borders:
-            imgui.separator()
-        imgui.tree_pop()
-
-    # Create multiple items in a same cell before switching to next column
-    if imgui.tree_node("Mixed items"):
-        IMGUI_DEMO_MARKER("Columns (legacy API)/Mixed items")
-        imgui.columns(3, "mixed")
-        imgui.separator()
-
-        imgui.text("Hello")
-        imgui.button("Banana")
-        imgui.next_column()
-
-        imgui.text("ImGui")
-        imgui.button("Apple")
-        if not hasattr(static, "mi_foo"):
-            static.mi_foo = 1.0
-            static.mi_bar = 1.0
-        _, static.mi_foo = imgui.input_float("red", static.mi_foo, 0.05, 0, "%.3f")
-        imgui.text("An extra line here.")
-        imgui.next_column()
-
-        imgui.text("Sailor")
-        imgui.button("Corniflower")
-        _, static.mi_bar = imgui.input_float("blue", static.mi_bar, 0.05, 0, "%.3f")
-        imgui.next_column()
-
-        if imgui.collapsing_header("Category A"):
-            imgui.text("Blah blah blah")
-        imgui.next_column()
-        if imgui.collapsing_header("Category B"):
-            imgui.text("Blah blah blah")
-        imgui.next_column()
-        if imgui.collapsing_header("Category C"):
-            imgui.text("Blah blah blah")
-        imgui.next_column()
-        imgui.columns(1)
-        imgui.separator()
-        imgui.tree_pop()
-
-    # Word wrapping
-    if imgui.tree_node("Word-wrapping"):
-        IMGUI_DEMO_MARKER("Columns (legacy API)/Word-wrapping")
-        imgui.columns(2, "word-wrapping")
-        imgui.separator()
-        imgui.text_wrapped("The quick brown fox jumps over the lazy dog.")
-        imgui.text_wrapped("Hello Left")
-        imgui.next_column()
-        imgui.text_wrapped("The quick brown fox jumps over the lazy dog.")
-        imgui.text_wrapped("Hello Right")
-        imgui.columns(1)
-        imgui.separator()
-        imgui.tree_pop()
-
-    if imgui.tree_node("Horizontal Scrolling"):
-        IMGUI_DEMO_MARKER("Columns (legacy API)/Horizontal Scrolling")
-        imgui.set_next_window_content_size(ImVec2(1500.0, 0.0))
-        child_size = ImVec2(0, imgui.get_font_size() * 20.0)
-        imgui.begin_child("##ScrollingRegion", child_size, imgui.ChildFlags_.none, imgui.WindowFlags_.horizontal_scrollbar)
-        imgui.columns(10)
-
-        ITEMS_COUNT = 2000
-        clipper = imgui.ListClipper()
-        clipper.begin(ITEMS_COUNT)
-        while clipper.step():
-            for i in range(clipper.display_start, clipper.display_end):
-                for j in range(10):
-                    imgui.text(f"Line {i} Column {j}...")
-                    imgui.next_column()
-        imgui.columns(1)
-        imgui.end_child()
-        imgui.tree_pop()
-
-    if imgui.tree_node("Tree"):
-        IMGUI_DEMO_MARKER("Columns (legacy API)/Tree")
-        imgui.columns(2, "tree", True)
-        for x in range(3):
-            open1 = imgui.tree_node(f"Node{x}##col{x}")
-            imgui.next_column()
-            imgui.text("Node contents")
-            imgui.next_column()
-            if open1:
-                for y in range(3):
-                    open2 = imgui.tree_node(f"Node{x}.{y}##col{x}{y}")
-                    imgui.next_column()
-                    imgui.text("Node contents")
-                    if open2:
-                        imgui.text("Even more contents")
-                        if imgui.tree_node("Tree in column"):
-                            imgui.text("The quick brown fox jumps over the lazy dog")
-                            imgui.tree_pop()
-                    imgui.next_column()
-                    if open2:
-                        imgui.tree_pop()
-                imgui.tree_pop()
-        imgui.columns(1)
-        imgui.tree_pop()
-
-    imgui.tree_pop()
-
 
 
 # [SECTION] Helpers
@@ -418,6 +243,40 @@ def IMGUI_DEMO_MARKER(section: str):
     pass
 
 
+# Data to be shared across different functions of the demo.
+class ImGuiDemoWindowData:
+    def __init__(self) -> None:
+        # Examples Apps (accessible from the "Examples" menu)
+        self.show_app_main_menu_bar = False
+        self.show_app_assets_browser = False
+        self.show_app_console = False
+        self.show_app_custom_rendering = False
+        self.show_app_dockspace = False
+        self.show_app_documents = False
+        self.show_app_log = False
+        self.show_app_layout = False
+        self.show_app_property_editor = False
+        self.show_app_simple_overlay = False
+        self.show_app_auto_resize = False
+        self.show_app_constrained_resize = False
+        self.show_app_fullscreen = False
+        self.show_app_long_text = False
+        self.show_app_window_titles = False
+
+        # Dear ImGui Tools (accessible from the "Tools" menu)
+        self.show_tool_metrics = False
+        self.show_tool_debug_log = False
+        self.show_tool_id_stack_tool = False
+        self.show_tool_style_editor = False
+        self.show_tool_about = False
+
+        # Other data
+        self.disable_sections = False
+        self.live_edit_override = False
+        self.live_edit_flags: int = imgui.ItemFlags_.live_edit_on_input_text
+        self.demo_tree: Optional["ExampleTreeNode"] = None
+
+
 # [SECTION] Demo Window / ShowDemoWindow()
 # - show_demo_window()
 # - show_demo_window_widgets()
@@ -440,65 +299,44 @@ def show_demo_window_maybe_docked(create_window: bool, p_open: Optional[bool] = 
     assert imgui.get_current_context() is not None, "Missing Dear ImGui context. Refer to examples app!"
 
     static = show_demo_window
-    if not hasattr(static, "show_app_main_menu_bar"):
-        # Examples Apps (accessible from the "Examples" menu)
-        static.show_app_main_menu_bar = False
-        static.show_app_console = False
-        static.show_app_custom_rendering = False
-        static.show_app_dockspace = False
-        static.show_app_documents = False
-        static.show_app_log = False
-        static.show_app_layout = False
-        static.show_app_property_editor = False
-        static.show_app_simple_overlay = False
-        static.show_app_auto_resize = False
-        static.show_app_constrained_resize = False
-        static.show_app_fullscreen = False
-        static.show_app_long_text = False
-        static.show_app_window_titles = False
+    if not hasattr(static, "demo_data"):
+        static.demo_data = ImGuiDemoWindowData()
+    demo_data: ImGuiDemoWindowData = static.demo_data
 
     # Process the examples apps
-    if static.show_app_main_menu_bar:       show_example_app_main_menu_bar()
+    if demo_data.show_app_main_menu_bar:       show_example_app_main_menu_bar()
+    if demo_data.show_app_assets_browser:      demo_data.show_app_assets_browser = bool(show_example_app_assets_browser(demo_data.show_app_assets_browser))
     # Process the Docking app first, as explicit DockSpace() nodes needs to be submitted early
-    if static.show_app_dockspace:           static.show_app_dockspace = show_example_app_dock_space(static.show_app_dockspace)
+    if demo_data.show_app_dockspace:           demo_data.show_app_dockspace = bool(show_example_app_dock_space(demo_data.show_app_dockspace))
     # Process the Document app next, as it may also use a DockSpace()
-    if static.show_app_documents:           static.show_app_documents = show_example_app_documents(static.show_app_documents)
-    if static.show_app_console:             static.show_app_console = show_example_app_console(static.show_app_console)
-    if static.show_app_custom_rendering:    static.show_app_custom_rendering = show_example_app_custom_rendering(static.show_app_custom_rendering)
-    if static.show_app_log:                 static.show_app_log = show_example_app_log(static.show_app_log)
-    if static.show_app_layout:              static.show_app_layout = show_example_app_layout(static.show_app_layout)
-    if static.show_app_property_editor:     static.show_app_property_editor = show_example_app_property_editor(static.show_app_property_editor)
-    if static.show_app_simple_overlay:      static.show_app_simple_overlay = show_example_app_simple_overlay(static.show_app_simple_overlay)
-    if static.show_app_auto_resize:         static.show_app_auto_resize = show_example_app_auto_resize(static.show_app_auto_resize)
-    if static.show_app_constrained_resize:  static.show_app_constrained_resize = show_example_app_constrained_resize(static.show_app_constrained_resize)
-    if static.show_app_fullscreen:          static.show_app_fullscreen = show_example_app_fullscreen(static.show_app_fullscreen)
-    if static.show_app_long_text:           static.show_app_long_text = show_example_app_long_text(static.show_app_long_text)
-    if static.show_app_window_titles:       static.show_app_window_titles = show_example_app_window_titles(static.show_app_window_titles)
+    if demo_data.show_app_documents:           demo_data.show_app_documents = bool(show_example_app_documents(demo_data.show_app_documents))
+    if demo_data.show_app_console:             demo_data.show_app_console = bool(show_example_app_console(demo_data.show_app_console))
+    if demo_data.show_app_custom_rendering:    demo_data.show_app_custom_rendering = bool(show_example_app_custom_rendering(demo_data.show_app_custom_rendering))
+    if demo_data.show_app_log:                 demo_data.show_app_log = bool(show_example_app_log(demo_data.show_app_log))
+    if demo_data.show_app_layout:              demo_data.show_app_layout = bool(show_example_app_layout(demo_data.show_app_layout))
+    if demo_data.show_app_property_editor:     demo_data.show_app_property_editor = bool(show_example_app_property_editor(demo_data.show_app_property_editor, demo_data))
+    if demo_data.show_app_simple_overlay:      demo_data.show_app_simple_overlay = bool(show_example_app_simple_overlay(demo_data.show_app_simple_overlay))
+    if demo_data.show_app_auto_resize:         demo_data.show_app_auto_resize = bool(show_example_app_auto_resize(demo_data.show_app_auto_resize))
+    if demo_data.show_app_constrained_resize:  demo_data.show_app_constrained_resize = bool(show_example_app_constrained_resize(demo_data.show_app_constrained_resize))
+    if demo_data.show_app_fullscreen:          demo_data.show_app_fullscreen = bool(show_example_app_fullscreen(demo_data.show_app_fullscreen))
+    if demo_data.show_app_long_text:           demo_data.show_app_long_text = bool(show_example_app_long_text(demo_data.show_app_long_text))
+    if demo_data.show_app_window_titles:       demo_data.show_app_window_titles = bool(show_example_app_window_titles(demo_data.show_app_window_titles))
 
 
     # Dear ImGui Tools (accessible from the "Tools" menu)
-    if not hasattr(static, "show_tool_metrics"):
-        static.show_tool_metrics = False
-        static.show_tool_debug_log = False
-        static.show_tool_id_stack_tool = False
-        static.show_tool_style_editor = False
-        static.show_tool_about = False
-
-    # Dear ImGui Tools (accessible from the "Tools" menu)
-    if static.show_tool_metrics:
-        imgui.show_metrics_window(static.show_tool_metrics)
-    if static.show_tool_debug_log:
-        imgui.show_debug_log_window(static.show_tool_debug_log)
-    if static.show_tool_id_stack_tool:
-        imgui.show_id_stack_tool_window(static.show_tool_id_stack_tool)
-    if static.show_tool_style_editor:
-        IMGUI_DEMO_MARKER("Tools/Style Editor")
-        _, static.show_tool_style_editor = imgui.begin("Dear ImGui Style Editor", static.show_tool_style_editor)
-        imgui.show_style_editor()
+    if demo_data.show_tool_metrics:
+        imgui.show_metrics_window(demo_data.show_tool_metrics)
+    if demo_data.show_tool_debug_log:
+        imgui.show_debug_log_window(demo_data.show_tool_debug_log)
+    if demo_data.show_tool_id_stack_tool:
+        imgui.show_id_stack_tool_window(demo_data.show_tool_id_stack_tool)
+    if demo_data.show_tool_style_editor:
+        _, style_editor_open = imgui.begin("Dear ImGui Style Editor", demo_data.show_tool_style_editor)
+        demo_data.show_tool_style_editor = bool(style_editor_open)
+        show_style_editor()
         imgui.end()
-    if static.show_tool_about:
-        IMGUI_DEMO_MARKER("Tools/About Dear ImGui")
-        imgui.show_about_window(static.show_tool_about)
+    if demo_data.show_tool_about:
+        show_about_window(demo_data.show_tool_about)
 
     # Demonstrate the various window flags. Typically you would just use the default!
     if not hasattr(static, "no_titlebar"):
@@ -550,49 +388,7 @@ def show_demo_window_maybe_docked(create_window: bool, p_open: Optional[bool] = 
     # e.g. Leave a fixed amount of width for labels (by passing a negative value), the rest goes to widgets.
     imgui.push_item_width(imgui.get_font_size() * -12)
 
-    # Menu Bar
-    if imgui.begin_menu_bar():
-        if imgui.begin_menu("Menu"):
-            IMGUI_DEMO_MARKER("Menu/File")
-            show_example_menu_file()
-            imgui.end_menu()
-
-        if imgui.begin_menu("Examples"):
-            IMGUI_DEMO_MARKER("Menu/Examples")
-            _, static.show_app_main_menu_bar = imgui.menu_item("Main menu bar", "", static.show_app_main_menu_bar)
-
-            imgui.separator_text("Mini apps")
-            _, static.show_app_console = imgui.menu_item("Console", "", static.show_app_console)
-            _, static.show_app_custom_rendering = imgui.menu_item("Custom rendering", "", static.show_app_custom_rendering)
-            _, static.show_app_dockspace = imgui.menu_item("Dockspace", "", static.show_app_dockspace)
-            _, static.show_app_documents = imgui.menu_item("Documents", "", static.show_app_documents)
-            _, static.show_app_log = imgui.menu_item("Log", "", static.show_app_log)
-            _, static.show_app_property_editor = imgui.menu_item("Property editor", "", static.show_app_property_editor)
-            _, static.show_app_layout = imgui.menu_item("Simple layout", "", static.show_app_layout)
-            _, static.show_app_simple_overlay = imgui.menu_item("Simple overlay", "", static.show_app_simple_overlay)
-
-            imgui.separator_text("Concepts")
-            _, static.show_app_auto_resize = imgui.menu_item("Auto-resizing window", "", static.show_app_auto_resize)
-            _, static.show_app_constrained_resize = imgui.menu_item("Constrained-resizing window", "", static.show_app_constrained_resize)
-            _, static.show_app_fullscreen = imgui.menu_item("Fullscreen window", "", static.show_app_fullscreen)
-            _, static.show_app_long_text = imgui.menu_item("Long text display", "", static.show_app_long_text)
-            _, static.show_app_window_titles = imgui.menu_item("Manipulating window titles", "", static.show_app_window_titles)
-
-            imgui.end_menu()
-
-        # Continuing inside the show_demo_window function
-        if imgui.begin_menu("Tools"):
-            IMGUI_DEMO_MARKER("Menu/Tools")
-            has_debug_tools = not IMGUI_DISABLE_DEBUG_TOOLS
-
-            _, static.show_tool_metrics = imgui.menu_item("Metrics/Debugger", "", static.show_tool_metrics, has_debug_tools)
-            _, static.show_tool_debug_log = imgui.menu_item("Debug Log", "", static.show_tool_debug_log, has_debug_tools)
-            _, static.show_tool_id_stack_tool = imgui.menu_item("ID Stack Tool", "", static.show_tool_id_stack_tool, has_debug_tools)
-            _, static.show_tool_style_editor = imgui.menu_item("Style Editor", "", static.show_tool_style_editor)
-            _, static.show_tool_about = imgui.menu_item("About Dear ImGui", "", static.show_tool_about)
-            imgui.end_menu()
-
-        imgui.end_menu_bar()
+    show_demo_window_menu_bar(demo_data)
 
     imgui.text(f"dear imgui says hello! ({imgui.get_version()})")
     imgui.spacing()
@@ -731,7 +527,7 @@ def show_demo_window_maybe_docked(create_window: bool, p_open: Optional[bool] = 
         if imgui.tree_node("Style, Fonts"):
             IMGUI_DEMO_MARKER("Configuration/Style, Fonts")
             help_marker("The same contents can be accessed in 'Tools->Style Editor' or by calling the ShowStyleEditor() function.")
-            imgui.show_style_editor()
+            show_style_editor()
             imgui.tree_pop()
             imgui.spacing()
 
@@ -768,7 +564,7 @@ def show_demo_window_maybe_docked(create_window: bool, p_open: Optional[bool] = 
             imgui.end_table()
 
     # All demo contents
-    show_demo_window_widgets()
+    show_demo_window_widgets(demo_data)
     show_demo_window_layout()
     show_demo_window_popups()
     show_demo_window_tables()
@@ -783,25 +579,127 @@ def show_demo_window_maybe_docked(create_window: bool, p_open: Optional[bool] = 
     return True
 
 
-def show_demo_window_widgets():
-    IMGUI_DEMO_MARKER("Widgets")
-    if not imgui.collapsing_header("Widgets"):
-        return
+def show_demo_window_menu_bar(demo_data: ImGuiDemoWindowData):
+    if imgui.begin_menu_bar():
+        if imgui.begin_menu("Menu"):
+            IMGUI_DEMO_MARKER("Menu/File")
+            show_example_menu_file()
+            imgui.end_menu()
 
-    static = show_demo_window_widgets
-    if not hasattr(static, "disable_all"):
-        static.disable_all = False
-    if not hasattr(static, "live_edit_override"):
-        static.live_edit_override = False
-        static.live_edit_flags = imgui.ItemFlags_.live_edit_on_input_text
+        if imgui.begin_menu("Examples"):
+            IMGUI_DEMO_MARKER("Menu/Examples")
+            _, demo_data.show_app_main_menu_bar = imgui.menu_item("Main menu bar", "", demo_data.show_app_main_menu_bar)
 
-    if static.disable_all:
-        imgui.begin_disabled()
-    override_liveedit = static.live_edit_override
-    if override_liveedit:
-        imgui.push_item_flag(imgui.ItemFlags_.live_edit_on_input_text, (static.live_edit_flags & imgui.ItemFlags_.live_edit_on_input_text) != 0)
-        imgui.push_item_flag(imgui.ItemFlags_.live_edit_on_input_scalar, (static.live_edit_flags & imgui.ItemFlags_.live_edit_on_input_scalar) != 0)
+            imgui.separator_text("Mini apps")
+            _, demo_data.show_app_assets_browser = imgui.menu_item("Assets Browser", "", demo_data.show_app_assets_browser)
+            _, demo_data.show_app_console = imgui.menu_item("Console", "", demo_data.show_app_console)
+            _, demo_data.show_app_custom_rendering = imgui.menu_item("Custom rendering", "", demo_data.show_app_custom_rendering)
+            _, demo_data.show_app_dockspace = imgui.menu_item("Dockspace", "", demo_data.show_app_dockspace)
+            _, demo_data.show_app_documents = imgui.menu_item("Documents", "", demo_data.show_app_documents)
+            _, demo_data.show_app_log = imgui.menu_item("Log", "", demo_data.show_app_log)
+            _, demo_data.show_app_property_editor = imgui.menu_item("Property editor", "", demo_data.show_app_property_editor)
+            _, demo_data.show_app_layout = imgui.menu_item("Simple layout", "", demo_data.show_app_layout)
+            _, demo_data.show_app_simple_overlay = imgui.menu_item("Simple overlay", "", demo_data.show_app_simple_overlay)
 
+            imgui.separator_text("Concepts")
+            _, demo_data.show_app_auto_resize = imgui.menu_item("Auto-resizing window", "", demo_data.show_app_auto_resize)
+            _, demo_data.show_app_constrained_resize = imgui.menu_item("Constrained-resizing window", "", demo_data.show_app_constrained_resize)
+            _, demo_data.show_app_fullscreen = imgui.menu_item("Fullscreen window", "", demo_data.show_app_fullscreen)
+            _, demo_data.show_app_long_text = imgui.menu_item("Long text display", "", demo_data.show_app_long_text)
+            _, demo_data.show_app_window_titles = imgui.menu_item("Manipulating window titles", "", demo_data.show_app_window_titles)
+
+            imgui.end_menu()
+
+        # Continuing inside the show_demo_window function
+        if imgui.begin_menu("Tools"):
+            IMGUI_DEMO_MARKER("Menu/Tools")
+            has_debug_tools = not IMGUI_DISABLE_DEBUG_TOOLS
+
+            _, demo_data.show_tool_metrics = imgui.menu_item("Metrics/Debugger", "", demo_data.show_tool_metrics, has_debug_tools)
+            _, demo_data.show_tool_debug_log = imgui.menu_item("Debug Log", "", demo_data.show_tool_debug_log, has_debug_tools)
+            _, demo_data.show_tool_id_stack_tool = imgui.menu_item("ID Stack Tool", "", demo_data.show_tool_id_stack_tool, has_debug_tools)
+            _, demo_data.show_tool_style_editor = imgui.menu_item("Style Editor", "", demo_data.show_tool_style_editor)
+            _, demo_data.show_tool_about = imgui.menu_item("About Dear ImGui", "", demo_data.show_tool_about)
+            imgui.end_menu()
+
+        imgui.end_menu_bar()
+
+
+# -----------------------------------------------------------------------------
+# [SECTION] Helpers: ExampleTreeNode, ExampleMemberInfo (for use by Property Editor & Multi-Select demos)
+# -----------------------------------------------------------------------------
+
+# Simple representation for a tree
+# (this is designed to be simple to understand for our demos, not to be fancy or efficient etc.)
+class ExampleTreeNode:
+    def __init__(self, name: str, uid: int, parent: Optional["ExampleTreeNode"]) -> None:
+        # Tree structure
+        self.name = name
+        self.uid = uid
+        self.parent = parent
+        self.childs: list[ExampleTreeNode] = []
+        self.index_in_parent = 0  # Maintaining this allows us to implement linear traversal more easily
+
+        # Leaf Data
+        self.has_data = False  # All leaves have data
+        self.data_my_bool = True
+        self.data_my_int = 128
+        self.data_my_vec2 = [0.0, 3.141592]
+
+
+# Simple representation of struct metadata/serialization data.
+# (this is a minimal version of what a typical advanced application may provide)
+class ExampleMemberInfo:
+    def __init__(self, name: str, data_type: int, data_count: int, attribute: str) -> None:
+        self.name = name  # Member name
+        self.data_type = data_type  # Member type
+        self.data_count = data_count  # Member count (1 when scalar)
+        self.attribute = attribute  # Attribute name inside parent object (C++: offset inside parent structure)
+
+
+# Metadata description of ExampleTreeNode struct.
+EXAMPLE_TREE_NODE_MEMBER_INFOS = [
+    ExampleMemberInfo("MyName", imgui.DataType_.string, 1, "name"),
+    ExampleMemberInfo("MyBool", imgui.DataType_.bool, 1, "data_my_bool"),
+    ExampleMemberInfo("MyInt", imgui.DataType_.s32, 1, "data_my_int"),
+    ExampleMemberInfo("MyVec2", imgui.DataType_.float, 2, "data_my_vec2"),
+]
+
+
+def example_tree_create_node(name: str, uid: int, parent: Optional[ExampleTreeNode]) -> ExampleTreeNode:
+    node = ExampleTreeNode(name, uid, parent)
+    node.index_in_parent = len(parent.childs) if parent else 0
+    if parent:
+        parent.childs.append(node)
+    return node
+
+
+# Create example tree data
+def example_tree_create_demo_tree() -> ExampleTreeNode:
+    ROOT_ITEMS_COUNT = 20
+
+    category_names = ["Apple", "Banana", "Cherry", "Kiwi", "Mango", "Orange", "Pear", "Pineapple", "Strawberry", "Watermelon"]
+    category_count = len(category_names)
+    uid = 1
+    node_l0 = example_tree_create_node("<ROOT>", uid, None)
+    for idx_l0 in range(ROOT_ITEMS_COUNT):
+        name = f"{category_names[idx_l0 // (ROOT_ITEMS_COUNT // category_count)]} {idx_l0 % (ROOT_ITEMS_COUNT // category_count)}"
+        uid += 1
+        node_l1 = example_tree_create_node(name, uid, node_l0)
+        number_of_childs = len(node_l1.name)
+        for idx_l1 in range(number_of_childs):
+            uid += 1
+            node_l2 = example_tree_create_node(f"Child {idx_l1}", uid, node_l1)
+            node_l2.has_data = True
+            if idx_l1 == 0:
+                uid += 1
+                node_l3 = example_tree_create_node("Sub-child 0", uid, node_l2)
+                node_l3.has_data = True
+    return node_l0
+
+
+def show_demo_window_widgets_basic():
+    static = show_demo_window_widgets_basic
     if imgui.tree_node("Basic"):
         IMGUI_DEMO_MARKER("Widgets/Basic")
         imgui.separator_text("General")
@@ -1011,213 +909,32 @@ def show_demo_window_widgets():
 
         imgui.tree_pop()
 
-    if imgui.tree_node("Tooltips"):
-        IMGUI_DEMO_MARKER("Widgets/Tooltips")
-        # Tooltips are windows following the mouse. They do not take focus away.
-        imgui.separator_text("General")
 
-        # Explanation about tooltips
-        help_marker(
-            "Tooltip are typically created by using a IsItemHovered() + SetTooltip() sequence.\n\n"
-            "We provide a helper SetItemTooltip() function to perform the two with standards flags.")
+def show_demo_window_widgets_bullets():
+    if imgui.tree_node("Bullets"):
+        IMGUI_DEMO_MARKER("Widgets/Bullets")
+        # Simple bullet points
+        imgui.bullet_text("Bullet point 1")
+        imgui.bullet_text("Bullet point 2\nOn multiple lines")
 
-        # Set a button and a basic tooltip
-        imgui.button("Basic")
-        imgui.set_item_tooltip("I am a tooltip")
+        # Tree node with bullet point
+        if imgui.tree_node("Tree node"):
+            imgui.bullet_text("Another bullet point")
+            imgui.tree_pop()
 
-        # Set a button and a more complex tooltip with additional contents
-        imgui.button("Fancy")
-        if imgui.begin_item_tooltip():
-            imgui.text("I am a fancy tooltip")
-            static.arr = [0.6, 0.1, 1.0, 0.5, 0.92, 0.1, 0.2] if not hasattr(static, 'arr') else static.arr
-            imgui.plot_lines("Curve", np.array(static.arr, np.float32))
-            imgui.text(f"Sin(time) = {math.sin(imgui.get_time())}")
-            imgui.end_tooltip()
+        # Separate bullet point and text/button
+        imgui.bullet()
+        imgui.text("Bullet point 3 (two calls)")
 
-        imgui.separator_text("Always On")
+        imgui.bullet()
+        if imgui.small_button("Button"):
+            pass  # Placeholder for button action
 
-        # Showcase NOT relying on IsItemHovered() to emit a tooltip.
-        # Here the tooltip is always emitted when 'always_on' is true.
-        if not hasattr(static, 'always_on'): static.always_on = 0
-        if imgui.radio_button("Off", static.always_on == 0): static.always_on = 0
-        imgui.same_line()
-        if imgui.radio_button("Always On (Simple)", static.always_on == 1): static.always_on = 1
-        imgui.same_line()
-        if imgui.radio_button("Always On (Advanced)", static.always_on == 2): static.always_on = 2
-
-        if static.always_on == 1:
-            imgui.set_tooltip("I am following you around.")
-        elif static.always_on == 2 and imgui.begin_tooltip():
-            imgui.progress_bar(math.sin(imgui.get_time()) * 0.5 + 0.5, ImVec2(imgui.get_font_size() * 25, 0.0))
-            imgui.end_tooltip()
-
-        # Custom tooltip behavior
-        imgui.separator_text("Custom")
-
-        help_marker(
-            "Passing ImGuiHoveredFlags_ForTooltip to IsItemHovered() is the preferred way to standardize "
-            "tooltip activation details across your application. You may however decide to use custom "
-            "flags for a specific tooltip instance.")
-
-        # Manual tooltip emission example
-        imgui.button("Manual")
-        if imgui.is_item_hovered(imgui.HoveredFlags_.for_tooltip):
-            imgui.set_tooltip("I am a manually emitted tooltip.")
-
-        # No delay tooltip example
-        imgui.button("DelayNone")
-        if imgui.is_item_hovered(imgui.HoveredFlags_.delay_none):
-            imgui.set_tooltip("I am a tooltip with no delay.")
-
-        # Short delay tooltip example
-        imgui.button("DelayShort")
-        if imgui.is_item_hovered(imgui.HoveredFlags_.delay_short | imgui.HoveredFlags_.no_shared_delay):
-            imgui.set_tooltip(f"I am a tooltip with a short delay ({imgui.get_style().hover_delay_short:.2f} sec).")
-
-        imgui.button("DelayLong")
-        if imgui.is_item_hovered(imgui.HoveredFlags_.delay_normal | imgui.HoveredFlags_.no_shared_delay):
-            imgui.set_tooltip(f"I am a tooltip with a long delay ({imgui.get_style().hover_delay_normal:.2f} sec).")
-
-        imgui.button("Stationary")
-        if imgui.is_item_hovered(imgui.HoveredFlags_.stationary):
-            imgui.set_tooltip("I am a tooltip requiring mouse to be stationary before activating.")
-
-        # Tooltips can also be shown for disabled items
-        imgui.begin_disabled()
-        imgui.button("Disabled item")
-        imgui.end_disabled()
-        if imgui.is_item_hovered(imgui.HoveredFlags_.for_tooltip):
-            imgui.set_tooltip("I am a a tooltip for a disabled item.")
-
-        # Close the tree node for "Tooltips"
         imgui.tree_pop()
 
-    # Testing ImGuiOnceUponAFrame helper.
-    #static ImGuiOnceUponAFrame once;
-    #for (int i = 0; i < 5; i++)
-    #    if (once)
-    #        ImGui::Text("This will be displayed only once.");
 
-    if imgui.tree_node("Tree Nodes"):
-        IMGUI_DEMO_MARKER("Widgets/Tree Nodes")
-        if imgui.tree_node("Basic trees"):
-            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Basic Trees")
-            for i in range(5):
-                # Use SetNextItemOpen() to set the default state of a node to be open. We could
-                # also use TreeNodeEx() with the ImGuiTreeNodeFlags_DefaultOpen flag to achieve the same thing!
-                if i == 0:
-                    imgui.set_next_item_open(True, imgui.Cond_.once)
-
-                if imgui.tree_node(str(i), f"Child {i}"):
-                    imgui.text("blah blah")
-                    imgui.same_line()
-                    if imgui.small_button("button"):
-                        pass  # Here you can handle the button press.
-                    imgui.tree_pop()
-            imgui.tree_pop()
-
-        if imgui.tree_node("Advanced, with Selectable nodes"):
-            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Advanced")
-            # Help marker with explanation
-            help_marker(
-                "This is a more typical looking tree with selectable nodes.\n"
-                "Click to select, CTRL+Click to toggle, click on arrows or double-click to open.")
-
-            if not hasattr(static, 'base_flags'): static.base_flags = imgui.TreeNodeFlags_.open_on_arrow | imgui.TreeNodeFlags_.open_on_double_click | imgui.TreeNodeFlags_.span_avail_width
-            if not hasattr(static, 'align_label_with_current_x_position'): static.align_label_with_current_x_position = False
-            if not hasattr(static, 'test_drag_and_drop'): static.test_drag_and_drop = False
-            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_OpenOnArrow", static.base_flags, imgui.TreeNodeFlags_.open_on_arrow)
-            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_OpenOnDoubleClick", static.base_flags, imgui.TreeNodeFlags_.open_on_double_click)
-            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanAvailWidth", static.base_flags, imgui.TreeNodeFlags_.span_avail_width); imgui.same_line(); help_marker("Extend hit area to all available width instead of allowing more items to be laid out after the node.")
-            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanFullWidth", static.base_flags, imgui.TreeNodeFlags_.span_full_width)
-            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanLabelWidth", static.base_flags, imgui.TreeNodeFlags_.span_label_width); imgui.same_line(); help_marker("Reduce hit area to the text label and a bit of margin.")
-            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanAllColumns", static.base_flags, imgui.TreeNodeFlags_.span_all_columns); imgui.same_line(); help_marker("For use in Tables only.")
-            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_Bullet", static.base_flags, imgui.TreeNodeFlags_.bullet)
-            _, static.align_label_with_current_x_position = imgui.checkbox("Align label with current X position", static.align_label_with_current_x_position)
-            _, static.test_drag_and_drop = imgui.checkbox("Test tree node as drag source", static.test_drag_and_drop)
-            imgui.text("Hello!")
-            if static.align_label_with_current_x_position:
-                imgui.unindent(imgui.get_tree_node_to_label_spacing())
-
-            # 'selection_mask' is a simple representation of what may be the user-side selection state.
-            # 'node_clicked' is temporary storage of what node we have clicked to process selection at the end of the loop.
-            if not hasattr(static, 'selection_mask'): static.selection_mask = (1 << 2)
-            node_clicked = -1
-            for i in range(6):
-                # Set node flags based on the selection state.
-                node_flags = static.base_flags
-                is_selected = (static.selection_mask & (1 << i)) != 0
-                if is_selected:
-                    node_flags |= imgui.TreeNodeFlags_.selected
-                if i < 3:
-                    # Items 0..2 are Tree Nodes.
-                    node_open = imgui.tree_node_ex(str(i), node_flags, f"Selectable Node {i}")
-                    if imgui.is_item_clicked() and not imgui.is_item_toggled_open():
-                        node_clicked = i
-                    if static.test_drag_and_drop and imgui.begin_drag_drop_source():
-                        imgui.set_drag_drop_payload("_TREENODE", None, 0)
-                        imgui.text("This is a drag and drop source")
-                        imgui.end_drag_drop_source()
-                    if static.base_flags & imgui.TreeNodeFlags_.span_label_width:
-                        imgui.same_line()
-                        imgui.small_button("more")  # Additional inline button to help demonstrate SpanLabelWidth.
-                    if node_open:
-                        imgui.bullet_text("Blah blah\nBlah Blah")
-                        imgui.tree_pop()
-
-                else:
-                    # Items 3..5 are Tree Leaves.
-                    node_flags |= imgui.TreeNodeFlags_.leaf | imgui.TreeNodeFlags_.no_tree_push_on_open
-                    imgui.tree_node_ex(str(i), node_flags, f"Selectable Leaf {i}")
-                    if imgui.is_item_clicked() and not imgui.is_item_toggled_open():
-                        node_clicked = i
-                    if static.test_drag_and_drop and imgui.begin_drag_drop_source():
-                        imgui.set_drag_drop_payload("_TREENODE", None, 0)
-                        imgui.text("This is a drag and drop source")
-                        imgui.end_drag_drop_source()
-                    if static.base_flags & imgui.TreeNodeFlags_.span_label_width:
-                        imgui.same_line()
-                        imgui.small_button("more")  # Additional inline button to help demonstrate SpanLabelWidth.
-
-            # Update selection state outside of the tree loop
-            if node_clicked != -1:
-                if imgui.get_io().key_ctrl:
-                    static.selection_mask ^= (1 << node_clicked)  # CTRL+click to toggle
-                else:
-                    static.selection_mask = (1 << node_clicked)  # Click to single-select
-
-            # Adjust the indentation if aligning the label with the current X position
-            if static.align_label_with_current_x_position:
-                imgui.indent(imgui.get_tree_node_to_label_spacing())
-
-            # End of the "Advanced, with Selectable nodes" tree node
-            imgui.tree_pop()
-
-        if imgui.tree_node("Hierarchy lines"):
-            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Hierarchy Lines")
-            if not hasattr(static, "tree_lines_flags"):
-                static.tree_lines_flags = imgui.TreeNodeFlags_.draw_lines_full | imgui.TreeNodeFlags_.default_open
-            help_marker("Default option for DrawLinesXXX is stored in style.TreeLinesFlags")
-            _, static.tree_lines_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesNone", static.tree_lines_flags, imgui.TreeNodeFlags_.draw_lines_none)
-            _, static.tree_lines_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesFull", static.tree_lines_flags, imgui.TreeNodeFlags_.draw_lines_full)
-            _, static.tree_lines_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesToNodes", static.tree_lines_flags, imgui.TreeNodeFlags_.draw_lines_to_nodes)
-
-            if imgui.tree_node_ex("Parent", static.tree_lines_flags):
-                if imgui.tree_node_ex("Child 1", static.tree_lines_flags):
-                    imgui.button("Button for Child 1")
-                    imgui.tree_pop()
-                if imgui.tree_node_ex("Child 2", static.tree_lines_flags):
-                    imgui.button("Button for Child 2")
-                    imgui.tree_pop()
-                imgui.text("Remaining contents")
-                imgui.text("Remaining contents")
-                imgui.tree_pop()
-
-            imgui.tree_pop()
-
-        # End of the "Tree Nodes" tree node
-        imgui.tree_pop()
-
+def show_demo_window_widgets_collapsing_headers():
+    static = show_demo_window_widgets_collapsing_headers
     if imgui.tree_node("Collapsing Headers"):
         IMGUI_DEMO_MARKER("Widgets/Collapsing Headers")
         # Initialize static variable for the checkbox state
@@ -1245,1077 +962,9 @@ def show_demo_window_widgets():
         # End of the "Collapsing Headers" tree node
         imgui.tree_pop()
 
-    if imgui.tree_node("Bullets"):
-        IMGUI_DEMO_MARKER("Widgets/Bullets")
-        # Simple bullet points
-        imgui.bullet_text("Bullet point 1")
-        imgui.bullet_text("Bullet point 2\nOn multiple lines")
 
-        # Tree node with bullet point
-        if imgui.tree_node("Tree node"):
-            imgui.bullet_text("Another bullet point")
-            imgui.tree_pop()
-
-        # Separate bullet point and text/button
-        imgui.bullet()
-        imgui.text("Bullet point 3 (two calls)")
-
-        imgui.bullet()
-        if imgui.small_button("Button"):
-            pass  # Placeholder for button action
-
-        imgui.tree_pop()
-
-    if imgui.tree_node("Text"):
-        IMGUI_DEMO_MARKER("Widgets/Text")
-        if imgui.tree_node("Colorful Text"):
-            IMGUI_DEMO_MARKER("Widgets/Text/Colored Text")
-            # Shortcuts for colored text
-            imgui.text_colored(ImVec4(1.0, 0.0, 1.0, 1.0), "Pink")
-            imgui.text_colored(ImVec4(1.0, 1.0, 0.0, 1.0), "Yellow")
-            imgui.text_disabled("Disabled")
-            imgui.same_line()
-            help_marker("The TextDisabled color is stored in ImGuiStyle.")
-            imgui.tree_pop()
-
-        if imgui.tree_node("Word Wrapping"):
-            IMGUI_DEMO_MARKER("Widgets/Text/Word Wrapping")
-            # Shortcuts for word-wrapped text
-            imgui.text_wrapped(
-                "This text should automatically wrap on the edge of the window. The current implementation "
-                "for text wrapping follows simple rules suitable for English and possibly other languages.")
-            imgui.spacing()
-
-            if not hasattr(static, 'wrap_width'): static.wrap_width = 200.0
-            changed, static.wrap_width = imgui.slider_float("Wrap width", static.wrap_width, -20, 600, "%.0f")
-
-            # Retrieve the draw list to render primitives
-            draw_list = imgui.get_window_draw_list()
-            for n in range(2):
-                imgui.text(f"Test paragraph {n}:")
-                pos = imgui.get_cursor_screen_pos()
-                marker_min = ImVec2(pos[0] + static.wrap_width, pos[1])
-                marker_max = ImVec2(pos[0] + static.wrap_width + 10, pos[1] + imgui.get_text_line_height())
-                imgui.push_text_wrap_pos(imgui.get_cursor_pos()[0] + static.wrap_width)
-
-                # Display wrapped text and its bounding box
-                if n == 0:
-                    imgui.text(f"The lazy dog is a good dog. This paragraph should fit within {static.wrap_width:.0f} pixels. "
-                               "Testing a 1 character word. The quick brown fox jumps over the lazy dog.")
-                else:
-                    imgui.text("aaaaaaaa bbbbbbbb, c cccccccc,dddddddd. d eeeeeeee   ffffffff. gggggggg!hhhhhhhh")
-
-                # Draw the bounding box and a marker for the wrap width
-                draw_list.add_rect(imgui.get_item_rect_min(), imgui.get_item_rect_max(), imgui.IM_COL32(255, 255, 0, 255))
-                draw_list.add_rect_filled(marker_min, marker_max, imgui.IM_COL32(255, 0, 255, 255))
-                imgui.pop_text_wrap_pos()
-
-            imgui.tree_pop()
-
-        if imgui.tree_node("UTF-8 Text"):
-            IMGUI_DEMO_MARKER("Widgets/Text/UTF-8 Text")
-            # Explanation about UTF-8 encoding
-            imgui.text_wrapped(
-                "CJK text will only appear if the font was loaded with the appropriate CJK character ranges. "
-                "Call io.Fonts->AddFontFromFileTTF() manually to load extra character ranges. "
-                "Read docs/FONTS.md for details.")
-            # Display UTF-8 encoded Japanese characters
-            imgui.text("Hiragana: かきくけこ (kakikukeko)")  # Using the actual unicode characters for clarity
-            imgui.text("Kanjis: 日本語 (nihongo)")
-
-            # Input field for UTF-8 text
-            if not hasattr(static, 'buf'): static.buf = "日本語"  # Initial buffer with UTF-8 encoded Japanese
-            _, static.buf = imgui.input_text("UTF-8 input", static.buf, 32)
-
-            imgui.tree_pop()
-
-        if imgui.tree_node("Font Size"):
-            IMGUI_DEMO_MARKER("Widgets/Text/Font Size")
-            style = imgui.get_style()
-            global_scale = style.font_scale_main * style.font_scale_dpi
-            imgui.text(f"style.FontScaleMain = {style.font_scale_main:.2f}")
-            imgui.text(f"style.FontScaleDpi = {style.font_scale_dpi:.2f}")
-            imgui.text(f"global_scale = ~{global_scale:.2f}")
-            imgui.text(f"FontSize = {imgui.get_font_size():.2f}")
-
-            imgui.separator_text("")
-            if not hasattr(static, "custom_size"): static.custom_size = 16.0
-            _, static.custom_size = imgui.slider_float("custom_size", static.custom_size, 10.0, 100.0, "%.0f")
-            imgui.text("imgui.push_font(None, custom_size)")
-            imgui.push_font(None, static.custom_size)
-            imgui.text(f"FontSize = {imgui.get_font_size():.2f} (== {static.custom_size:.2f} * global_scale)")
-            imgui.pop_font()
-
-            imgui.separator_text("")
-            if not hasattr(static, "custom_scale"): static.custom_scale = 1.0
-            _, static.custom_scale = imgui.slider_float("custom_scale", static.custom_scale, 0.5, 4.0, "%.2f")
-            imgui.text("imgui.push_font(None, style.font_size_base * custom_scale)")
-            imgui.push_font(None, style.font_size_base * static.custom_scale)
-            imgui.text(f"FontSize = {imgui.get_font_size():.2f} (== style.FontSizeBase * {static.custom_scale:.2f} * global_scale)")
-            imgui.pop_font()
-
-            imgui.separator_text("")
-            scaling = 0.5
-            while scaling <= 4.0:
-                imgui.push_font(None, style.font_size_base * scaling)
-                imgui.text(f"FontSize = {imgui.get_font_size():.2f} (== style.FontSizeBase * {scaling:.2f} * global_scale)")
-                imgui.pop_font()
-                scaling += 0.5
-
-            imgui.tree_pop()
-        imgui.tree_pop()
-
-    if imgui.tree_node("Images"):
-        IMGUI_DEMO_MARKER("Widgets/Images")
-        io = imgui.get_io()
-        imgui.text_wrapped(
-            "Below we are displaying the font texture (which is the only texture we have access to in this demo). "
-            "Use the 'ImTextureID' type as storage to pass pointers or identifier to your own texture data. "
-            "Hover the texture for a zoomed view!")
-
-        # -Below we are displaying the font texture because it is the only texture we have access to inside the demo!
-        # -Remember that ImTextureID is just storage for whatever you want it to be. It is essentially a value that
-        # -will be passed to the rendering backend via the ImDrawCmd structure.
-        # -If you use one of the default imgui_impl_XXXX.cpp rendering backend, they all have comments at the top
-        # -of their respective source file to specify what they expect to be stored in ImTextureID, for example:
-        # -- The imgui_impl_dx11.cpp renderer expect a 'ID3D11ShaderResourceView*' pointer
-        # -- The imgui_impl_opengl3.cpp renderer expect a GLuint OpenGL texture identifier, etc.
-        # -More:
-        # -- If you decided that ImTextureID = MyEngineTexture*, then you can pass your MyEngineTexture* pointers
-        # -  to ImGui::Image(), and gather width/height through your own functions, etc.
-        # -- You can use ShowMetricsWindow() to inspect the draw data that are being passed to your renderer,
-        # -  it will help you debug issues if you are confused about it.
-        # -- Consider using the lower-level ImDrawList::AddImage() API, via ImGui::GetWindowDrawList()->AddImage().
-        # -- Read https://github.com/ocornut/imgui/blob/master/docs/FAQ.md
-        # -- Read https://github.com/ocornut/imgui/wiki/Image-Loading-and-Displaying-Examples
-        # Fetch the font texture ID and its size
-        my_tex_id = imgui.ImTextureRef(io.fonts.python_get_texture_id())
-        my_tex_w = float(io.fonts.tex_data.width)
-        my_tex_h = float(io.fonts.tex_data.height)
-
-        # Option to use text color for tinting the image
-        if not hasattr(static, 'use_text_color_for_tint'):
-            static.use_text_color_for_tint = False
-        _, static.use_text_color_for_tint = imgui.checkbox("Use Text Color for Tint", static.use_text_color_for_tint)
-
-        imgui.text(f"{my_tex_w:.0f}x{my_tex_h:.0f}")
-        pos = imgui.get_cursor_screen_pos()
-        uv_min = ImVec2(0.0, 0.0)  # Top-left
-        uv_max = ImVec2(1.0, 1.0)  # Lower-right
-        tint_col = imgui.get_style_color_vec4(imgui.Col_.text) if static.use_text_color_for_tint else (1.0, 1.0, 1.0, 1.0)
-        border_col = imgui.get_style_color_vec4(imgui.Col_.border)
-
-        imgui.image_with_bg(my_tex_id, ImVec2(my_tex_w, my_tex_h), uv_min, uv_max, tint_col, border_col)
-        if imgui.begin_item_tooltip():
-            # Define the region for the zoomed tooltip
-            region_sz = 32.0
-            region_x = max(min(io.mouse_pos.x - pos.x - region_sz * 0.5, my_tex_w - region_sz), 0.0)
-            region_y = max(min(io.mouse_pos.y - pos.y - region_sz * 0.5, my_tex_h - region_sz), 0.0)
-            imgui.text(f"Min: ({region_x:.2f}, {region_y:.2f})")
-            imgui.text(f"Max: ({region_x + region_sz:.2f}, {region_y + region_sz:.2f})")
-            uv0 = ImVec2((region_x) / my_tex_w, (region_y) / my_tex_h)
-            uv1 = ImVec2((region_x + region_sz) / my_tex_w, (region_y + region_sz) / my_tex_h)
-            imgui.image_with_bg(my_tex_id, ImVec2(region_sz * 4.0, region_sz * 4.0), uv0, uv1, tint_col, border_col)
-            imgui.end_tooltip()
-
-        # Textured buttons
-        IMGUI_DEMO_MARKER("Widgets/Images/Textured buttons")
-        imgui.text_wrapped("And now some textured buttons..")
-        if not hasattr(static, 'pressed_count'):
-            static.pressed_count = 0
-        for i in range(8):
-            imgui.push_id(i)
-            if i > 0:
-                imgui.push_style_var(imgui.StyleVar_.frame_padding, ImVec2(i - 1.0, i - 1.0))
-            size = ImVec2(32.0, 32.0)
-            uv0 = ImVec2(0.0, 0.0)
-            uv1 = ImVec2(32.0 / my_tex_w, 32.0 / my_tex_h)
-            bg_col = ImVec4(0.0, 0.0, 0.0, 1.0)  # Black background
-            tint_col = ImVec4(1.0, 1.0, 1.0, 1.0)  # No tint
-            if imgui.image_button("", my_tex_id, size, uv0, uv1, bg_col, tint_col):
-                static.pressed_count += 1
-            if i > 0:
-                imgui.pop_style_var()
-            imgui.pop_id()
-            imgui.same_line()
-        imgui.new_line()
-        imgui.text(f"Pressed {static.pressed_count} times.")
-        imgui.tree_pop()
-
-    if imgui.tree_node("Combo"):
-        IMGUI_DEMO_MARKER("Widgets/Combo")
-        # Expose flags as checkboxes for the demo
-        if not hasattr(static, 'flags'): static.flags = 0
-        _, static.flags = imgui.checkbox_flags("ImGuiComboFlags_PopupAlignLeft", static.flags, imgui.ComboFlags_.popup_align_left)
-        imgui.same_line(); help_marker("Only makes a difference if the popup is larger than the combo")
-        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_NoArrowButton", static.flags, imgui.ComboFlags_.no_arrow_button)
-        if changed:
-            static.flags &= ~imgui.ComboFlags_.no_preview  # Clear the other flag, as we cannot combine both
-        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_NoPreview", static.flags, imgui.ComboFlags_.no_preview)
-        if changed:
-            static.flags &= ~(imgui.ComboFlags_.no_arrow_button | imgui.ComboFlags_.width_fit_preview)  # Clear the other flag, as we cannot combine both
-        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_WidthFitPreview", static.flags, imgui.ComboFlags_.width_fit_preview)
-        if changed:
-            static.flags &= ~imgui.ComboFlags_.no_preview
-
-        # Override default popup height
-        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_HeightSmall", static.flags, imgui.ComboFlags_.height_small)
-        if changed:
-            static.flags &= ~(imgui.ComboFlags_.height_mask_ & ~imgui.ComboFlags_.height_small)
-        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_HeightRegular", static.flags, imgui.ComboFlags_.height_regular)
-        if changed:
-            static.flags &= ~(imgui.ComboFlags_.height_mask_ & ~imgui.ComboFlags_.height_regular)
-        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_HeightLargest", static.flags, imgui.ComboFlags_.height_largest)
-        if changed:
-            static.flags &= ~(imgui.ComboFlags_.height_mask_ & ~imgui.ComboFlags_.height_largest)
-
-        # Generic BeginCombo() API, displaying items with selectable behavior
-        items = ["AAAA", "BBBB", "CCCC", "DDDD", "EEEE", "FFFF", "GGGG", "HHHH", "IIII", "JJJJ", "KKKK", "LLLLLLL", "MMMM", "OOOOOOO"]
-        if not hasattr(static, 'item_current_idx'): static.item_current_idx = 0
-        combo_preview_value = items[static.item_current_idx]
-        if imgui.begin_combo("combo 1", combo_preview_value, static.flags):
-            for n in range(len(items)):
-                is_selected = (static.item_current_idx == n)
-                _, is_selected = imgui.selectable(items[n], is_selected)
-                if is_selected:
-                    static.item_current_idx = n
-                if is_selected:
-                    imgui.set_item_default_focus()
-            imgui.end_combo()
-
-        imgui.spacing()
-        imgui.separator_text("One-liner variants")
-        help_marker("Flags above don't apply to this section.")
-
-        # Simplified Combo() API using a single constant string
-        if not hasattr(static, 'item_current_2'): static.item_current_2 = 0
-        _, static.item_current_2 = imgui.combo("combo 2 (one-liner)", static.item_current_2, "aaaa\0bbbb\0cccc\0dddd\0eeee\0\0")
-
-        # Simplified Combo() using an array of const char*
-        if not hasattr(static, 'item_current_3'): static.item_current_3 = -1
-        _, static.item_current_3 = imgui.combo("combo 3 (array)", static.item_current_3, items, len(items))
-
-        # Simplified Combo() using an accessor function: unavailable in python
-        # if not hasattr(static, 'item_current_4'): static.item_current_4 = 0
-        # _, static.item_current_4 = imgui.combo("combo 4 (function)", static.item_current_4, lambda data, n: (items[n]), items, len(items))
-
-        imgui.tree_pop()
-
-    if imgui.tree_node("List Boxes"):
-        IMGUI_DEMO_MARKER("Widgets/List Boxes")
-        # List of items for the list box
-        items = ["AAAA", "BBBB", "CCCC", "DDDD", "EEEE", "FFFF", "GGGG", "HHHH", "IIII", "JJJJ", "KKKK", "LLLLLLL", "MMMM", "OOOOOOO"]
-
-        # Index of the currently selected item
-        if not hasattr(static, 'item_current_idx'):
-            static.item_current_idx = 0
-
-        # Begin list box 1 and list its contents
-        if imgui.begin_list_box("listbox 1"):
-            for n, item in enumerate(items):
-                # Determine if the current item is selected
-                is_selected = (static.item_current_idx == n)
-                if imgui.selectable(item, is_selected):
-                    static.item_current_idx = n
-                # Set the default focus to the selected item
-                if is_selected:
-                    imgui.set_item_default_focus()
-            imgui.end_list_box()
-
-        # Text before the custom sized list box
-        imgui.text("Full-width:")
-
-        # Custom size list box: full width and 5 items tall
-        full_width = -imgui.FLT_MIN
-        item_height = imgui.get_text_line_height_with_spacing()
-        if imgui.begin_list_box("##listbox 2", ImVec2(full_width, 5 * item_height)):
-            for n, item in enumerate(items):
-                # Determine if the current item is selected
-                is_selected = (static.item_current_idx == n)
-                if imgui.selectable(item, is_selected):
-                    static.item_current_idx = n
-                # Set the default focus to the selected item
-                if is_selected:
-                    imgui.set_item_default_focus()
-            imgui.end_list_box()
-
-        imgui.tree_pop()
-
-    if imgui.tree_node("Live Edit Flags"):
-        IMGUI_DEMO_MARKER("Widgets/Live Edit Flags")
-
-        imgui.text_wrapped("Select whether to apply keyboard edits to backing variables _while_ typing.")
-
-        _, static.live_edit_override = imgui.checkbox("Override Live Edit Flags in Demo Window", static.live_edit_override)
-        if not static.live_edit_override:
-            static.live_edit_flags = imgui.get_item_flags()
-
-        imgui.begin_disabled(not static.live_edit_override)
-        imgui.indent()
-        _, static.live_edit_flags = imgui.checkbox_flags("ImGuiItemFlags_LiveEditOnInputText", static.live_edit_flags, imgui.ItemFlags_.live_edit_on_input_text)
-        _, static.live_edit_flags = imgui.checkbox_flags("ImGuiItemFlags_LiveEditOnInputScalar", static.live_edit_flags, imgui.ItemFlags_.live_edit_on_input_scalar)
-        imgui.unindent()
-        imgui.end_disabled()
-
-        imgui.text("Try typing '123' and seeing effect on backing value:")
-        if not hasattr(static, "le_str"): static.le_str = ""
-        if not hasattr(static, "le_int"): static.le_int = 0
-        if not hasattr(static, "le_float"): static.le_float = 0.0
-        _, static.le_str = imgui.input_text("str", static.le_str)
-        imgui.text(f"Backing value: \"{static.le_str}\"")
-        _, static.le_int = imgui.input_int("int", static.le_int, 0, 0)
-        imgui.text(f"Backing value: {static.le_int}")
-        _, static.le_float = imgui.slider_float("float", static.le_float, 0.0, 100.0)
-        imgui.text(f"Backing value: {static.le_float:.6f}")
-
-        imgui.tree_pop()
-
-    if imgui.tree_node("Mixed Values"):
-        IMGUI_DEMO_MARKER("Widgets/Mixed Values")
-        # This is designed for advanced property editors which are generally reusable and data-driven.
-        help_marker("Using ImGuiItemFlags_MixedValue.")
-
-        if not hasattr(static, "mixed_items"):
-            static.mixed_use_liveedit = False
-            static.mixed_items = [12.0, 0.0, 0.0]
-        items = static.mixed_items
-        _, static.mixed_use_liveedit = imgui.checkbox("ImGuiItemFlags_LiveEditOnInput", static.mixed_use_liveedit)
-
-        imgui.separator_text("Scalar/Text Widgets")
-        is_mixed = items[0] != items[1] or items[0] != items[2]
-
-        # Demonstrate Drags, Sliders, Inputs
-        imgui.push_item_flag(imgui.ItemFlags_.live_edit_on_input, static.mixed_use_liveedit)
-        imgui.push_item_flag(imgui.ItemFlags_.mixed_value, is_mixed)
-        edited = False
-        changed, items[0] = imgui.drag_float("DragFloat", items[0])
-        edited = edited or changed
-        changed, items[0] = imgui.slider_float("SliderFloat", items[0], 0.0, 100.0)
-        edited = edited or changed
-        changed, items[0] = imgui.input_float("InputFloat", items[0], 1.0)
-        edited = edited or changed
-        if edited:
-            items[1] = items[2] = items[0]
-        imgui.pop_item_flag()
-
-        imgui.text("Underlying data:")
-        _, items[0] = imgui.input_float("item 0 (ref)", items[0])
-        _, items[1] = imgui.input_float("item 1", items[1])
-        _, items[2] = imgui.input_float("item 2", items[2])
-        imgui.pop_item_flag()
-
-        # Demonstrate checkbox(), radio_button(), combo(), color_edit4()
-        imgui.separator_text("Others Widgets")
-        imgui.text("(note: edits are not applied in this demo)")  # <-- Would need more state tracking.
-        imgui.checkbox("Checkbox On", True)
-        imgui.checkbox("Checkbox Off", False)
-        imgui.push_item_flag(imgui.ItemFlags_.mixed_value, True)
-        imgui.checkbox("Checkbox Mixed", False)
-        imgui.radio_button("RadioButton Mixed", True)
-        imgui.same_line()
-        imgui.radio_button("RadioButton Mixed##2", True)  # Showing 2 radio buttons makes the example more clear
-        imgui.combo("Combo", 0, ["One", "Two", "Three"])
-        imgui.color_edit4("ColorEdit4", ImVec4(0.5, 0.5, 0.5, 0.5))
-        imgui.pop_item_flag()
-
-        imgui.tree_pop()
-
-    if imgui.tree_node("Selectables"):
-        IMGUI_DEMO_MARKER("Widgets/Selectables")
-        # Basic example of Selectable widgets
-        if imgui.tree_node("Basic"):
-            IMGUI_DEMO_MARKER("Widgets/Selectables/Basic")
-            if not hasattr(static, 'selection'): static.selection = [False, True, False, False]
-            _, static.selection[0] = imgui.selectable("1. I am selectable", static.selection[0])
-            _, static.selection[1] = imgui.selectable("2. I am selectable", static.selection[1])
-            _, static.selection[2] = imgui.selectable("3. I am selectable", static.selection[2])
-            if imgui.selectable("4. I am double clickable", static.selection[3], imgui.SelectableFlags_.allow_double_click):
-                if imgui.is_mouse_double_clicked(0):
-                    static.selection[3] = not static.selection[3]
-            imgui.tree_pop()
-
-        # Example of single selection using Selectable widgets
-        if imgui.tree_node("Selection State: Single Selection"):
-            IMGUI_DEMO_MARKER("Widgets/Selectables/Single Selection")
-            if not hasattr(static, 'single_selected'): static.single_selected = -1
-            for n in range(5):
-                buf = f"Object {n}"
-                _, clicked = imgui.selectable(buf, static.single_selected == n)
-                if clicked:
-                    static.single_selected = n
-            imgui.tree_pop()
-
-        # Example of multiple selection using Selectable widgets
-        if imgui.tree_node("Selection State: Multiple Selection"):
-            IMGUI_DEMO_MARKER("Widgets/Selectables/Multiple Selection")
-            help_marker("Hold CTRL and click to select multiple items.")
-            if not hasattr(static, 'multi_selection'): static.multi_selection = [False] * 5
-            for n in range(5):
-                buf = f"Object {n}"
-                _, clicked = imgui.selectable(buf, static.multi_selection[n])
-                if clicked:
-                    if not imgui.get_io().key_ctrl:  # Clear selection when CTRL is not held
-                        static.multi_selection = [False] * len(static.multi_selection)
-                    static.multi_selection[n] = not static.multi_selection[n]
-            imgui.tree_pop()
-
-        # Example of rendering Selectable widgets next to other widgets
-        IMGUI_DEMO_MARKER("Widgets/Selectables/Rendering more items on the same line")
-        if imgui.tree_node("Multiple items on the same line"):
-            IMGUI_DEMO_MARKER("Widgets/Selectables/Multiple items on the same line")
-            # (1) Using SetNextItemAllowOverlap()
-            if not hasattr(static, 'selectables_selected'): static.selectables_selected = [False, False, False]
-            imgui.set_next_item_allow_overlap()
-            _, static.selectables_selected[0] = imgui.selectable("main.c", static.selectables_selected[0])
-            imgui.same_line()
-            imgui.small_button("Link 1")
-
-            imgui.set_next_item_allow_overlap()
-            _, static.selectables_selected[1] = imgui.selectable("Hello.cpp", static.selectables_selected[1])
-            imgui.same_line()
-            imgui.small_button("Link 2")
-
-            imgui.set_next_item_allow_overlap()
-            _, static.selectables_selected[2] = imgui.selectable("Hello.h", static.selectables_selected[2])
-            imgui.same_line()
-            imgui.small_button("Link 3")
-
-            # (2) Using ImGuiSelectableFlags_AllowOverlap
-            imgui.spacing()
-            if not hasattr(static, "sel_checked"): static.sel_checked = [False] * 5
-            if not hasattr(static, "sel_selected_n"): static.sel_selected_n = 0
-            color_marker_w = imgui.calc_text_size("x").x
-            for n in range(5):
-                imgui.push_id(n)
-                imgui.align_text_to_frame_padding()
-                if imgui.selectable("##selectable", static.sel_selected_n == n, imgui.SelectableFlags_.allow_overlap)[0]:
-                    static.sel_selected_n = n
-                imgui.same_line(0, 0)
-                _, static.sel_checked[n] = imgui.checkbox("##check", static.sel_checked[n])
-                imgui.same_line()
-                color = ImVec4(1.0 if (n & 1) else 0.2, 1.0 if (n & 2) else 0.2, 0.2, 1.0)
-                imgui.color_button("##color", color, imgui.ColorEditFlags_.no_tooltip, ImVec2(color_marker_w, 0))
-                imgui.same_line()
-                imgui.text("Some label")
-                imgui.pop_id()
-
-            imgui.tree_pop()
-
-        # Example of Selectable widgets in columns
-        if imgui.tree_node("In Tables"):
-            IMGUI_DEMO_MARKER("Widgets/Selectables/In Tables")
-            if not hasattr(static, 'selected_in_columns'): static.selected_in_columns = [False] * 10
-
-            if imgui.begin_table("split1", 3, imgui.TableFlags_.resizable | imgui.TableFlags_.no_saved_settings | imgui.TableFlags_.borders):
-                for i in range(10):
-                    label = f"Item {i}"
-                    imgui.table_next_column()
-                    _, static.selected_in_columns[i] = imgui.selectable(label, static.selected_in_columns[i])  # FIXME-TABLE: Selection overlap
-                imgui.end_table()
-            imgui.spacing()
-
-            if imgui.begin_table("split2", 3, imgui.TableFlags_.resizable | imgui.TableFlags_.no_saved_settings | imgui.TableFlags_.borders):
-                for i in range(10):
-                    label = f"Item {i}"
-                    imgui.table_next_row()
-                    imgui.table_next_column()
-                    _, static.selected_in_columns[i] = imgui.selectable(label, static.selected_in_columns[i], imgui.SelectableFlags_.span_all_columns)
-                    imgui.table_next_column()
-                    imgui.text("Some other contents")
-                    imgui.table_next_column()
-                    imgui.text("123456")
-                imgui.end_table()
-            imgui.tree_pop()
-
-        # Example of a Selectable grid
-        if imgui.tree_node("Grid"):
-            IMGUI_DEMO_MARKER("Widgets/Selectables/Grid")
-            if not hasattr(static, 'grid_selected'): static.grid_selected = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
-
-            time = imgui.get_time()
-            winning_state = all(val == 1 for row in static.grid_selected for val in row)  # Check if all cells are selected
-            if winning_state:
-                imgui.push_style_var(imgui.StyleVar_.selectable_text_align, ImVec2(0.5 + 0.5 * math.cos(time * 2), 0.5 + 0.5 * math.sin(time * 3)))
-
-            for y in range(4):
-                for x in range(4):
-                    if x > 0:
-                        imgui.same_line()
-                    imgui.push_id(y * 4 + x)
-                    if imgui.selectable("Sailor", static.grid_selected[y][x] == 1, 0, ImVec2(50, 50)):
-                        # Toggle the clicked cell and its neighbors
-                        static.grid_selected[y][x] ^= 1
-                        if x > 0: static.grid_selected[y][x - 1] ^= 1
-                        if x < 3: static.grid_selected[y][x + 1] ^= 1
-                        if y > 0: static.grid_selected[y - 1][x] ^= 1
-                        if y < 3: static.grid_selected[y + 1][x] ^= 1
-                    imgui.pop_id()
-
-            if winning_state:
-                imgui.pop_style_var()
-            imgui.tree_pop()
-
-        # Example of Selectable alignment
-        if imgui.tree_node("Alignment"):
-            IMGUI_DEMO_MARKER("Widgets/Selectables/Alignment")
-            help_marker("By default, Selectables use style.SelectableTextAlign but it can be overridden on a per-item basis using PushStyleVar().")
-            if not hasattr(static, 'selectable_alignment'): static.selectable_alignment = [True, False, True, False, True, False, True, False, True]
-            for y in range(3):
-                for x in range(3):
-                    alignment = ImVec2(float(x) / 2.0, float(y) / 2.0)
-                    name = f"({alignment[0]:.1f},{alignment[1]:.1f})"
-                    if x > 0: imgui.same_line()
-                    imgui.push_style_var(imgui.StyleVar_.selectable_text_align, alignment)
-                    _, static.selectable_alignment[3 * y + x] = imgui.selectable(name, static.selectable_alignment[3 * y + x], imgui.SelectableFlags_.none, ImVec2(80, 80))
-                    imgui.pop_style_var()
-            imgui.tree_pop()
-        imgui.tree_pop()
-
-    if imgui.tree_node("Selection State & Multi-Select"):
-        IMGUI_DEMO_MARKER("Widgets/Selection State & Multi-Select")
-        help_marker("Selections can be built using Selectable(), TreeNode() or other widgets. Selection state is owned by application code/data.")
-
-        imgui.bullet_text("Wiki page:")
-        imgui.same_line()
-        imgui.text_link_open_url("imgui/wiki/Multi-Select", "https://github.com/ocornut/imgui/wiki/Multi-Select")
-
-        # Without any fancy API: manage single-selection yourself.
-        if imgui.tree_node("Single-Select"):
-            IMGUI_DEMO_MARKER("Widgets/Selection State/Single-Select")
-            if not hasattr(static, "ss_selected"): static.ss_selected = -1
-            for n in range(5):
-                buf = f"Object {n}"
-                if imgui.selectable(buf, static.ss_selected == n)[0]:
-                    static.ss_selected = n
-            imgui.tree_pop()
-
-        # Demonstrate implementation a most-basic form of multi-selection manually
-        # This doesn't support the Shift modifier which requires BeginMultiSelect()!
-        if imgui.tree_node("Multi-Select (manual/simplified, without BeginMultiSelect)"):
-            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (manual/simplified, without BeginMultiSelect)")
-            help_marker("Hold Ctrl and Click to select multiple items.")
-            if not hasattr(static, "ms_manual_sel"): static.ms_manual_sel = [False] * 5
-            for n in range(5):
-                buf = f"Object {n}"
-                if imgui.selectable(buf, static.ms_manual_sel[n])[0]:
-                    if not imgui.get_io().key_ctrl:  # Clear selection when Ctrl is not held
-                        static.ms_manual_sel = [False] * 5
-                    static.ms_manual_sel[n] = not static.ms_manual_sel[n]  # Toggle current item
-            imgui.tree_pop()
-
-        # Demonstrate handling proper multi-selection using the BeginMultiSelect/EndMultiSelect API.
-        if imgui.tree_node("Multi-Select"):
-            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select")
-            imgui.text("Supported features:")
-            imgui.bullet_text("Keyboard navigation (arrows, page up/down, home/end, space).")
-            imgui.bullet_text("Ctrl modifier to preserve and toggle selection.")
-            imgui.bullet_text("Shift modifier for range selection.")
-            imgui.bullet_text("Ctrl+A to select all.")
-            imgui.bullet_text("Escape to clear selection.")
-            imgui.bullet_text("Click and drag to box-select.")
-            imgui.text("Tip: Use 'Demo->Tools->Debug Log->Selection' to see selection requests as they happen.")
-
-            # Use default selection.Adapter: Pass index to SetNextItemSelectionUserData(), store index in Selection
-            ITEMS_COUNT = 50
-            if not hasattr(static, "ms_selection"): static.ms_selection = imgui.SelectionBasicStorage()
-            selection = static.ms_selection
-            imgui.text(f"Selection: {selection.size}/{ITEMS_COUNT}")
-
-            # The BeginChild() has no purpose for selection logic, other that offering a scrolling region.
-            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y):
-                flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
-                ms_io = imgui.begin_multi_select(flags, selection.size, ITEMS_COUNT)
-                selection.apply_requests(ms_io)
-
-                for n in range(ITEMS_COUNT):
-                    label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
-                    item_is_selected = selection.contains(n)
-                    imgui.set_next_item_selection_user_data(n)
-                    imgui.selectable(label, item_is_selected)
-
-                ms_io = imgui.end_multi_select()
-                selection.apply_requests(ms_io)
-            imgui.end_child()
-            imgui.tree_pop()
-
-        # Demonstrate using the clipper with BeginMultiSelect()/EndMultiSelect()
-        if imgui.tree_node("Multi-Select (with clipper)"):
-            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (with clipper)")
-            # Use default selection.Adapter: Pass index to SetNextItemSelectionUserData(), store index in Selection
-            if not hasattr(static, "ms_clipper_sel"): static.ms_clipper_sel = imgui.SelectionBasicStorage()
-            selection = static.ms_clipper_sel
-
-            imgui.text("Added features:")
-            imgui.bullet_text("Using ImGuiListClipper.")
-
-            ITEMS_COUNT = 10000
-            imgui.text(f"Selection: {selection.size}/{ITEMS_COUNT}")
-            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y):
-                flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
-                ms_io = imgui.begin_multi_select(flags, selection.size, ITEMS_COUNT)
-                selection.apply_requests(ms_io)
-
-                clipper = imgui.ListClipper()
-                clipper.begin(ITEMS_COUNT)
-                if ms_io.range_src_item != -1:
-                    clipper.include_item_by_index(int(ms_io.range_src_item))  # Ensure RangeSrc item is not clipped.
-                while clipper.step():
-                    for n in range(clipper.display_start, clipper.display_end):
-                        label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
-                        item_is_selected = selection.contains(n)
-                        imgui.set_next_item_selection_user_data(n)
-                        imgui.selectable(label, item_is_selected)
-
-                ms_io = imgui.end_multi_select()
-                selection.apply_requests(ms_io)
-            imgui.end_child()
-            imgui.tree_pop()
-
-        # Demonstrate using the clipper with BeginMultiSelect()/EndMultiSelect() in a table
-        if imgui.tree_node("Multi-Select (in a table)"):
-            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (in a table)")
-            if not hasattr(static, "ms_table_sel"): static.ms_table_sel = imgui.SelectionBasicStorage()
-            selection = static.ms_table_sel
-
-            ITEMS_COUNT = 10000
-            imgui.text(f"Selection: {selection.size}/{ITEMS_COUNT}")
-            if imgui.begin_table("##Basket", 2, imgui.TableFlags_.scroll_y | imgui.TableFlags_.row_bg | imgui.TableFlags_.borders_outer, ImVec2(0.0, imgui.get_font_size() * 20)):
-                imgui.table_setup_column("Object")
-                imgui.table_setup_column("Action")
-                imgui.table_setup_scroll_freeze(0, 1)
-                imgui.table_headers_row()
-
-                flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
-                ms_io = imgui.begin_multi_select(flags, selection.size, ITEMS_COUNT)
-                selection.apply_requests(ms_io)
-
-                clipper = imgui.ListClipper()
-                clipper.begin(ITEMS_COUNT)
-                if ms_io.range_src_item != -1:
-                    clipper.include_item_by_index(int(ms_io.range_src_item))  # Ensure RangeSrc item is not clipped.
-                while clipper.step():
-                    for n in range(clipper.display_start, clipper.display_end):
-                        imgui.table_next_row()
-                        imgui.table_next_column()
-                        imgui.push_id(n)
-                        label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
-                        item_is_selected = selection.contains(n)
-                        imgui.set_next_item_selection_user_data(n)
-                        imgui.selectable(label, item_is_selected, imgui.SelectableFlags_.span_all_columns | imgui.SelectableFlags_.allow_overlap)
-                        imgui.table_next_column()
-                        imgui.small_button("hello")
-                        imgui.pop_id()
-
-                ms_io = imgui.end_multi_select()
-                selection.apply_requests(ms_io)
-                imgui.end_table()
-            imgui.tree_pop()
-
-        if imgui.tree_node("Multi-Select (checkboxes)"):
-            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (checkboxes)")
-            imgui.text("In a list of checkboxes (not selectable):")
-            imgui.bullet_text("Using _NoAutoSelect + _NoAutoClear flags.")
-            imgui.bullet_text("Shift+Click to check multiple boxes.")
-            imgui.bullet_text("Shift+Keyboard to copy current value to other boxes.")
-
-            if not hasattr(static, "ms_cb_items"): static.ms_cb_items = [False] * 20
-            if not hasattr(static, "ms_cb_flags"): static.ms_cb_flags = int(imgui.MultiSelectFlags_.no_auto_select | imgui.MultiSelectFlags_.no_auto_clear | imgui.MultiSelectFlags_.clear_on_escape)
-            _, static.ms_cb_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoAutoSelect", static.ms_cb_flags, imgui.MultiSelectFlags_.no_auto_select)
-            _, static.ms_cb_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoAutoClear", static.ms_cb_flags, imgui.MultiSelectFlags_.no_auto_clear)
-            _, static.ms_cb_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_BoxSelect2d", static.ms_cb_flags, imgui.MultiSelectFlags_.box_select2d)
-
-            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.borders | imgui.ChildFlags_.resize_y):
-                ms_io = imgui.begin_multi_select(imgui.MultiSelectFlags_(static.ms_cb_flags), -1, 20)
-                # Manually apply requests (SelectionExternalStorage.AdapterSetItemSelected not exposed in Python)
-                for req in ms_io.requests:
-                    if req.type == imgui.SelectionRequestType.set_all:
-                        for i in range(20):
-                            static.ms_cb_items[i] = req.selected
-                    elif req.type == imgui.SelectionRequestType.set_range:
-                        first = int(req.range_first_item)
-                        last = int(req.range_last_item)
-                        lo, hi = min(first, last), max(first, last)
-                        for i in range(lo, hi + 1):
-                            static.ms_cb_items[i] = req.selected
-                for n in range(20):
-                    label = f"Item {n}"
-                    imgui.set_next_item_selection_user_data(n)
-                    _, static.ms_cb_items[n] = imgui.checkbox(label, static.ms_cb_items[n])
-                ms_io = imgui.end_multi_select()
-                for req in ms_io.requests:
-                    if req.type == imgui.SelectionRequestType.set_all:
-                        for i in range(20):
-                            static.ms_cb_items[i] = req.selected
-                    elif req.type == imgui.SelectionRequestType.set_range:
-                        first = int(req.range_first_item)
-                        last = int(req.range_last_item)
-                        lo, hi = min(first, last), max(first, last)
-                        for i in range(lo, hi + 1):
-                            static.ms_cb_items[i] = req.selected
-            imgui.end_child()
-
-            imgui.tree_pop()
-
-        # Demonstrate individual selection scopes in same window
-        if imgui.tree_node("Multi-Select (multiple scopes)"):
-            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (multiple scopes)")
-            SCOPES_COUNT = 3
-            ITEMS_COUNT_SCOPE = 8  # Per scope
-            if not hasattr(static, "ms_scope_sels"): static.ms_scope_sels = [imgui.SelectionBasicStorage() for _ in range(SCOPES_COUNT)]
-            if not hasattr(static, "ms_scope_flags"): static.ms_scope_flags = int(imgui.MultiSelectFlags_.scope_rect | imgui.MultiSelectFlags_.clear_on_escape)
-
-            # Use ImGuiMultiSelectFlags_ScopeRect to not affect other selections in same window.
-            changed, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ScopeWindow", static.ms_scope_flags, imgui.MultiSelectFlags_.scope_window)
-            if changed and (static.ms_scope_flags & int(imgui.MultiSelectFlags_.scope_window)):
-                static.ms_scope_flags &= ~int(imgui.MultiSelectFlags_.scope_rect)
-            changed, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ScopeRect", static.ms_scope_flags, imgui.MultiSelectFlags_.scope_rect)
-            if changed and (static.ms_scope_flags & int(imgui.MultiSelectFlags_.scope_rect)):
-                static.ms_scope_flags &= ~int(imgui.MultiSelectFlags_.scope_window)
-            _, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ClearOnClickVoid", static.ms_scope_flags, imgui.MultiSelectFlags_.clear_on_click_void)
-            _, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_BoxSelect1d", static.ms_scope_flags, imgui.MultiSelectFlags_.box_select1d)
-
-            for selection_scope_n in range(SCOPES_COUNT):
-                imgui.push_id(selection_scope_n)
-                selection = static.ms_scope_sels[selection_scope_n]
-                ms_io = imgui.begin_multi_select(imgui.MultiSelectFlags_(static.ms_scope_flags), selection.size, ITEMS_COUNT_SCOPE)
-                selection.apply_requests(ms_io)
-
-                imgui.separator_text("Selection scope")
-                imgui.text(f"Selection size: {selection.size}/{ITEMS_COUNT_SCOPE}")
-
-                for n in range(ITEMS_COUNT_SCOPE):
-                    label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
-                    item_is_selected = selection.contains(n)
-                    imgui.set_next_item_selection_user_data(n)
-                    imgui.selectable(label, item_is_selected)
-
-                # Apply multi-select requests
-                ms_io = imgui.end_multi_select()
-                selection.apply_requests(ms_io)
-                imgui.pop_id()
-            imgui.tree_pop()
-
-        imgui.tree_pop()
-
-    # We are using a fixed-sized buffer for simplicity here.
-    # See imgui.INPUT_TEXT_FLAGS_CALLBACK_RESIZE and the code in misc/cpp/imgui_stdlib.h
-    # for how to set up InputText() for dynamically resizing strings.
-    if imgui.tree_node("Text Input"):
-        IMGUI_DEMO_MARKER("Widgets/Text Input")
-        if imgui.tree_node("Multi-line Text Input"):
-            IMGUI_DEMO_MARKER("Widgets/Text Input/Multi-line Text Input")
-            # In Python, we don't need to define the size of the buffer upfront.
-            # We initialize a string with enough space and let Python handle the memory.
-            if not hasattr(static, 'text_input_text'):
-                static.text_input_text = (
-                    "/*\n"
-                    " The Pentium F00F bug, shorthand for F0 0F C7 C8,\n"
-                    " the hexadecimal encoding of one offending instruction,\n"
-                    " more formally, the invalid operand with locked CMPXCHG8B\n"
-                    " instruction bug, is a design flaw in the majority of\n"
-                    " Intel Pentium, Pentium MMX, and Pentium OverDrive\n"
-                    " processors (all in the P5 microarchitecture).\n"
-                    "*/\n\n"
-                    "label:\n"
-                    "\tlock cmpxchg8b eax\n"
-                )
-
-            # The flags are used to configure the behavior of the InputText widget.
-            # In Python, we can directly use the flags provided by the imgui library.
-            if not hasattr(static, 'text_input_flags'):
-                static.text_input_flags = imgui.InputTextFlags_.allow_tab_input
-            _, static.text_input_flags = imgui.checkbox_flags("ImGuiInputTextFlags_ReadOnly", static.text_input_flags, imgui.InputTextFlags_.read_only)
-            _, static.text_input_flags = imgui.checkbox_flags("ImGuiInputTextFlags_AllowTabInput", static.text_input_flags, imgui.InputTextFlags_.allow_tab_input)
-            _, static.text_input_flags = imgui.checkbox_flags("ImGuiInputTextFlags_CtrlEnterForNewLine", static.text_input_flags, imgui.InputTextFlags_.ctrl_enter_for_new_line)
-
-            # Use InputTextMultiline for a multi-line resizable input box.
-            changed, static.text_input_text = imgui.input_text_multiline("##source", static.text_input_text, ImVec2(-1, imgui.get_text_line_height() * 16), static.text_input_flags)
-            imgui.tree_pop()
-
-        if imgui.tree_node("Filtered Text Input"):
-            IMGUI_DEMO_MARKER("Widgets/Text Input/Filtered Text Input")
-            # class TextFilters:
-            #     @staticmethod
-            #     def filter_casing_swap(data):
-            #         if 'a' <= data.EventChar <= 'z':
-            #             data.EventChar = chr(ord(data.EventChar) - ord('a') + ord('A'))  # Lowercase becomes uppercase
-            #         elif 'A' <= data.EventChar <= 'Z':
-            #             data.EventChar = chr(ord(data.EventChar) + ord('a') - ord('A'))  # Uppercase becomes lowercase
-            #         return 0
-            #
-            #     @staticmethod
-            #     def filter_imgui_letters(data):
-            #         if 0 <= ord(data.EventChar) < 256 and chr(ord(data.EventChar)) in "imgui":
-            #             return 0
-            #         return 1
-
-            if not hasattr(static, "filtered_text_input_buf1"):
-                static.filtered_text_input_buf1 = ""
-            _, static.filtered_text_input_buf1 = imgui.input_text("default", static.filtered_text_input_buf1)
-
-            if not hasattr(static, "filtered_text_input_buf2"):
-                static.filtered_text_input_buf2 = ""
-            _, static.filtered_text_input_buf2 = imgui.input_text("decimal", static.filtered_text_input_buf2, flags=imgui.InputTextFlags_.chars_decimal)
-
-            if not hasattr(static, "filtered_text_input_buf3"):
-                static.filtered_text_input_buf3 = ""
-            _, static.filtered_text_input_buf3 = imgui.input_text("hexadecimal", static.filtered_text_input_buf3, flags=imgui.InputTextFlags_.chars_hexadecimal | imgui.InputTextFlags_.chars_uppercase)
-
-            if not hasattr(static, "filtered_text_input_buf4"):
-                static.filtered_text_input_buf4 = ""
-            _, static.filtered_text_input_buf4 = imgui.input_text("uppercase", static.filtered_text_input_buf4, flags=imgui.InputTextFlags_.chars_uppercase)
-
-            if not hasattr(static, "filtered_text_input_buf5"):
-                static.filtered_text_input_buf5 = ""
-            _, static.filtered_text_input_buf5 = imgui.input_text("no blank", static.filtered_text_input_buf5, flags=imgui.InputTextFlags_.chars_no_blank)
-
-            # if "filtered_text_input_buf6" not in static:
-            #     static.filtered_text_input_buf6 = ""
-            # _, static.filtered_text_input_buf6 = imgui.input_text("casing swap", static.filtered_text_input_buf6, flags=imgui.InputTextFlags_.callback_char_filter, callback=TextFilters.filter_casing_swap)
-            #
-            # if "filtered_text_input_buf7" not in static:
-            #     static.filtered_text_input_buf7 = ""
-            # _, static.filtered_text_input_buf7 = imgui.input_text("\"imgui\"", static.filtered_text_input_buf7, flags=imgui.InputTextFlags_.callback_char_filter, callback=TextFilters.filter_imgui_letters)
-
-            imgui.tree_pop()
-
-        if imgui.tree_node("Password Input"):
-            IMGUI_DEMO_MARKER("Widgets/Text Input/Password input")
-            if not hasattr(static, "password"):
-                static.password = "password123"
-
-            _, static.password = imgui.input_text("password", static.password, imgui.InputTextFlags_.password)
-            imgui.same_line(); help_marker("Display all characters as '*'.\nDisable clipboard cut and copy.\nDisable logging.")
-            _, static.password = imgui.input_text_with_hint("password (w/ hint)", "<password>", static.password, imgui.InputTextFlags_.password)
-            _, static.password = imgui.input_text("password (clear)", static.password)
-            imgui.tree_pop()
-
-        if imgui.tree_node("Completion, History, Edit Callbacks"):
-            IMGUI_DEMO_MARKER("Widgets/Text Input/Completion, History, Edit Callbacks")
-
-            if not hasattr(static, "cb_edit_count"): static.cb_edit_count = 0
-
-            def my_callback(data: imgui.InputTextCallbackData) -> int:
-                if data.event_flag == imgui.InputTextFlags_.callback_completion:
-                    data.insert_chars(data.cursor_pos, "..")
-                elif data.event_flag == imgui.InputTextFlags_.callback_history:
-                    if data.event_key == imgui.Key.up_arrow:
-                        data.delete_chars(0, data.buf_text_len)
-                        data.insert_chars(0, "Pressed Up!")
-                        data.select_all()
-                    elif data.event_key == imgui.Key.down_arrow:
-                        data.delete_chars(0, data.buf_text_len)
-                        data.insert_chars(0, "Pressed Down!")
-                        data.select_all()
-                elif data.event_flag == imgui.InputTextFlags_.callback_edit:
-                    # Toggle casing of first character
-                    if data.buf_text_len > 0:
-                        c = data.buf[0]  # type: ignore[index]
-                        if c.isalpha():
-                            # Toggle case by swapping
-                            new_c = c.swapcase()
-                            data.delete_chars(0, 1)
-                            data.insert_chars(0, new_c)
-                            data.cursor_pos = max(data.cursor_pos, 1)  # Restore cursor
-                    static.cb_edit_count += 1
-                return 0
-
-            if not hasattr(static, "cb_buf1"): static.cb_buf1 = ""
-            _, static.cb_buf1 = imgui.input_text("Completion", static.cb_buf1, imgui.InputTextFlags_.callback_completion, my_callback)
-            imgui.same_line(); help_marker(
-                "Here we append \"..\" each time Tab is pressed. "
-                "See 'Examples>Console' for a more meaningful demonstration of using this callback.")
-
-            if not hasattr(static, "cb_buf2"): static.cb_buf2 = ""
-            _, static.cb_buf2 = imgui.input_text("History", static.cb_buf2, imgui.InputTextFlags_.callback_history, my_callback)
-            imgui.same_line(); help_marker(
-                "Here we replace and select text each time Up/Down are pressed. "
-                "See 'Examples>Console' for a more meaningful demonstration of using this callback.")
-
-            if not hasattr(static, "cb_buf3"): static.cb_buf3 = ""
-            _, static.cb_buf3 = imgui.input_text("Edit", static.cb_buf3, imgui.InputTextFlags_.callback_edit, my_callback)
-            imgui.same_line(); help_marker(
-                "Here we toggle the casing of the first character on every edit + count edits.")
-            imgui.same_line(); imgui.text(f"({static.cb_edit_count})")
-
-            imgui.tree_pop()
-
-        if imgui.tree_node("Resize Callback"):
-            IMGUI_DEMO_MARKER("Widgets/Text Input/Resize Callback")
-            # In Python, strings are immutable and InputText handles resizing automatically.
-            # This section demonstrates that InputTextMultiline works with dynamic strings.
-            help_marker(
-                "In C++, using ImGuiInputTextFlags_CallbackResize to wire custom string types to InputText().\n"
-                "In Python, strings are handled automatically - no resize callback needed.")
-
-            if not hasattr(static, "resize_flags"): static.resize_flags = imgui.InputTextFlags_.none
-            _, static.resize_flags = imgui.checkbox_flags("ImGuiInputTextFlags_WordWrap", static.resize_flags, imgui.InputTextFlags_.word_wrap)
-
-            if not hasattr(static, "resize_str"): static.resize_str = ""
-            _, static.resize_str = imgui.input_text_multiline("##MyStr", static.resize_str, ImVec2(-1, imgui.get_text_line_height() * 16), static.resize_flags)
-            imgui.text(f"Size: {len(static.resize_str)}")
-            imgui.tree_pop()
-
-        if imgui.tree_node("Eliding, Alignment"):
-            IMGUI_DEMO_MARKER("Widgets/Text Input/Eliding, Alignment")
-            if not hasattr(static, "elide_buf"): static.elide_buf = "/path/to/some/folder/with/long/filename.cpp"
-            if not hasattr(static, "elide_flags"): static.elide_flags = imgui.InputTextFlags_.elide_left
-            _, static.elide_flags = imgui.checkbox_flags("ImGuiInputTextFlags_ElideLeft", static.elide_flags, imgui.InputTextFlags_.elide_left)
-            _, static.elide_buf = imgui.input_text("Path", static.elide_buf, static.elide_flags)
-            imgui.tree_pop()
-
-        if imgui.tree_node("Miscellaneous"):
-            IMGUI_DEMO_MARKER("Widgets/Text Input/Miscellaneous")
-            if not hasattr(static, "misc_buf1"): static.misc_buf1 = ""
-            if not hasattr(static, "misc_flags"): static.misc_flags = imgui.InputTextFlags_.escape_clears_all
-            changed, static.misc_flags = imgui.checkbox_flags("ImGuiInputTextFlags_EscapeClearsAll", static.misc_flags, imgui.InputTextFlags_.escape_clears_all)
-            changed, static.misc_flags = imgui.checkbox_flags("ImGuiInputTextFlags_ReadOnly", static.misc_flags, imgui.InputTextFlags_.read_only)
-            changed, static.misc_flags = imgui.checkbox_flags("ImGuiInputTextFlags_NoUndoRedo", static.misc_flags, imgui.InputTextFlags_.no_undo_redo)
-            _, static.misc_buf1 = imgui.input_text("Hello", static.misc_buf1, flags=static.misc_flags)
-            imgui.tree_pop()
-
-        imgui.tree_pop()
-
-    # Tabs
-    #
-    # Note: the signature of begin_tab_item is:
-    #     def begin_tab_item(
-    #             label: str, p_open: Optional[bool] = None, flags: TabItemFlags = 0
-    #     ) -> Tuple[bool, Optional[bool]]:
-    #
-    # The returned tuple contains [is_visible, p_open]
-    # So, to test if a tab_item should be displayed we need to test
-    #      imgui.begin_tab_item("Avocado")[0]
-    #
-    if imgui.tree_node("Tabs"):
-        IMGUI_DEMO_MARKER("Widgets/Tabs")
-        if imgui.tree_node("Basic"):
-            IMGUI_DEMO_MARKER("Widgets/Tabs/Basic")
-            tab_bar_flags = imgui.TabBarFlags_.none
-            if imgui.begin_tab_bar("MyTabBar", tab_bar_flags):
-                if imgui.begin_tab_item("Avocado")[0]:
-                    imgui.text("This is the Avocado tab!\nblah blah blah blah blah")
-                    imgui.end_tab_item()
-                if imgui.begin_tab_item("Broccoli")[0]:
-                    imgui.text("This is the Broccoli tab!\nblah blah blah blah blah")
-                    imgui.end_tab_item()
-                if imgui.begin_tab_item("Cucumber")[0]:
-                    imgui.text("This is the Cucumber tab!\nblah blah blah blah blah")
-                    imgui.end_tab_item()
-                imgui.end_tab_bar()
-            imgui.separator()
-            imgui.tree_pop()
-
-        if imgui.tree_node("Advanced & Close Button"):
-            IMGUI_DEMO_MARKER("Widgets/Tabs/Advanced & Close Button")
-            # Expose a couple of the available flags. In most cases, you may just call begin_tab_bar() with no flags (0).
-            if not hasattr(static, "adv_tab_bar_flags"):
-                static.adv_tab_bar_flags = imgui.TabBarFlags_.reorderable
-            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_Reorderable", static.adv_tab_bar_flags, imgui.TabBarFlags_.reorderable)
-            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_AutoSelectNewTabs", static.adv_tab_bar_flags, imgui.TabBarFlags_.auto_select_new_tabs)
-            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_TabListPopupButton", static.adv_tab_bar_flags, imgui.TabBarFlags_.tab_list_popup_button)
-            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_NoCloseWithMiddleMouseButton", static.adv_tab_bar_flags, imgui.TabBarFlags_.no_close_with_middle_mouse_button)
-            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_DrawSelectedOverline", static.adv_tab_bar_flags, imgui.TabBarFlags_.draw_selected_overline)
-            static.adv_tab_bar_flags = edit_tab_bar_fitting_policy_flags(static.adv_tab_bar_flags)
-
-            # Tab Bar
-            imgui.align_text_to_frame_padding()
-            imgui.text("Opened:")
-            names = ["Artichoke", "Beetroot", "Celery", "Daikon"]
-            if not hasattr(static, "opened"):
-                static.opened = [True, True, True, True]  # Persistent user state
-            for n in range(len(static.opened)):
-                imgui.same_line()
-                _, static.opened[n] = imgui.checkbox(names[n], static.opened[n])
-
-            # Passing a bool* to begin_tab_item() is similar to passing one to begin():
-            # the underlying bool will be set to False when the tab is closed.
-            if imgui.begin_tab_bar("MyTabBar", static.adv_tab_bar_flags):
-                for n in range(len(static.opened)):
-                    if static.opened[n] and imgui.begin_tab_item(names[n], static.opened[n], imgui.TabItemFlags_.none)[0]:
-                        imgui.text("This is the %s tab!" % names[n])
-                        if n & 1:
-                            imgui.text("I am an odd tab.")
-                        imgui.end_tab_item()
-                imgui.end_tab_bar()
-            imgui.separator()
-            imgui.tree_pop()
-
-        if imgui.tree_node("TabItemButton & Leading/Trailing flags"):
-            IMGUI_DEMO_MARKER("Widgets/Tabs/TabItemButton & Leading-Trailing flags")
-            if not hasattr(static, "active_tabs"):
-                static.active_tabs = []
-            if not hasattr(static, "next_tab_id"):
-                static.next_tab_id = 0
-            if static.next_tab_id == 0:  # Initialize with some default tabs
-                for _ in range(3):
-                    static.active_tabs.append(static.next_tab_id)
-                    static.next_tab_id += 1
-
-            # TabItemButton() and Leading/Trailing flags are distinct features which we will demo together.
-            # (It is possible to submit regular tabs with Leading/Trailing flags, or TabItemButton tabs without Leading/Trailing flags...
-            # but they tend to make more sense together)
-            if not hasattr(static, "show_leading_button"):
-                static.show_leading_button = True
-            if not hasattr(static, "show_trailing_button"):
-                static.show_trailing_button = True
-            if not hasattr(static, "show_leading_trailing_tabs"):
-                static.show_leading_trailing_tabs = False
-            _, static.show_leading_button = imgui.checkbox("Show Leading TabItemButton()", static.show_leading_button)
-            _, static.show_trailing_button = imgui.checkbox("Show Trailing TabItemButton()", static.show_trailing_button)
-            _, static.show_leading_trailing_tabs = imgui.checkbox("Show Leading+Trailing TabItem()", static.show_leading_trailing_tabs)
-
-            # Expose some other flags which are useful to showcase how they interact with Leading/Trailing tabs
-            if not hasattr(static, "lead_trail_tab_bar_flags"):
-                static.lead_trail_tab_bar_flags = (
-                        imgui.TabBarFlags_.auto_select_new_tabs
-                        | imgui.TabBarFlags_.reorderable
-                        | imgui.TabBarFlags_.fitting_policy_mixed
-                )
-            static.lead_trail_tab_bar_flags = edit_tab_bar_fitting_policy_flags(static.lead_trail_tab_bar_flags)
-
-            if imgui.begin_tab_bar("MyTabBar", static.lead_trail_tab_bar_flags):
-                # Demo a Leading TabItemButton(): click the "?" button to open a menu
-                if static.show_leading_button:
-                    if imgui.tab_item_button("?", imgui.TabItemFlags_.leading | imgui.TabItemFlags_.no_tooltip):
-                        imgui.open_popup("MyHelpMenu")
-                if imgui.begin_popup("MyHelpMenu"):
-                    imgui.selectable("Hello!", False)
-                    imgui.end_popup()
-
-                # Demo Leading/Trailing Tabs
-                if static.show_leading_trailing_tabs:
-                    if imgui.begin_tab_item("Leading", None, imgui.TabItemFlags_.leading)[0]:
-                        imgui.end_tab_item()
-                    if imgui.begin_tab_item("Trailing", None, imgui.TabItemFlags_.trailing)[0]:
-                        imgui.end_tab_item()
-
-                # Demo Trailing Tabs: click the "+" button to add a new tab (in your app you may want to use a font icon instead of the "+")
-                # Note that we submit it before the regular tabs, but because of the ImGuiTabItemFlags_Trailing flag it will always appear at the end.
-                if static.show_trailing_button:
-                    if imgui.tab_item_button("+", imgui.TabItemFlags_.trailing | imgui.TabItemFlags_.no_tooltip):
-                        static.active_tabs.append(static.next_tab_id)  # Add new tab
-                        static.next_tab_id += 1
-
-                # Submit our regular tabs
-                n = 0
-                while n < len(static.active_tabs):
-                    open = True
-                    name = "%04d" % static.active_tabs[n]
-                    if imgui.begin_tab_item(name, open, imgui.TabItemFlags_.none)[0]:
-                        imgui.text("This is the %s tab!" % name)
-                        imgui.end_tab_item()
-
-                    if not open:
-                        del static.active_tabs[n]
-                    else:
-                        n += 1
-
-                imgui.end_tab_bar()
-            imgui.separator()
-            imgui.tree_pop()
-        imgui.tree_pop()
-
+def show_demo_window_widgets_color_and_pickers():
+    static = show_demo_window_widgets_color_and_pickers
     if imgui.tree_node("Color/Picker Widgets"):
         IMGUI_DEMO_MARKER("Widgets/Color")
         if not hasattr(static, "color"):
@@ -2516,18 +1165,96 @@ def show_demo_window_widgets():
 
         imgui.tree_pop()
 
-    if static.disable_all:
-        imgui.end_disabled()
 
+def show_demo_window_widgets_combo_boxes():
+    static = show_demo_window_widgets_combo_boxes
+    if imgui.tree_node("Combo"):
+        IMGUI_DEMO_MARKER("Widgets/Combo")
+        # Expose flags as checkboxes for the demo
+        if not hasattr(static, 'flags'): static.flags = 0
+        _, static.flags = imgui.checkbox_flags("ImGuiComboFlags_PopupAlignLeft", static.flags, imgui.ComboFlags_.popup_align_left)
+        imgui.same_line(); help_marker("Only makes a difference if the popup is larger than the combo")
+        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_NoArrowButton", static.flags, imgui.ComboFlags_.no_arrow_button)
+        if changed:
+            static.flags &= ~imgui.ComboFlags_.no_preview  # Clear the other flag, as we cannot combine both
+        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_NoPreview", static.flags, imgui.ComboFlags_.no_preview)
+        if changed:
+            static.flags &= ~(imgui.ComboFlags_.no_arrow_button | imgui.ComboFlags_.width_fit_preview)  # Clear the other flag, as we cannot combine both
+        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_WidthFitPreview", static.flags, imgui.ComboFlags_.width_fit_preview)
+        if changed:
+            static.flags &= ~imgui.ComboFlags_.no_preview
+
+        # Override default popup height
+        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_HeightSmall", static.flags, imgui.ComboFlags_.height_small)
+        if changed:
+            static.flags &= ~(imgui.ComboFlags_.height_mask_ & ~imgui.ComboFlags_.height_small)
+        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_HeightRegular", static.flags, imgui.ComboFlags_.height_regular)
+        if changed:
+            static.flags &= ~(imgui.ComboFlags_.height_mask_ & ~imgui.ComboFlags_.height_regular)
+        changed, static.flags = imgui.checkbox_flags("ImGuiComboFlags_HeightLargest", static.flags, imgui.ComboFlags_.height_largest)
+        if changed:
+            static.flags &= ~(imgui.ComboFlags_.height_mask_ & ~imgui.ComboFlags_.height_largest)
+
+        # Generic BeginCombo() API, displaying items with selectable behavior
+        items = ["AAAA", "BBBB", "CCCC", "DDDD", "EEEE", "FFFF", "GGGG", "HHHH", "IIII", "JJJJ", "KKKK", "LLLLLLL", "MMMM", "OOOOOOO"]
+        if not hasattr(static, 'item_current_idx'): static.item_current_idx = 0
+        combo_preview_value = items[static.item_current_idx]
+        if imgui.begin_combo("combo 1", combo_preview_value, static.flags):
+            for n in range(len(items)):
+                is_selected = (static.item_current_idx == n)
+                _, is_selected = imgui.selectable(items[n], is_selected)
+                if is_selected:
+                    static.item_current_idx = n
+                if is_selected:
+                    imgui.set_item_default_focus()
+            imgui.end_combo()
+
+        imgui.spacing()
+        imgui.separator_text("One-liner variants")
+        help_marker("Flags above don't apply to this section.")
+
+        # Simplified Combo() API using a single constant string
+        if not hasattr(static, 'item_current_2'): static.item_current_2 = 0
+        _, static.item_current_2 = imgui.combo("combo 2 (one-liner)", static.item_current_2, "aaaa\0bbbb\0cccc\0dddd\0eeee\0\0")
+
+        # Simplified Combo() using an array of const char*
+        if not hasattr(static, 'item_current_3'): static.item_current_3 = -1
+        _, static.item_current_3 = imgui.combo("combo 3 (array)", static.item_current_3, items, len(items))
+
+        # Simplified Combo() using an accessor function: unavailable in python
+        # if not hasattr(static, 'item_current_4'): static.item_current_4 = 0
+        # _, static.item_current_4 = imgui.combo("combo 4 (function)", static.item_current_4, lambda data, n: (items[n]), items, len(items))
+
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_data_types():
+    if imgui.tree_node("Data Types"):
+        IMGUI_DEMO_MARKER("Widgets/Data Types")
+        # Not ported to Python: this demo uses DragScalar(), SliderScalar() and InputScalar() with a void* to
+        # variables of every ImGuiDataType (S8, U8, S16... U64, Float, Double). The Python bindings take a PyCapsule
+        # for that void*, which plain Python values cannot provide.
+        imgui.text_wrapped(
+            "Not available in Python: this demo uses DragScalar() / SliderScalar() / InputScalar() with a pointer "
+            "to variables of every data type (S8, U8, S16, U16, S32, U32, S64, U64, Float, Double). "
+            "In Python, use drag_int(), drag_float(), slider_int(), slider_float(), input_int(), input_float() "
+            "or input_double().")
+        IMGUI_DEMO_MARKER("Widgets/Data Types/Drags")
+        IMGUI_DEMO_MARKER("Widgets/Data Types/Sliders")
+        IMGUI_DEMO_MARKER("Widgets/Data Types/Inputs")
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_disable_blocks(demo_data: ImGuiDemoWindowData):
     if imgui.tree_node("Disable Blocks"):
         IMGUI_DEMO_MARKER("Widgets/Disable Blocks")
-        _, static.disable_all = imgui.checkbox("Disable entire section above", static.disable_all)
+        _, demo_data.disable_sections = imgui.checkbox("Disable entire section above", demo_data.disable_sections)
         imgui.same_line(); help_marker("Demonstrate using BeginDisabled()/EndDisabled() across this section.")
         imgui.tree_pop()
 
-    if static.disable_all:
-        imgui.begin_disabled()
 
+def show_demo_window_widgets_drag_and_drop():
+    static = show_demo_window_widgets_drag_and_drop
     if imgui.tree_node("Drag and Drop"):
         IMGUI_DEMO_MARKER("Widgets/Drag and Drop")
         if imgui.tree_node("Drag and drop in standard widgets"):
@@ -2626,6 +1353,9 @@ def show_demo_window_widgets():
 
         imgui.tree_pop()
 
+
+def show_demo_window_widgets_drags_and_sliders():
+    static = show_demo_window_widgets_drags_and_sliders
     # Drag and Slider Flags
     if imgui.tree_node("Drag/Slider Flags"):
         IMGUI_DEMO_MARKER("Widgets/Drag and Slider Flags")
@@ -2660,19 +1390,225 @@ def show_demo_window_widgets():
 
         imgui.tree_pop()
 
-    # Range Widgets
-    if imgui.tree_node("Range Widgets"):
-        IMGUI_DEMO_MARKER("Widgets/Range Widgets")
-        if not hasattr(static, "begin_range_f"):
-            static.begin_range_f = 10
-            static.end_range_f = 90
-            static.begin_i = 100
-            static.end_i = 1000
-        # _, static.begin_range_f, static.end_range_f = imgui.drag_float_range2("range float", static.begin_range_f, static.end_range_f, 0.25, 0.0, 100.0, "Min: %d units", "Max: %d units")
-        _, static.begin_i, static.end_i = imgui.drag_int_range2("range int (no bounds)", static.begin_i, static.end_i, 5, 0, 0, "Min: %d units", "Max: %d units")
+
+def show_demo_window_widgets_fonts():
+    if imgui.tree_node("Fonts"):
+        IMGUI_DEMO_MARKER("Widgets/Fonts")
+        atlas = imgui.get_io().fonts
+        imgui.internal.show_font_atlas(atlas)
         imgui.tree_pop()
 
-    # Multi-component Widgets
+
+def show_demo_window_widgets_images():
+    static = show_demo_window_widgets_images
+    if imgui.tree_node("Images"):
+        IMGUI_DEMO_MARKER("Widgets/Images")
+        io = imgui.get_io()
+        imgui.text_wrapped(
+            "Below we are displaying the font texture (which is the only texture we have access to in this demo). "
+            "Use the 'ImTextureID' type as storage to pass pointers or identifier to your own texture data. "
+            "Hover the texture for a zoomed view!")
+
+        # -Below we are displaying the font texture because it is the only texture we have access to inside the demo!
+        # -Remember that ImTextureID is just storage for whatever you want it to be. It is essentially a value that
+        # -will be passed to the rendering backend via the ImDrawCmd structure.
+        # -If you use one of the default imgui_impl_XXXX.cpp rendering backend, they all have comments at the top
+        # -of their respective source file to specify what they expect to be stored in ImTextureID, for example:
+        # -- The imgui_impl_dx11.cpp renderer expect a 'ID3D11ShaderResourceView*' pointer
+        # -- The imgui_impl_opengl3.cpp renderer expect a GLuint OpenGL texture identifier, etc.
+        # -More:
+        # -- If you decided that ImTextureID = MyEngineTexture*, then you can pass your MyEngineTexture* pointers
+        # -  to ImGui::Image(), and gather width/height through your own functions, etc.
+        # -- You can use ShowMetricsWindow() to inspect the draw data that are being passed to your renderer,
+        # -  it will help you debug issues if you are confused about it.
+        # -- Consider using the lower-level ImDrawList::AddImage() API, via ImGui::GetWindowDrawList()->AddImage().
+        # -- Read https://github.com/ocornut/imgui/blob/master/docs/FAQ.md
+        # -- Read https://github.com/ocornut/imgui/wiki/Image-Loading-and-Displaying-Examples
+        # Fetch the font texture ID and its size
+        my_tex_id = imgui.ImTextureRef(io.fonts.python_get_texture_id())
+        my_tex_w = float(io.fonts.tex_data.width)
+        my_tex_h = float(io.fonts.tex_data.height)
+
+        # Option to use text color for tinting the image
+        if not hasattr(static, 'use_text_color_for_tint'):
+            static.use_text_color_for_tint = False
+        _, static.use_text_color_for_tint = imgui.checkbox("Use Text Color for Tint", static.use_text_color_for_tint)
+
+        imgui.text(f"{my_tex_w:.0f}x{my_tex_h:.0f}")
+        pos = imgui.get_cursor_screen_pos()
+        uv_min = ImVec2(0.0, 0.0)  # Top-left
+        uv_max = ImVec2(1.0, 1.0)  # Lower-right
+        tint_col = imgui.get_style_color_vec4(imgui.Col_.text) if static.use_text_color_for_tint else (1.0, 1.0, 1.0, 1.0)
+        border_col = imgui.get_style_color_vec4(imgui.Col_.border)
+
+        imgui.image_with_bg(my_tex_id, ImVec2(my_tex_w, my_tex_h), uv_min, uv_max, tint_col, border_col)
+        if imgui.begin_item_tooltip():
+            # Define the region for the zoomed tooltip
+            region_sz = 32.0
+            region_x = max(min(io.mouse_pos.x - pos.x - region_sz * 0.5, my_tex_w - region_sz), 0.0)
+            region_y = max(min(io.mouse_pos.y - pos.y - region_sz * 0.5, my_tex_h - region_sz), 0.0)
+            imgui.text(f"Min: ({region_x:.2f}, {region_y:.2f})")
+            imgui.text(f"Max: ({region_x + region_sz:.2f}, {region_y + region_sz:.2f})")
+            uv0 = ImVec2((region_x) / my_tex_w, (region_y) / my_tex_h)
+            uv1 = ImVec2((region_x + region_sz) / my_tex_w, (region_y + region_sz) / my_tex_h)
+            imgui.image_with_bg(my_tex_id, ImVec2(region_sz * 4.0, region_sz * 4.0), uv0, uv1, tint_col, border_col)
+            imgui.end_tooltip()
+
+        # Textured buttons
+        IMGUI_DEMO_MARKER("Widgets/Images/Textured buttons")
+        imgui.text_wrapped("And now some textured buttons..")
+        if not hasattr(static, 'pressed_count'):
+            static.pressed_count = 0
+        for i in range(8):
+            imgui.push_id(i)
+            if i > 0:
+                imgui.push_style_var(imgui.StyleVar_.frame_padding, ImVec2(i - 1.0, i - 1.0))
+            size = ImVec2(32.0, 32.0)
+            uv0 = ImVec2(0.0, 0.0)
+            uv1 = ImVec2(32.0 / my_tex_w, 32.0 / my_tex_h)
+            bg_col = ImVec4(0.0, 0.0, 0.0, 1.0)  # Black background
+            tint_col = ImVec4(1.0, 1.0, 1.0, 1.0)  # No tint
+            if imgui.image_button("", my_tex_id, size, uv0, uv1, bg_col, tint_col):
+                static.pressed_count += 1
+            if i > 0:
+                imgui.pop_style_var()
+            imgui.pop_id()
+            imgui.same_line()
+        imgui.new_line()
+        imgui.text(f"Pressed {static.pressed_count} times.")
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_list_boxes():
+    static = show_demo_window_widgets_list_boxes
+    if imgui.tree_node("List Boxes"):
+        IMGUI_DEMO_MARKER("Widgets/List Boxes")
+        # List of items for the list box
+        items = ["AAAA", "BBBB", "CCCC", "DDDD", "EEEE", "FFFF", "GGGG", "HHHH", "IIII", "JJJJ", "KKKK", "LLLLLLL", "MMMM", "OOOOOOO"]
+
+        # Index of the currently selected item
+        if not hasattr(static, 'item_current_idx'):
+            static.item_current_idx = 0
+
+        # Begin list box 1 and list its contents
+        if imgui.begin_list_box("listbox 1"):
+            for n, item in enumerate(items):
+                # Determine if the current item is selected
+                is_selected = (static.item_current_idx == n)
+                if imgui.selectable(item, is_selected):
+                    static.item_current_idx = n
+                # Set the default focus to the selected item
+                if is_selected:
+                    imgui.set_item_default_focus()
+            imgui.end_list_box()
+
+        # Text before the custom sized list box
+        imgui.text("Full-width:")
+
+        # Custom size list box: full width and 5 items tall
+        full_width = -imgui.FLT_MIN
+        item_height = imgui.get_text_line_height_with_spacing()
+        if imgui.begin_list_box("##listbox 2", ImVec2(full_width, 5 * item_height)):
+            for n, item in enumerate(items):
+                # Determine if the current item is selected
+                is_selected = (static.item_current_idx == n)
+                if imgui.selectable(item, is_selected):
+                    static.item_current_idx = n
+                # Set the default focus to the selected item
+                if is_selected:
+                    imgui.set_item_default_focus()
+            imgui.end_list_box()
+
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_live_edit(demo_data: ImGuiDemoWindowData):
+    static = show_demo_window_widgets_live_edit
+    if imgui.tree_node("Live Edit Flags"):
+        IMGUI_DEMO_MARKER("Widgets/Live Edit Flags")
+
+        imgui.text_wrapped("Select whether to apply keyboard edits to backing variables _while_ typing.")
+
+        _, demo_data.live_edit_override = imgui.checkbox("Override Live Edit Flags in Demo Window", demo_data.live_edit_override)
+        if not demo_data.live_edit_override:
+            demo_data.live_edit_flags = imgui.get_item_flags()
+
+        imgui.begin_disabled(not demo_data.live_edit_override)
+        imgui.indent()
+        _, demo_data.live_edit_flags = imgui.checkbox_flags("ImGuiItemFlags_LiveEditOnInputText", demo_data.live_edit_flags, imgui.ItemFlags_.live_edit_on_input_text)
+        _, demo_data.live_edit_flags = imgui.checkbox_flags("ImGuiItemFlags_LiveEditOnInputScalar", demo_data.live_edit_flags, imgui.ItemFlags_.live_edit_on_input_scalar)
+        imgui.unindent()
+        imgui.end_disabled()
+
+        imgui.text("Try typing '123' and seeing effect on backing value:")
+        if not hasattr(static, "le_str"): static.le_str = ""
+        if not hasattr(static, "le_int"): static.le_int = 0
+        if not hasattr(static, "le_float"): static.le_float = 0.0
+        _, static.le_str = imgui.input_text("str", static.le_str)
+        imgui.text(f"Backing value: \"{static.le_str}\"")
+        _, static.le_int = imgui.input_int("int", static.le_int, 0, 0)
+        imgui.text(f"Backing value: {static.le_int}")
+        _, static.le_float = imgui.slider_float("float", static.le_float, 0.0, 100.0)
+        imgui.text(f"Backing value: {static.le_float:.6f}")
+
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_mixed_values():
+    static = show_demo_window_widgets_mixed_values
+    if imgui.tree_node("Mixed Values"):
+        IMGUI_DEMO_MARKER("Widgets/Mixed Values")
+        # This is designed for advanced property editors which are generally reusable and data-driven.
+        help_marker("Using ImGuiItemFlags_MixedValue.")
+
+        if not hasattr(static, "mixed_items"):
+            static.mixed_use_liveedit = False
+            static.mixed_items = [12.0, 0.0, 0.0]
+        items = static.mixed_items
+        _, static.mixed_use_liveedit = imgui.checkbox("ImGuiItemFlags_LiveEditOnInput", static.mixed_use_liveedit)
+
+        imgui.separator_text("Scalar/Text Widgets")
+        is_mixed = items[0] != items[1] or items[0] != items[2]
+
+        # Demonstrate Drags, Sliders, Inputs
+        imgui.push_item_flag(imgui.ItemFlags_.live_edit_on_input, static.mixed_use_liveedit)
+        imgui.push_item_flag(imgui.ItemFlags_.mixed_value, is_mixed)
+        edited = False
+        changed, items[0] = imgui.drag_float("DragFloat", items[0])
+        edited = edited or changed
+        changed, items[0] = imgui.slider_float("SliderFloat", items[0], 0.0, 100.0)
+        edited = edited or changed
+        changed, items[0] = imgui.input_float("InputFloat", items[0], 1.0)
+        edited = edited or changed
+        if edited:
+            items[1] = items[2] = items[0]
+        imgui.pop_item_flag()
+
+        imgui.text("Underlying data:")
+        _, items[0] = imgui.input_float("item 0 (ref)", items[0])
+        _, items[1] = imgui.input_float("item 1", items[1])
+        _, items[2] = imgui.input_float("item 2", items[2])
+        imgui.pop_item_flag()
+
+        # Demonstrate checkbox(), radio_button(), combo(), color_edit4()
+        imgui.separator_text("Others Widgets")
+        imgui.text("(note: edits are not applied in this demo)")  # <-- Would need more state tracking.
+        imgui.checkbox("Checkbox On", True)
+        imgui.checkbox("Checkbox Off", False)
+        imgui.push_item_flag(imgui.ItemFlags_.mixed_value, True)
+        imgui.checkbox("Checkbox Mixed", False)
+        imgui.radio_button("RadioButton Mixed", True)
+        imgui.same_line()
+        imgui.radio_button("RadioButton Mixed##2", True)  # Showing 2 radio buttons makes the example more clear
+        imgui.combo("Combo", 0, ["One", "Two", "Three"])
+        imgui.color_edit4("ColorEdit4", ImVec4(0.5, 0.5, 0.5, 0.5))
+        imgui.pop_item_flag()
+
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_multi_components():
+    static = show_demo_window_widgets_multi_components
     if imgui.tree_node("Multi-component Widgets"):
         IMGUI_DEMO_MARKER("Widgets/Multi-component Widgets")
         if not hasattr(static, "vec4f"):
@@ -2682,130 +1618,47 @@ def show_demo_window_widgets():
             static.vec3i = [1, 5, 100]
             static.vec2f = [0.10, 0.20]
             static.vec2i = [1, 5]
+            static.flags = 0
+        _, static.flags = imgui.checkbox_flags("ImGuiSliderFlags_ColorMarkers", static.flags, imgui.SliderFlags_.color_markers)  # Only passing this to Drag/Sliders
+        flags = static.flags
 
         imgui.separator_text("2-wide")
         _, static.vec2f = imgui.input_float2("input float2", static.vec2f)
-        _, static.vec2f = imgui.drag_float2("drag float2", static.vec2f, 0.01, 0.0, 1.0)
-        _, static.vec2f = imgui.slider_float2("slider float2", static.vec2f, 0.0, 1.0)
         _, static.vec2i = imgui.input_int2("input int2", static.vec2i)
-        _, static.vec2i = imgui.drag_int2("drag int2", static.vec2i, 1, 0, 255)
-        _, static.vec2i = imgui.slider_int2("slider int2", static.vec2i, 0, 255)
+        _, static.vec2f = imgui.drag_float2("drag float2", static.vec2f, 0.01, 0.0, 1.0, flags=flags)
+        _, static.vec2i = imgui.drag_int2("drag int2", static.vec2i, 1, 0, 255, flags=flags)
+        _, static.vec2f = imgui.slider_float2("slider float2", static.vec2f, 0.0, 1.0, flags=flags)
+        _, static.vec2i = imgui.slider_int2("slider int2", static.vec2i, 0, 255, flags=flags)
 
         imgui.separator_text("3-wide")
         _, static.vec3f = imgui.input_float3("input float3", static.vec3f)
-        _, static.vec3f = imgui.drag_float3("drag float3", static.vec3f, 0.01, 0.0, 1.0)
-        _, static.vec3f = imgui.slider_float3("slider float3", static.vec3f, 0.0, 1.0)
         _, static.vec3i = imgui.input_int3("input int3", static.vec3i)
-        _, static.vec3i = imgui.drag_int3("drag int3", static.vec3i, 1, 0, 255)
-        _, static.vec3i = imgui.slider_int3("slider int3", static.vec3i, 0, 255)
+        _, static.vec3f = imgui.drag_float3("drag float3", static.vec3f, 0.01, 0.0, 1.0, flags=flags)
+        _, static.vec3i = imgui.drag_int3("drag int3", static.vec3i, 1, 0, 255, flags=flags)
+        _, static.vec3f = imgui.slider_float3("slider float3", static.vec3f, 0.0, 1.0, flags=flags)
+        _, static.vec3i = imgui.slider_int3("slider int3", static.vec3i, 0, 255, flags=flags)
 
         imgui.separator_text("4-wide")
         _, static.vec4f = imgui.input_float4("input float4", static.vec4f)
-        _, static.vec4f = imgui.drag_float4("drag float4", static.vec4f, 0.01, 0.0, 1.0)
-        _, static.vec4f = imgui.slider_float4("slider float4", static.vec4f, 0.0, 1.0)
         _, static.vec4i = imgui.input_int4("input int4", static.vec4i)
-        _, static.vec4i = imgui.drag_int4("drag int4", static.vec4i, 1, 0, 255)
-        _, static.vec4i = imgui.slider_int4("slider int4", static.vec4i, 0, 255)
+        _, static.vec4f = imgui.drag_float4("drag float4", static.vec4f, 0.01, 0.0, 1.0, flags=flags)
+        _, static.vec4i = imgui.drag_int4("drag int4", static.vec4i, 1, 0, 255, flags=flags)
+        _, static.vec4f = imgui.slider_float4("slider float4", static.vec4f, 0.0, 1.0, flags=flags)
+        _, static.vec4i = imgui.slider_int4("slider int4", static.vec4i, 0, 255, flags=flags)
+
+        imgui.separator_text("Ranges")
+        if not hasattr(static, "begin"):
+            static.begin, static.end = 10.0, 90.0
+            static.begin_i, static.end_i = 100, 1000
+        _, static.begin, static.end = imgui.drag_float_range2("range float", static.begin, static.end, 0.25, 0.0, 100.0, "Min: %.1f %%", "Max: %.1f %%", imgui.SliderFlags_.always_clamp)
+        _, static.begin_i, static.end_i = imgui.drag_int_range2("range int", static.begin_i, static.end_i, 5, 0, 1000, "Min: %d units", "Max: %d units")
+        _, static.begin_i, static.end_i = imgui.drag_int_range2("range int (no bounds)", static.begin_i, static.end_i, 5, 0, 0, "Min: %d units", "Max: %d units")
 
         imgui.tree_pop()
 
-    # Vertical Sliders
-    if imgui.tree_node("Vertical Sliders"):
-        IMGUI_DEMO_MARKER("Widgets/Vertical Sliders")
 
-        style = imgui.get_style()
-        slider_sz = ImVec2(imgui.get_frame_height(), imgui.get_frame_height() * 9)
-
-        imgui.push_style_var_x(imgui.StyleVar_.item_spacing, float(int(style.item_spacing.x * 0.5)))
-        imgui.push_style_var(imgui.StyleVar_.frame_rounding, float(int(slider_sz.x * 0.25)))
-        imgui.push_style_var(imgui.StyleVar_.grab_rounding, float(int(slider_sz.x * 0.25)))
-        spacing = style.item_spacing.x
-
-        if not hasattr(static, "sliderv_int_value"): static.sliderv_int_value = 0
-        _, static.sliderv_int_value = imgui.v_slider_int("##int", slider_sz, static.sliderv_int_value, 0, 5)
-        imgui.same_line()
-
-        if not hasattr(static, "sliderv_values"): static.sliderv_values = [0.0, 0.60, 0.35, 0.9, 0.70, 0.20, 0.0]
-        imgui.push_id("set1")
-        for i in range(7):
-            if i > 0:
-                imgui.same_line()
-            imgui.push_id(i)
-            imgui.push_style_color(imgui.Col_.frame_bg, imgui.ImColor.hsv(i / 7.0, 0.5, 0.5).value)
-            imgui.push_style_color(imgui.Col_.frame_bg_hovered, imgui.ImColor.hsv(i / 7.0, 0.6, 0.5).value)
-            imgui.push_style_color(imgui.Col_.frame_bg_active, imgui.ImColor.hsv(i / 7.0, 0.7, 0.5).value)
-            imgui.push_style_color(imgui.Col_.slider_grab, imgui.ImColor.hsv(i / 7.0, 0.8, 0.7).value)
-            imgui.push_style_color(imgui.Col_.slider_grab_active, imgui.ImColor.hsv(i / 7.0, 0.9, 0.9).value)
-            _, static.sliderv_values[i] = imgui.v_slider_float("##v", slider_sz, static.sliderv_values[i], 0.0, 1.0, "")
-            if imgui.is_item_active() or imgui.is_item_hovered():
-                imgui.set_tooltip("%.3f" % static.sliderv_values[i])
-            imgui.pop_style_color(5)
-            imgui.pop_id()
-        imgui.pop_id()
-
-        imgui.same_line()
-        imgui.push_id("set2")
-        if not hasattr(static, "sliderv_values2"): static.sliderv_values2 = [0.20, 0.80, 0.40, 0.25]
-        rows = 3
-        slider_size_small = ImVec2(slider_sz.x, float(int((slider_sz.y - (rows - 1) * spacing) / rows)))
-        for nx in range(4):
-            if nx > 0:
-                imgui.same_line()
-            imgui.begin_group()
-            for ny in range(rows):
-                imgui.push_id(nx * rows + ny)
-                _, static.sliderv_values2[nx] = imgui.v_slider_float("##v", slider_size_small, static.sliderv_values2[nx], 0.0, 1.0, "")
-                if imgui.is_item_active() or imgui.is_item_hovered():
-                    imgui.set_tooltip("%.3f" % static.sliderv_values2[nx])
-                imgui.pop_id()
-            imgui.end_group()
-        imgui.pop_id()
-
-        imgui.same_line()
-        imgui.push_id("set3")
-        for i in range(4):
-            if i > 0:
-                imgui.same_line()
-            imgui.push_id(i)
-            imgui.push_style_var(imgui.StyleVar_.grab_min_size, slider_sz.y * 0.25)
-            _, static.sliderv_values[i] = imgui.v_slider_float("##v", ImVec2(slider_sz.x * 2.0, slider_sz.y), static.sliderv_values[i], 0.0, 1.0, "%.2f\nsec")
-            imgui.pop_style_var()
-            imgui.pop_id()
-        imgui.pop_id()
-
-        imgui.pop_style_var(3)
-        imgui.tree_pop()
-
-    # Text Filter
-    if imgui.tree_node("Text Filter"):
-        IMGUI_DEMO_MARKER("Widgets/Text Filter")
-        # Helper class to easy setup a text filter.
-        # You may want to implement a more feature-full filtering scheme in your own application.
-        help_marker("Not a widget per-se, but ImGuiTextFilter is a helper to perform simple filtering on text strings.")
-        if not hasattr(static, "text_filter"): static.text_filter = imgui.TextFilter()
-        imgui.text("Filter usage:\n"
-                   "  \"\"         display all lines\n"
-                   "  xxx        display lines containing \"xxx\"\n"
-                   "  xxx yyy    display lines containing \"xxx\" and \"yyy\"\n"
-                   "  \"xxx yyy\"  display lines containing \"xxx yyy\"\n"
-                   "  xxx,yyy    display lines containing \"xxx\" or \"yyy\"\n"
-                   "  -xxx       hide lines containing \"xxx\"")
-        imgui.set_next_item_width(-imgui.FLT_MIN)
-        static.text_filter.draw_with_hint("##Filter", "Filter (incl -excl)")
-        if imgui.begin_child("##items", ImVec2(-imgui.FLT_MIN, imgui.get_text_line_height_with_spacing() * 15), imgui.ChildFlags_.frame_style):
-            lines = ["aaa1.c", "bbb1.c", "ccc1.c", "aaa2.cpp", "bbb2.cpp", "ccc2.cpp", "abc.h", "hello, world"]
-            for item in lines + EXAMPLE_NAMES:
-                if static.text_filter.pass_filter(item):
-                    imgui.text_unformatted(item)
-        imgui.end_child()
-        imgui.tree_pop()
-
-    if imgui.tree_node("Fonts"):
-        IMGUI_DEMO_MARKER("Widgets/Fonts")
-        atlas = imgui.get_io().fonts
-        imgui.internal.show_font_atlas(atlas)
-        imgui.tree_pop()
-
+def show_demo_window_widgets_plotting():
+    static = show_demo_window_widgets_plotting
     if imgui.tree_node("Plotting"):
         IMGUI_DEMO_MARKER("Widgets/Plotting")
         imgui.text("Need better plotting and graphing? Consider using ImPlot:")
@@ -2857,6 +1710,9 @@ def show_demo_window_widgets():
 
         imgui.tree_pop()
 
+
+def show_demo_window_widgets_progress_bars():
+    static = show_demo_window_widgets_progress_bars
     if imgui.tree_node("Progress Bars"):
         IMGUI_DEMO_MARKER("Widgets/Progress Bars")
         # Animate a simple progress bar
@@ -2885,6 +1741,9 @@ def show_demo_window_widgets():
 
         imgui.tree_pop()
 
+
+def show_demo_window_widgets_querying_statuses():
+    static = show_demo_window_widgets_querying_statuses
     if imgui.tree_node("Querying Item Status (Edited/Active/Hovered etc.)"):
         IMGUI_DEMO_MARKER("Widgets/Querying Item Status (Edited,Active,Hovered etc.)")
         # Select an item type
@@ -3067,10 +1926,1814 @@ def show_demo_window_widgets():
 
         imgui.tree_pop()
 
+
+def show_demo_window_widgets_selectables():
+    static = show_demo_window_widgets_selectables
+    if imgui.tree_node("Selectables"):
+        IMGUI_DEMO_MARKER("Widgets/Selectables")
+        # Basic example of Selectable widgets
+        if imgui.tree_node("Basic"):
+            IMGUI_DEMO_MARKER("Widgets/Selectables/Basic")
+            if not hasattr(static, 'selection'): static.selection = [False, True, False, False]
+            _, static.selection[0] = imgui.selectable("1. I am selectable", static.selection[0])
+            _, static.selection[1] = imgui.selectable("2. I am selectable", static.selection[1])
+            _, static.selection[2] = imgui.selectable("3. I am selectable", static.selection[2])
+            if imgui.selectable("4. I am double clickable", static.selection[3], imgui.SelectableFlags_.allow_double_click):
+                if imgui.is_mouse_double_clicked(0):
+                    static.selection[3] = not static.selection[3]
+            imgui.tree_pop()
+
+        # Example of rendering Selectable widgets next to other widgets
+        IMGUI_DEMO_MARKER("Widgets/Selectables/Rendering more items on the same line")
+        if imgui.tree_node("Multiple items on the same line"):
+            IMGUI_DEMO_MARKER("Widgets/Selectables/Multiple items on the same line")
+            # (1) Using SetNextItemAllowOverlap()
+            if not hasattr(static, 'selectables_selected'): static.selectables_selected = [False, False, False]
+            imgui.set_next_item_allow_overlap()
+            _, static.selectables_selected[0] = imgui.selectable("main.c", static.selectables_selected[0])
+            imgui.same_line()
+            imgui.small_button("Link 1")
+
+            imgui.set_next_item_allow_overlap()
+            _, static.selectables_selected[1] = imgui.selectable("Hello.cpp", static.selectables_selected[1])
+            imgui.same_line()
+            imgui.small_button("Link 2")
+
+            imgui.set_next_item_allow_overlap()
+            _, static.selectables_selected[2] = imgui.selectable("Hello.h", static.selectables_selected[2])
+            imgui.same_line()
+            imgui.small_button("Link 3")
+
+            # (2) Using ImGuiSelectableFlags_AllowOverlap
+            imgui.spacing()
+            if not hasattr(static, "sel_checked"): static.sel_checked = [False] * 5
+            if not hasattr(static, "sel_selected_n"): static.sel_selected_n = 0
+            color_marker_w = imgui.calc_text_size("x").x
+            for n in range(5):
+                imgui.push_id(n)
+                imgui.align_text_to_frame_padding()
+                if imgui.selectable("##selectable", static.sel_selected_n == n, imgui.SelectableFlags_.allow_overlap)[0]:
+                    static.sel_selected_n = n
+                imgui.same_line(0, 0)
+                _, static.sel_checked[n] = imgui.checkbox("##check", static.sel_checked[n])
+                imgui.same_line()
+                color = ImVec4(1.0 if (n & 1) else 0.2, 1.0 if (n & 2) else 0.2, 0.2, 1.0)
+                imgui.color_button("##color", color, imgui.ColorEditFlags_.no_tooltip, ImVec2(color_marker_w, 0))
+                imgui.same_line()
+                imgui.text("Some label")
+                imgui.pop_id()
+
+            imgui.tree_pop()
+
+        # Example of Selectable widgets in columns
+        if imgui.tree_node("In Tables"):
+            IMGUI_DEMO_MARKER("Widgets/Selectables/In Tables")
+            if not hasattr(static, 'selected_in_columns'): static.selected_in_columns = [False] * 10
+
+            if imgui.begin_table("split1", 3, imgui.TableFlags_.resizable | imgui.TableFlags_.no_saved_settings | imgui.TableFlags_.borders):
+                for i in range(10):
+                    label = f"Item {i}"
+                    imgui.table_next_column()
+                    _, static.selected_in_columns[i] = imgui.selectable(label, static.selected_in_columns[i])  # FIXME-TABLE: Selection overlap
+                imgui.end_table()
+            imgui.spacing()
+
+            if imgui.begin_table("split2", 3, imgui.TableFlags_.resizable | imgui.TableFlags_.no_saved_settings | imgui.TableFlags_.borders):
+                for i in range(10):
+                    label = f"Item {i}"
+                    imgui.table_next_row()
+                    imgui.table_next_column()
+                    _, static.selected_in_columns[i] = imgui.selectable(label, static.selected_in_columns[i], imgui.SelectableFlags_.span_all_columns)
+                    imgui.table_next_column()
+                    imgui.text("Some other contents")
+                    imgui.table_next_column()
+                    imgui.text("123456")
+                imgui.end_table()
+            imgui.tree_pop()
+
+        # Example of a Selectable grid
+        if imgui.tree_node("Grid"):
+            IMGUI_DEMO_MARKER("Widgets/Selectables/Grid")
+            if not hasattr(static, 'grid_selected'): static.grid_selected = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+
+            time = imgui.get_time()
+            winning_state = all(val == 1 for row in static.grid_selected for val in row)  # Check if all cells are selected
+            if winning_state:
+                imgui.push_style_var(imgui.StyleVar_.selectable_text_align, ImVec2(0.5 + 0.5 * math.cos(time * 2), 0.5 + 0.5 * math.sin(time * 3)))
+
+            for y in range(4):
+                for x in range(4):
+                    if x > 0:
+                        imgui.same_line()
+                    imgui.push_id(y * 4 + x)
+                    if imgui.selectable("Sailor", static.grid_selected[y][x] == 1, 0, ImVec2(50, 50)):
+                        # Toggle the clicked cell and its neighbors
+                        static.grid_selected[y][x] ^= 1
+                        if x > 0: static.grid_selected[y][x - 1] ^= 1
+                        if x < 3: static.grid_selected[y][x + 1] ^= 1
+                        if y > 0: static.grid_selected[y - 1][x] ^= 1
+                        if y < 3: static.grid_selected[y + 1][x] ^= 1
+                    imgui.pop_id()
+
+            if winning_state:
+                imgui.pop_style_var()
+            imgui.tree_pop()
+
+        # Example of Selectable alignment
+        if imgui.tree_node("Alignment"):
+            IMGUI_DEMO_MARKER("Widgets/Selectables/Alignment")
+            help_marker("By default, Selectables use style.SelectableTextAlign but it can be overridden on a per-item basis using PushStyleVar().")
+            if not hasattr(static, 'selectable_alignment'): static.selectable_alignment = [True, False, True, False, True, False, True, False, True]
+            for y in range(3):
+                for x in range(3):
+                    alignment = ImVec2(float(x) / 2.0, float(y) / 2.0)
+                    name = f"({alignment[0]:.1f},{alignment[1]:.1f})"
+                    if x > 0: imgui.same_line()
+                    imgui.push_style_var(imgui.StyleVar_.selectable_text_align, alignment)
+                    _, static.selectable_alignment[3 * y + x] = imgui.selectable(name, static.selectable_alignment[3 * y + x], imgui.SelectableFlags_.none, ImVec2(80, 80))
+                    imgui.pop_style_var()
+            imgui.tree_pop()
+        imgui.tree_pop()
+
+
+# ImGuiSelectionBasicStorage, with the AdapterIndexToStorageId of the C++ API, which the Python bindings lack.
+# It stores the selected ids in a Python set, and applies the requests of BeginMultiSelect() / EndMultiSelect().
+class ExampleSelectionBasicStorage:
+    def __init__(self) -> None:
+        self.selected_ids: set[int] = set()
+        # Index -> ID. By default, the index itself is the id.
+        self.adapter_index_to_storage_id: Callable[[int], int] = lambda idx: idx
+
+    @property
+    def size(self) -> int:
+        return len(self.selected_ids)
+
+    def contains(self, id_: int) -> bool:
+        return id_ in self.selected_ids
+
+    def clear(self) -> None:
+        self.selected_ids.clear()
+
+    def swap(self, other: "ExampleSelectionBasicStorage") -> None:
+        self.selected_ids, other.selected_ids = other.selected_ids, self.selected_ids
+
+    def set_item_selected(self, id_: int, selected: bool) -> None:
+        if selected:
+            self.selected_ids.add(id_)
+        else:
+            self.selected_ids.discard(id_)
+
+    def get_storage_id_from_index(self, idx: int) -> int:
+        return self.adapter_index_to_storage_id(idx)
+
+    def apply_requests(self, ms_io: imgui.MultiSelectIO) -> None:
+        for req in ms_io.requests:
+            if req.type == imgui.SelectionRequestType.set_all:
+                self.clear()
+                if req.selected:
+                    for idx in range(ms_io.items_count):
+                        self.selected_ids.add(self.get_storage_id_from_index(idx))
+            elif req.type == imgui.SelectionRequestType.set_range:
+                for idx in range(int(req.range_first_item), int(req.range_last_item) + 1):
+                    self.set_item_selected(self.get_storage_id_from_index(idx), req.selected)
+
+
+# Extra functions to add deletion support to ImGuiSelectionBasicStorage
+class ExampleSelectionWithDeletion(ExampleSelectionBasicStorage):
+    # Find which item should be Focused after deletion.
+    # Call _before_ item submission. Return an index in the before-deletion item list, your item loop should call SetKeyboardFocusHere() on it.
+    # The subsequent ApplyDeletionPostLoop() code will use it to apply Selection.
+    # - We cannot provide this logic in core Dear ImGui because we don't have access to selection data.
+    # - We don't actually manipulate the list here, only in apply_deletion_post_loop(), but using similar API for consistency and flexibility.
+    # - Important: Deletion only works if the underlying ImGuiID for your items are stable: aka not depend on their index, but on e.g. item id/ptr.
+    def apply_deletion_pre_loop(self, ms_io: imgui.MultiSelectIO, items_count: int) -> int:
+        if self.size == 0:
+            return -1
+
+        # If focused item is not selected...
+        focused_idx = int(ms_io.nav_id_item)  # Index of currently focused item
+        if not ms_io.nav_id_selected:  # This is merely a shortcut, == contains(adapter->IndexToStorage(items, focused_idx))
+            ms_io.range_src_reset = True  # Request to recover RangeSrc from NavId next frame. Would be ok to reset even when NavIdSelected==true, but it would take an extra frame to recover RangeSrc when deleting a selected item.
+            return focused_idx  # Request to focus same item after deletion.
+
+        # If focused item is selected: land on first unselected item after focused item.
+        for idx in range(focused_idx + 1, items_count):
+            if not self.contains(self.get_storage_id_from_index(idx)):
+                return idx
+
+        # If focused item is selected: otherwise return last unselected item before focused item.
+        for idx in range(min(focused_idx, items_count) - 1, -1, -1):
+            if not self.contains(self.get_storage_id_from_index(idx)):
+                return idx
+
+        return -1
+
+    # Rewrite item list (delete items) + update selection.
+    # - Call after EndMultiSelect()
+    # - We cannot provide this logic in core Dear ImGui because we don't have access to your items, nor to selection data.
+    def apply_deletion_post_loop(self, ms_io: imgui.MultiSelectIO, items: list[Any], item_curr_idx_to_select: int) -> None:
+        # Rewrite item list (delete items) + convert old selection index (before deletion) to new selection index (after selection).
+        # If NavId was not part of selection, we will stay on same item.
+        new_items = []
+        item_next_idx_to_select = -1
+        for idx in range(len(items)):
+            if not self.contains(self.get_storage_id_from_index(idx)):
+                new_items.append(items[idx])
+            if item_curr_idx_to_select == idx:
+                item_next_idx_to_select = len(new_items) - 1
+        items[:] = new_items
+
+        # Update selection
+        self.clear()
+        if item_next_idx_to_select != -1 and ms_io.nav_id_selected:
+            self.set_item_selected(self.get_storage_id_from_index(item_next_idx_to_select), True)
+
+
+# Example: Implement dual list box storage and interface
+class ExampleDualListBox:
+    def __init__(self) -> None:
+        self.items: list[list[int]] = [[], []]  # ID is index into EXAMPLE_NAMES
+        self.selections = [ExampleSelectionBasicStorage(), ExampleSelectionBasicStorage()]  # Store ExampleItemId into selection
+        self.opt_keep_sorted = True
+
+    def move_all(self, src: int, dst: int) -> None:
+        assert (src == 0 and dst == 1) or (src == 1 and dst == 0)
+        self.items[dst] += self.items[src]
+        self.items[src] = []
+        self.sort_items(dst)
+        self.selections[src].swap(self.selections[dst])
+        self.selections[src].clear()
+
+    def move_selected(self, src: int, dst: int) -> None:
+        moved = [item_id for item_id in self.items[src] if self.selections[src].contains(item_id)]
+        self.items[src] = [item_id for item_id in self.items[src] if not self.selections[src].contains(item_id)]
+        self.items[dst] += moved
+        if self.opt_keep_sorted:
+            self.sort_items(dst)
+        self.selections[src].swap(self.selections[dst])
+        self.selections[src].clear()
+
+    def apply_selection_requests(self, ms_io: imgui.MultiSelectIO, side: int) -> None:
+        # In this example we store item id in selection (instead of item index)
+        items = self.items[side]
+        self.selections[side].adapter_index_to_storage_id = lambda idx: items[idx]
+        self.selections[side].apply_requests(ms_io)
+
+    def sort_items(self, n: int) -> None:
+        self.items[n].sort()
+
+    def show(self) -> None:
+        if imgui.begin_table("split", 3, imgui.TableFlags_.none):
+            imgui.table_setup_column("", imgui.TableColumnFlags_.width_stretch)  # Left side
+            imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed)  # Buttons
+            imgui.table_setup_column("", imgui.TableColumnFlags_.width_stretch)  # Right side
+            imgui.table_next_row()
+
+            request_move_selected = -1
+            request_move_all = -1
+            child_height_0 = 0.0
+            for side in range(2):
+                # FIXME-MULTISELECT: Dual List Box: Add context menus
+                # FIXME-NAV: Using ImGuiWindowFlags_NavFlattened exhibit many issues.
+                items = self.items[side]
+                selection = self.selections[side]
+
+                imgui.table_set_column_index(0 if side == 0 else 2)
+                imgui.text(f"{'Available' if side == 0 else 'Basket'} ({len(items)})")
+
+                # Submit scrolling range to avoid glitches on moving/deletion
+                items_height = imgui.get_text_line_height_with_spacing()
+                imgui.set_next_window_content_size(ImVec2(0.0, len(items) * items_height))
+
+                if side == 0:
+                    # Left child is resizable
+                    imgui.set_next_window_size_constraints(ImVec2(0.0, imgui.get_frame_height_with_spacing() * 4), ImVec2(imgui.FLT_MAX, imgui.FLT_MAX))
+                    child_visible = imgui.begin_child("0", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y)
+                    child_height_0 = imgui.get_window_size().y
+                else:
+                    # Right child use same height as left one
+                    child_visible = imgui.begin_child("1", ImVec2(-imgui.FLT_MIN, child_height_0), imgui.ChildFlags_.frame_style)
+                if child_visible:
+                    flags = imgui.MultiSelectFlags_.box_select1d
+                    ms_io = imgui.begin_multi_select(flags, selection.size, len(items))
+                    self.apply_selection_requests(ms_io, side)
+
+                    for item_n, item_id in enumerate(items):
+                        item_is_selected = selection.contains(item_id)
+                        imgui.set_next_item_selection_user_data(item_n)
+                        imgui.selectable(EXAMPLE_NAMES[item_id], item_is_selected, imgui.SelectableFlags_.allow_double_click)
+                        if imgui.is_item_focused():
+                            # FIXME-MULTISELECT: Dual List Box: Transfer focus
+                            if imgui.is_key_pressed(imgui.Key.enter) or imgui.is_key_pressed(imgui.Key.keypad_enter):
+                                request_move_selected = side
+                            if imgui.is_mouse_double_clicked(0):  # FIXME-MULTISELECT: Double-click on multi-selection?
+                                request_move_selected = side
+
+                    ms_io = imgui.end_multi_select()
+                    self.apply_selection_requests(ms_io, side)
+                imgui.end_child()
+
+            # Buttons columns
+            imgui.table_set_column_index(1)
+            imgui.new_line()
+            button_sz = ImVec2(imgui.get_frame_height(), imgui.get_frame_height())
+
+            # (Using BeginDisabled()/EndDisabled() works but feels distracting given how it is currently visualized)
+            if imgui.button(">>", button_sz):
+                request_move_all = 0
+            if imgui.button(">", button_sz):
+                request_move_selected = 0
+            if imgui.button("<", button_sz):
+                request_move_selected = 1
+            if imgui.button("<<", button_sz):
+                request_move_all = 1
+
+            # Process requests
+            if request_move_all != -1:
+                self.move_all(request_move_all, request_move_all ^ 1)
+            if request_move_selected != -1:
+                self.move_selected(request_move_selected, request_move_selected ^ 1)
+
+            imgui.end_table()
+
+
+def show_demo_window_widgets_selection_and_multi_select(demo_data: ImGuiDemoWindowData):
+    static = show_demo_window_widgets_selection_and_multi_select
+    if imgui.tree_node("Selection State & Multi-Select"):
+        IMGUI_DEMO_MARKER("Widgets/Selection State & Multi-Select")
+        help_marker("Selections can be built using Selectable(), TreeNode() or other widgets. Selection state is owned by application code/data.")
+
+        imgui.bullet_text("Wiki page:")
+        imgui.same_line()
+        imgui.text_link_open_url("imgui/wiki/Multi-Select", "https://github.com/ocornut/imgui/wiki/Multi-Select")
+
+        # Without any fancy API: manage single-selection yourself.
+        if imgui.tree_node("Single-Select"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Single-Select")
+            if not hasattr(static, "ss_selected"): static.ss_selected = -1
+            for n in range(5):
+                buf = f"Object {n}"
+                if imgui.selectable(buf, static.ss_selected == n)[0]:
+                    static.ss_selected = n
+            imgui.tree_pop()
+
+        # Demonstrate implementation a most-basic form of multi-selection manually
+        # This doesn't support the Shift modifier which requires BeginMultiSelect()!
+        if imgui.tree_node("Multi-Select (manual/simplified, without BeginMultiSelect)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (manual/simplified, without BeginMultiSelect)")
+            help_marker("Hold Ctrl and Click to select multiple items.")
+            if not hasattr(static, "ms_manual_sel"): static.ms_manual_sel = [False] * 5
+            for n in range(5):
+                buf = f"Object {n}"
+                if imgui.selectable(buf, static.ms_manual_sel[n])[0]:
+                    if not imgui.get_io().key_ctrl:  # Clear selection when Ctrl is not held
+                        static.ms_manual_sel = [False] * 5
+                    static.ms_manual_sel[n] = not static.ms_manual_sel[n]  # Toggle current item
+            imgui.tree_pop()
+
+        # Demonstrate handling proper multi-selection using the BeginMultiSelect/EndMultiSelect API.
+        if imgui.tree_node("Multi-Select"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select")
+            imgui.text("Supported features:")
+            imgui.bullet_text("Keyboard navigation (arrows, page up/down, home/end, space).")
+            imgui.bullet_text("Ctrl modifier to preserve and toggle selection.")
+            imgui.bullet_text("Shift modifier for range selection.")
+            imgui.bullet_text("Ctrl+A to select all.")
+            imgui.bullet_text("Escape to clear selection.")
+            imgui.bullet_text("Click and drag to box-select.")
+            imgui.text("Tip: Use 'Demo->Tools->Debug Log->Selection' to see selection requests as they happen.")
+
+            # Use default selection.Adapter: Pass index to SetNextItemSelectionUserData(), store index in Selection
+            ITEMS_COUNT = 50
+            if not hasattr(static, "ms_selection"): static.ms_selection = imgui.SelectionBasicStorage()
+            selection = static.ms_selection
+            imgui.text(f"Selection: {selection.size}/{ITEMS_COUNT}")
+
+            # The BeginChild() has no purpose for selection logic, other that offering a scrolling region.
+            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y):
+                flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
+                ms_io = imgui.begin_multi_select(flags, selection.size, ITEMS_COUNT)
+                selection.apply_requests(ms_io)
+
+                for n in range(ITEMS_COUNT):
+                    label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
+                    item_is_selected = selection.contains(n)
+                    imgui.set_next_item_selection_user_data(n)
+                    imgui.selectable(label, item_is_selected)
+
+                ms_io = imgui.end_multi_select()
+                selection.apply_requests(ms_io)
+            imgui.end_child()
+            imgui.tree_pop()
+
+        # Demonstrate using the clipper with BeginMultiSelect()/EndMultiSelect()
+        if imgui.tree_node("Multi-Select (with clipper)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (with clipper)")
+            # Use default selection.Adapter: Pass index to SetNextItemSelectionUserData(), store index in Selection
+            if not hasattr(static, "ms_clipper_sel"): static.ms_clipper_sel = imgui.SelectionBasicStorage()
+            selection = static.ms_clipper_sel
+
+            imgui.text("Added features:")
+            imgui.bullet_text("Using ImGuiListClipper.")
+
+            ITEMS_COUNT = 10000
+            imgui.text(f"Selection: {selection.size}/{ITEMS_COUNT}")
+            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y):
+                flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
+                ms_io = imgui.begin_multi_select(flags, selection.size, ITEMS_COUNT)
+                selection.apply_requests(ms_io)
+
+                clipper = imgui.ListClipper()
+                clipper.begin(ITEMS_COUNT)
+                if ms_io.range_src_item != -1:
+                    clipper.include_item_by_index(int(ms_io.range_src_item))  # Ensure RangeSrc item is not clipped.
+                while clipper.step():
+                    for n in range(clipper.display_start, clipper.display_end):
+                        label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
+                        item_is_selected = selection.contains(n)
+                        imgui.set_next_item_selection_user_data(n)
+                        imgui.selectable(label, item_is_selected)
+
+                ms_io = imgui.end_multi_select()
+                selection.apply_requests(ms_io)
+            imgui.end_child()
+            imgui.tree_pop()
+
+        # Demonstrate dynamic item list + deletion support using the BeginMultiSelect/EndMultiSelect API.
+        # In order to support Deletion without any glitches you need to:
+        # - (1) If items are submitted in their own scrolling area, submit contents size SetNextWindowContentSize() ahead of time to prevent one-frame readjustment of scrolling.
+        # - (2) Items needs to have persistent ID Stack identifier = ID needs to not depends on their index. PushID(index) = KO. PushID(item_id) = OK. This is in order to focus items reliably after a selection.
+        # - (3) BeginXXXX process
+        # - (4) Focus process
+        # - (5) EndXXXX process
+        if imgui.tree_node("Multi-Select (with deletion)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (with deletion)")
+            # Storing items data separately from selection data.
+            # (you may decide to store selection data inside your item (aka intrusive storage) if you don't need multiple views over same items)
+            # Use a custom selection.Adapter: store item identifier in Selection (instead of index)
+            if not hasattr(static, "msd_items"):
+                static.msd_items = []
+                static.msd_selection = ExampleSelectionWithDeletion()
+                static.msd_items_next_id = 0
+            items: list[int] = static.msd_items
+            selection = static.msd_selection
+            selection.adapter_index_to_storage_id = lambda idx: items[idx]  # Index -> ID
+
+            imgui.text("Added features:")
+            imgui.bullet_text("Dynamic list with Delete key support.")
+            imgui.text(f"Selection size: {selection.size}/{len(items)}")
+
+            # Initialize default list with 50 items + button to add/remove items.
+            if static.msd_items_next_id == 0:
+                for n in range(50):
+                    items.append(static.msd_items_next_id)
+                    static.msd_items_next_id += 1
+            if imgui.small_button("Add 20 items"):
+                for n in range(20):
+                    items.append(static.msd_items_next_id)
+                    static.msd_items_next_id += 1
+            imgui.same_line()
+            if imgui.small_button("Remove 20 items"):
+                for n in range(min(20, len(items)), 0, -1):
+                    selection.set_item_selected(items[-1], False)
+                    items.pop()
+
+            # (1) Extra to support deletion: Submit scrolling range to avoid glitches on deletion
+            items_height = imgui.get_text_line_height_with_spacing()
+            imgui.set_next_window_content_size(ImVec2(0.0, len(items) * items_height))
+
+            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y):
+                flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
+                ms_io = imgui.begin_multi_select(flags, selection.size, len(items))
+                selection.apply_requests(ms_io)
+
+                want_delete = imgui.shortcut(imgui.Key.delete, imgui.InputFlags_.repeat) and (selection.size > 0)
+                item_curr_idx_to_focus = selection.apply_deletion_pre_loop(ms_io, len(items)) if want_delete else -1
+
+                for n, item_id in enumerate(items):
+                    label = f"Object {item_id:05d}: {EXAMPLE_NAMES[item_id % len(EXAMPLE_NAMES)]}"
+
+                    item_is_selected = selection.contains(item_id)
+                    imgui.set_next_item_selection_user_data(n)
+                    imgui.selectable(label, item_is_selected)
+                    if item_curr_idx_to_focus == n:
+                        imgui.set_keyboard_focus_here(-1)
+
+                # Apply multi-select requests
+                ms_io = imgui.end_multi_select()
+                selection.apply_requests(ms_io)
+                if want_delete:
+                    selection.apply_deletion_post_loop(ms_io, items, item_curr_idx_to_focus)
+            imgui.end_child()
+            imgui.tree_pop()
+
+        # Implement a Dual List Box (#6648)
+        if imgui.tree_node("Multi-Select (dual list box)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (dual list box)")
+            # Init default state
+            if not hasattr(static, "dlb"):
+                static.dlb = ExampleDualListBox()
+            dlb = static.dlb
+            if len(dlb.items[0]) == 0 and len(dlb.items[1]) == 0:
+                dlb.items[0] = list(range(len(EXAMPLE_NAMES)))
+
+            # Show
+            dlb.show()
+
+            imgui.tree_pop()
+
+        # Demonstrate using the clipper with BeginMultiSelect()/EndMultiSelect() in a table
+        if imgui.tree_node("Multi-Select (in a table)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (in a table)")
+            if not hasattr(static, "ms_table_sel"): static.ms_table_sel = imgui.SelectionBasicStorage()
+            selection = static.ms_table_sel
+
+            ITEMS_COUNT = 10000
+            imgui.text(f"Selection: {selection.size}/{ITEMS_COUNT}")
+            if imgui.begin_table("##Basket", 2, imgui.TableFlags_.scroll_y | imgui.TableFlags_.row_bg | imgui.TableFlags_.borders_outer, ImVec2(0.0, imgui.get_font_size() * 20)):
+                imgui.table_setup_column("Object")
+                imgui.table_setup_column("Action")
+                imgui.table_setup_scroll_freeze(0, 1)
+                imgui.table_headers_row()
+
+                flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
+                ms_io = imgui.begin_multi_select(flags, selection.size, ITEMS_COUNT)
+                selection.apply_requests(ms_io)
+
+                clipper = imgui.ListClipper()
+                clipper.begin(ITEMS_COUNT)
+                if ms_io.range_src_item != -1:
+                    clipper.include_item_by_index(int(ms_io.range_src_item))  # Ensure RangeSrc item is not clipped.
+                while clipper.step():
+                    for n in range(clipper.display_start, clipper.display_end):
+                        imgui.table_next_row()
+                        imgui.table_next_column()
+                        imgui.push_id(n)
+                        label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
+                        item_is_selected = selection.contains(n)
+                        imgui.set_next_item_selection_user_data(n)
+                        imgui.selectable(label, item_is_selected, imgui.SelectableFlags_.span_all_columns | imgui.SelectableFlags_.allow_overlap)
+                        imgui.table_next_column()
+                        imgui.small_button("hello")
+                        imgui.pop_id()
+
+                ms_io = imgui.end_multi_select()
+                selection.apply_requests(ms_io)
+                imgui.end_table()
+            imgui.tree_pop()
+
+        if imgui.tree_node("Multi-Select (checkboxes)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (checkboxes)")
+            imgui.text("In a list of checkboxes (not selectable):")
+            imgui.bullet_text("Using _NoAutoSelect + _NoAutoClear flags.")
+            imgui.bullet_text("Shift+Click to check multiple boxes.")
+            imgui.bullet_text("Shift+Keyboard to copy current value to other boxes.")
+
+            if not hasattr(static, "ms_cb_items"): static.ms_cb_items = [False] * 20
+            if not hasattr(static, "ms_cb_flags"): static.ms_cb_flags = int(imgui.MultiSelectFlags_.no_auto_select | imgui.MultiSelectFlags_.no_auto_clear | imgui.MultiSelectFlags_.clear_on_escape)
+            _, static.ms_cb_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoAutoSelect", static.ms_cb_flags, imgui.MultiSelectFlags_.no_auto_select)
+            _, static.ms_cb_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoAutoClear", static.ms_cb_flags, imgui.MultiSelectFlags_.no_auto_clear)
+            _, static.ms_cb_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_BoxSelect2d", static.ms_cb_flags, imgui.MultiSelectFlags_.box_select2d)
+
+            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.borders | imgui.ChildFlags_.resize_y):
+                ms_io = imgui.begin_multi_select(imgui.MultiSelectFlags_(static.ms_cb_flags), -1, 20)
+                # Manually apply requests (SelectionExternalStorage.AdapterSetItemSelected not exposed in Python)
+                for req in ms_io.requests:
+                    if req.type == imgui.SelectionRequestType.set_all:
+                        for i in range(20):
+                            static.ms_cb_items[i] = req.selected
+                    elif req.type == imgui.SelectionRequestType.set_range:
+                        first = int(req.range_first_item)
+                        last = int(req.range_last_item)
+                        lo, hi = min(first, last), max(first, last)
+                        for i in range(lo, hi + 1):
+                            static.ms_cb_items[i] = req.selected
+                for n in range(20):
+                    label = f"Item {n}"
+                    imgui.set_next_item_selection_user_data(n)
+                    _, static.ms_cb_items[n] = imgui.checkbox(label, static.ms_cb_items[n])
+                ms_io = imgui.end_multi_select()
+                for req in ms_io.requests:
+                    if req.type == imgui.SelectionRequestType.set_all:
+                        for i in range(20):
+                            static.ms_cb_items[i] = req.selected
+                    elif req.type == imgui.SelectionRequestType.set_range:
+                        first = int(req.range_first_item)
+                        last = int(req.range_last_item)
+                        lo, hi = min(first, last), max(first, last)
+                        for i in range(lo, hi + 1):
+                            static.ms_cb_items[i] = req.selected
+            imgui.end_child()
+
+            imgui.tree_pop()
+
+        # Demonstrate individual selection scopes in same window
+        if imgui.tree_node("Multi-Select (multiple scopes)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (multiple scopes)")
+            SCOPES_COUNT = 3
+            ITEMS_COUNT_SCOPE = 8  # Per scope
+            if not hasattr(static, "ms_scope_sels"): static.ms_scope_sels = [imgui.SelectionBasicStorage() for _ in range(SCOPES_COUNT)]
+            if not hasattr(static, "ms_scope_flags"): static.ms_scope_flags = int(imgui.MultiSelectFlags_.scope_rect | imgui.MultiSelectFlags_.clear_on_escape)
+
+            # Use ImGuiMultiSelectFlags_ScopeRect to not affect other selections in same window.
+            changed, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ScopeWindow", static.ms_scope_flags, imgui.MultiSelectFlags_.scope_window)
+            if changed and (static.ms_scope_flags & int(imgui.MultiSelectFlags_.scope_window)):
+                static.ms_scope_flags &= ~int(imgui.MultiSelectFlags_.scope_rect)
+            changed, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ScopeRect", static.ms_scope_flags, imgui.MultiSelectFlags_.scope_rect)
+            if changed and (static.ms_scope_flags & int(imgui.MultiSelectFlags_.scope_rect)):
+                static.ms_scope_flags &= ~int(imgui.MultiSelectFlags_.scope_window)
+            _, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ClearOnClickVoid", static.ms_scope_flags, imgui.MultiSelectFlags_.clear_on_click_void)
+            _, static.ms_scope_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_BoxSelect1d", static.ms_scope_flags, imgui.MultiSelectFlags_.box_select1d)
+
+            for selection_scope_n in range(SCOPES_COUNT):
+                imgui.push_id(selection_scope_n)
+                selection = static.ms_scope_sels[selection_scope_n]
+                ms_io = imgui.begin_multi_select(imgui.MultiSelectFlags_(static.ms_scope_flags), selection.size, ITEMS_COUNT_SCOPE)
+                selection.apply_requests(ms_io)
+
+                imgui.separator_text("Selection scope")
+                imgui.text(f"Selection size: {selection.size}/{ITEMS_COUNT_SCOPE}")
+
+                for n in range(ITEMS_COUNT_SCOPE):
+                    label = f"Object {n:05d}: {EXAMPLE_NAMES[n % len(EXAMPLE_NAMES)]}"
+                    item_is_selected = selection.contains(n)
+                    imgui.set_next_item_selection_user_data(n)
+                    imgui.selectable(label, item_is_selected)
+
+                # Apply multi-select requests
+                ms_io = imgui.end_multi_select()
+                selection.apply_requests(ms_io)
+                imgui.pop_id()
+            imgui.tree_pop()
+
+        # See show_example_app_assets_browser()
+        if imgui.tree_node("Multi-Select (tiled assets browser)"):
+            _, demo_data.show_app_assets_browser = imgui.checkbox("Assets Browser", demo_data.show_app_assets_browser)
+            imgui.text("(also access from 'Examples->Assets Browser' in menu)")
+            imgui.tree_pop()
+
+        # Demonstrate supporting multiple-selection in a tree.
+        # - We don't use linear indices for selection user data, but our node uid directly!
+        #   This showcase how SetNextItemSelectionUserData() never assume indices!
+        # - The difficulty here is to "interpolate" from RangeSrcItem to RangeDstItem in the SetAll/SetRange request.
+        #   We want this interpolation to match what the user sees: in visible order, skipping closed nodes.
+        #   This is implemented by our tree_get_next_node_in_visible_order() user-space helper.
+        # - Important: In a real codebase aiming to implement full-featured selectable tree with custom filtering, you
+        #   are more likely to build an array mapping sequential indices to visible tree nodes, since your
+        #   filtering/search + clipping process will benefit from it. Having this will make this interpolation much easier.
+        # - Consider this a prototype: we are working toward simplifying some of it.
+        if imgui.tree_node("Multi-Select (trees)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (trees)")
+            help_marker(
+                "This is rather advanced and experimental. If you are getting started with multi-select, "
+                "please don't start by looking at how to use it for a tree!\n\n"
+                "Future versions will try to simplify and formalize some of this.")
+
+            class ExampleTreeFuncs:
+                @staticmethod
+                def draw_node(node: ExampleTreeNode, selection: imgui.SelectionBasicStorage) -> None:
+                    tree_node_flags = imgui.TreeNodeFlags_.span_avail_width | imgui.TreeNodeFlags_.open_on_arrow | imgui.TreeNodeFlags_.open_on_double_click
+                    tree_node_flags |= imgui.TreeNodeFlags_.nav_left_jumps_to_parent  # Enable pressing left to jump to parent
+                    if len(node.childs) == 0:
+                        tree_node_flags |= imgui.TreeNodeFlags_.bullet | imgui.TreeNodeFlags_.leaf
+                    if selection.contains(node.uid):
+                        tree_node_flags |= imgui.TreeNodeFlags_.selected
+
+                    # Using SetNextItemStorageID() to specify storage id, so we can easily peek into
+                    # the storage holding open/close stage, using our TreeNodeGetOpen/TreeNodeSetOpen() functions.
+                    imgui.set_next_item_selection_user_data(node.uid)
+                    imgui.set_next_item_storage_id(node.uid)
+                    if imgui.tree_node_ex(node.name, tree_node_flags):
+                        for child in node.childs:
+                            ExampleTreeFuncs.draw_node(child, selection)
+                        imgui.tree_pop()
+                    elif imgui.is_item_toggled_open():
+                        ExampleTreeFuncs.tree_close_and_unselect_child_nodes(node, selection)
+
+                # When closing a node: 1) close and unselect all child nodes, 2) select parent if any child was selected.
+                # FIXME: This is currently handled by user logic but I'm hoping to eventually provide tree node
+                # features to do this automatically, e.g. a ImGuiTreeNodeFlags_AutoCloseChildNodes etc.
+                @staticmethod
+                def tree_close_and_unselect_child_nodes(node: ExampleTreeNode, selection: imgui.SelectionBasicStorage, depth: int = 0) -> int:
+                    # Recursive close (the test for depth == 0 is because we call this on a node that was just closed!)
+                    unselected_count = 1 if selection.contains(node.uid) else 0
+                    if depth == 0 or imgui.tree_node_get_open(node.uid):
+                        for child in node.childs:
+                            unselected_count += ExampleTreeFuncs.tree_close_and_unselect_child_nodes(child, selection, depth + 1)
+                        imgui.internal.tree_node_set_open(node.uid, False)
+
+                    # Select root node if any of its child was selected, otherwise unselect
+                    selection.set_item_selected(node.uid, (depth == 0 and unselected_count > 0))
+                    return unselected_count
+
+                # Apply multi-selection requests
+                @staticmethod
+                def apply_selection_requests(ms_io: imgui.MultiSelectIO, tree: ExampleTreeNode, nodes_by_uid: dict[int, ExampleTreeNode], selection: imgui.SelectionBasicStorage) -> None:
+                    for req in ms_io.requests:
+                        if req.type == imgui.SelectionRequestType.set_all:
+                            if req.selected:
+                                ExampleTreeFuncs.tree_set_all_in_open_nodes(tree, selection, req.selected)
+                            else:
+                                selection.clear()
+                        elif req.type == imgui.SelectionRequestType.set_range:
+                            first_node = nodes_by_uid[int(req.range_first_item)]
+                            last_node = nodes_by_uid[int(req.range_last_item)]
+                            node: Optional[ExampleTreeNode] = first_node
+                            while node is not None:
+                                selection.set_item_selected(node.uid, req.selected)
+                                node = ExampleTreeFuncs.tree_get_next_node_in_visible_order(node, last_node)
+
+                @staticmethod
+                def tree_set_all_in_open_nodes(node: ExampleTreeNode, selection: imgui.SelectionBasicStorage, selected: bool) -> None:
+                    if node.parent is not None:  # Root node isn't visible nor selectable in our scheme
+                        selection.set_item_selected(node.uid, selected)
+                    if node.parent is None or imgui.tree_node_get_open(node.uid):
+                        for child in node.childs:
+                            ExampleTreeFuncs.tree_set_all_in_open_nodes(child, selection, selected)
+
+                # Interpolate in *user-visible order* AND only *over opened nodes*.
+                # If you have a sequential mapping tables (e.g. generated after a filter/search pass) this would be simpler.
+                # Here the tricks are that:
+                # - we store/maintain ExampleTreeNode.index_in_parent which allows implementing a linear iterator easily, without searches, without recursion.
+                # - we call SetNextItemStorageID() before our TreeNode() calls with an ID which doesn't relate to UI stack,
+                #   making it easier to call TreeNodeGetOpen()/TreeNodeSetOpen() from any location.
+                @staticmethod
+                def tree_get_next_node_in_visible_order(curr_node: ExampleTreeNode, last_node: ExampleTreeNode) -> Optional[ExampleTreeNode]:
+                    # Reached last node
+                    if curr_node is last_node:
+                        return None
+
+                    # Recurse into childs. Query storage to tell if the node is open.
+                    if len(curr_node.childs) > 0 and imgui.tree_node_get_open(curr_node.uid):
+                        return curr_node.childs[0]
+
+                    # Next sibling, then into our own parent
+                    node: Optional[ExampleTreeNode] = curr_node
+                    while node is not None and node.parent is not None:
+                        if node.index_in_parent + 1 < len(node.parent.childs):
+                            return node.parent.childs[node.index_in_parent + 1]
+                        node = node.parent
+                    return None
+
+            if not hasattr(static, "mst_selection"):
+                static.mst_selection = imgui.SelectionBasicStorage()
+            selection = static.mst_selection
+            if demo_data.demo_tree is None:
+                demo_data.demo_tree = example_tree_create_demo_tree()  # Create tree once
+            tree = demo_data.demo_tree
+            # Our selection user data is the node uid: this dict finds the node back
+            if not hasattr(static, "mst_nodes_by_uid"):
+                static.mst_nodes_by_uid = {}
+                nodes_to_visit = [tree]
+                while nodes_to_visit:
+                    node_to_visit = nodes_to_visit.pop()
+                    static.mst_nodes_by_uid[node_to_visit.uid] = node_to_visit
+                    nodes_to_visit += node_to_visit.childs
+            imgui.text(f"Selection size: {selection.size}")
+
+            if imgui.begin_child("##Tree", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y):
+                ms_flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select2d
+                ms_io = imgui.begin_multi_select(ms_flags, selection.size, -1)
+                ExampleTreeFuncs.apply_selection_requests(ms_io, tree, static.mst_nodes_by_uid, selection)
+                for node in tree.childs:
+                    ExampleTreeFuncs.draw_node(node, selection)
+                ms_io = imgui.end_multi_select()
+                ExampleTreeFuncs.apply_selection_requests(ms_io, tree, static.mst_nodes_by_uid, selection)
+            imgui.end_child()
+
+            imgui.tree_pop()
+
+        # Advanced demonstration of BeginMultiSelect()
+        # - Showcase clipping.
+        # - Showcase deletion.
+        # - Showcase basic drag and drop.
+        # - Showcase TreeNode variant (note that tree node don't expand in the demo: supporting expanding tree nodes + clipping a separate thing).
+        # - Showcase using inside a table.
+        if imgui.tree_node("Multi-Select (advanced)"):
+            IMGUI_DEMO_MARKER("Widgets/Selection State/Multi-Select (advanced)")
+            # Options
+            WIDGET_TYPE_SELECTABLE, WIDGET_TYPE_TREE_NODE = 0, 1
+            if not hasattr(static, "msa_use_clipper"):
+                static.msa_use_clipper = True
+                static.msa_use_deletion = True
+                static.msa_use_drag_drop = True
+                static.msa_show_in_table = False
+                static.msa_show_color_button = True
+                static.msa_flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.box_select1d
+                static.msa_widget_type = WIDGET_TYPE_SELECTABLE
+
+            if imgui.tree_node("Options"):
+                if imgui.radio_button("Selectables", static.msa_widget_type == WIDGET_TYPE_SELECTABLE): static.msa_widget_type = WIDGET_TYPE_SELECTABLE
+                imgui.same_line()
+                if imgui.radio_button("Tree nodes", static.msa_widget_type == WIDGET_TYPE_TREE_NODE): static.msa_widget_type = WIDGET_TYPE_TREE_NODE
+                imgui.same_line()
+                help_marker("TreeNode() is technically supported but... using this correctly is more complicated (you need some sort of linear/random access to your tree, which is suited to advanced trees setups already implementing filters and clipper. We will work toward simplifying and demoing this.\n\nFor now the tree demo is actually a little bit meaningless because it is an empty tree with only root nodes.")
+                _, static.msa_use_clipper = imgui.checkbox("Enable clipper", static.msa_use_clipper)
+                _, static.msa_use_deletion = imgui.checkbox("Enable deletion", static.msa_use_deletion)
+                _, static.msa_use_drag_drop = imgui.checkbox("Enable drag & drop", static.msa_use_drag_drop)
+                _, static.msa_show_in_table = imgui.checkbox("Show in a table", static.msa_show_in_table)
+                _, static.msa_show_color_button = imgui.checkbox("Show color button", static.msa_show_color_button)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_SingleSelect", static.msa_flags, imgui.MultiSelectFlags_.single_select)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoSelectAll", static.msa_flags, imgui.MultiSelectFlags_.no_select_all)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoRangeSelect", static.msa_flags, imgui.MultiSelectFlags_.no_range_select)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoAutoSelect", static.msa_flags, imgui.MultiSelectFlags_.no_auto_select)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoAutoClear", static.msa_flags, imgui.MultiSelectFlags_.no_auto_clear)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoAutoClearOnReselect", static.msa_flags, imgui.MultiSelectFlags_.no_auto_clear_on_reselect)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_NoSelectOnRightClick", static.msa_flags, imgui.MultiSelectFlags_.no_select_on_right_click)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_BoxSelect1d", static.msa_flags, imgui.MultiSelectFlags_.box_select1d)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_BoxSelect2d", static.msa_flags, imgui.MultiSelectFlags_.box_select2d)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_BoxSelectNoScroll", static.msa_flags, imgui.MultiSelectFlags_.box_select_no_scroll)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ClearOnEscape", static.msa_flags, imgui.MultiSelectFlags_.clear_on_escape)
+                _, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ClearOnClickVoid", static.msa_flags, imgui.MultiSelectFlags_.clear_on_click_void)
+                changed, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ScopeWindow", static.msa_flags, imgui.MultiSelectFlags_.scope_window)
+                if changed and (static.msa_flags & imgui.MultiSelectFlags_.scope_window):
+                    static.msa_flags &= ~imgui.MultiSelectFlags_.scope_rect
+                changed, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_ScopeRect", static.msa_flags, imgui.MultiSelectFlags_.scope_rect)
+                if changed and (static.msa_flags & imgui.MultiSelectFlags_.scope_rect):
+                    static.msa_flags &= ~imgui.MultiSelectFlags_.scope_window
+                changed, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_SelectOnAuto", static.msa_flags, imgui.MultiSelectFlags_.select_on_auto)
+                if changed:
+                    static.msa_flags &= ~(imgui.MultiSelectFlags_.select_on_mask_ ^ imgui.MultiSelectFlags_.select_on_auto)
+                imgui.same_line(); help_marker("Apply selection on mouse down when clicking on unselected item, on mouse up when clicking on selected item. (Default)")
+                changed, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_SelectOnClickAlways", static.msa_flags, imgui.MultiSelectFlags_.select_on_click_always)
+                if changed:
+                    static.msa_flags &= ~(imgui.MultiSelectFlags_.select_on_mask_ ^ imgui.MultiSelectFlags_.select_on_click_always)
+                imgui.same_line(); help_marker("Prevents Drag and Drop from being used on multi-selection, but allows e.g. BoxSelect to always reselect even when clicking inside an existing selection. (Excel style behavior)")
+                changed, static.msa_flags = imgui.checkbox_flags("ImGuiMultiSelectFlags_SelectOnClickRelease", static.msa_flags, imgui.MultiSelectFlags_.select_on_click_release)
+                if changed:
+                    static.msa_flags &= ~(imgui.MultiSelectFlags_.select_on_mask_ ^ imgui.MultiSelectFlags_.select_on_click_release)
+                imgui.same_line(); help_marker("Allow dragging an unselected item without altering selection.")
+                imgui.tree_pop()
+
+            # Initialize default list with 1000 items.
+            # Use default selection.Adapter: Pass index to SetNextItemSelectionUserData(), store index in Selection
+            if not hasattr(static, "msa_items"):
+                static.msa_items = list(range(1000))
+                static.msa_selection = ExampleSelectionWithDeletion()
+                static.msa_request_deletion_from_menu = False  # Queue deletion triggered from context menu
+                static.msa_payload_items = []  # The drag and drop payload holds an id: its items stay here
+            items = static.msa_items
+            selection = static.msa_selection
+            widget_type = static.msa_widget_type
+            use_clipper = static.msa_use_clipper
+            show_in_table = static.msa_show_in_table
+
+            imgui.text(f"Selection size: {selection.size}/{len(items)}")
+
+            items_height = imgui.get_text_line_height() if widget_type == WIDGET_TYPE_TREE_NODE else imgui.get_text_line_height_with_spacing()
+            imgui.set_next_window_content_size(ImVec2(0.0, len(items) * items_height))
+            if imgui.begin_child("##Basket", ImVec2(-imgui.FLT_MIN, imgui.get_font_size() * 20), imgui.ChildFlags_.frame_style | imgui.ChildFlags_.resize_y):
+                color_button_sz = ImVec2(imgui.get_font_size(), imgui.get_font_size())
+                if widget_type == WIDGET_TYPE_TREE_NODE:
+                    imgui.push_style_var_y(imgui.StyleVar_.item_spacing, 0.0)
+
+                ms_io = imgui.begin_multi_select(static.msa_flags, selection.size, len(items))
+                selection.apply_requests(ms_io)
+
+                want_delete = (imgui.shortcut(imgui.Key.delete, imgui.InputFlags_.repeat) and (selection.size > 0)) or static.msa_request_deletion_from_menu
+                item_curr_idx_to_focus = selection.apply_deletion_pre_loop(ms_io, len(items)) if want_delete else -1
+                static.msa_request_deletion_from_menu = False
+
+                if show_in_table:
+                    if widget_type == WIDGET_TYPE_TREE_NODE:
+                        imgui.push_style_var(imgui.StyleVar_.cell_padding, ImVec2(0.0, 0.0))
+                    imgui.begin_table("##Split", 2, imgui.TableFlags_.resizable | imgui.TableFlags_.no_saved_settings | imgui.TableFlags_.no_pad_outer_x)
+                    imgui.table_setup_column("", imgui.TableColumnFlags_.width_stretch, 0.70)
+                    imgui.table_setup_column("", imgui.TableColumnFlags_.width_stretch, 0.30)
+
+                clipper = imgui.ListClipper()
+                if use_clipper:
+                    clipper.begin(len(items))
+                    if item_curr_idx_to_focus != -1:
+                        clipper.include_item_by_index(item_curr_idx_to_focus)  # Ensure focused item is not clipped.
+                    if ms_io.range_src_item != -1:
+                        clipper.include_item_by_index(int(ms_io.range_src_item))  # Ensure RangeSrc item is not clipped.
+
+                while not use_clipper or clipper.step():
+                    item_begin = clipper.display_start if use_clipper else 0
+                    item_end = clipper.display_end if use_clipper else len(items)
+                    for n in range(item_begin, item_end):
+                        if show_in_table:
+                            imgui.table_next_column()
+
+                        item_id = items[n]
+                        item_category = EXAMPLE_NAMES[item_id % len(EXAMPLE_NAMES)]
+                        label = f"Object {item_id:05d}: {item_category}"
+
+                        # IMPORTANT: for deletion refocus to work we need object ID to be stable,
+                        # aka not depend on their index in the list. Here we use our persistent item_id
+                        # instead of index to build a unique ID that will persist.
+                        # (If we used PushID(index) instead, focus wouldn't be restored correctly after deletion).
+                        imgui.push_id(item_id)
+
+                        # Emit a color button, to test that Shift+LeftArrow landing on an item that is not part
+                        # of the selection scope doesn't erroneously alter our selection.
+                        if static.msa_show_color_button:
+                            dummy_col = ((n * 0xC250B74B) & 0xFFFFFFFF) | 0xFF000000
+                            imgui.color_button("##", imgui.color_convert_u32_to_float4(dummy_col), imgui.ColorEditFlags_.no_tooltip, color_button_sz)
+                            imgui.same_line()
+
+                        # Submit item
+                        item_is_selected = selection.contains(n)
+                        item_is_open = False
+                        imgui.set_next_item_selection_user_data(n)
+                        if widget_type == WIDGET_TYPE_SELECTABLE:
+                            imgui.selectable(label, item_is_selected, imgui.SelectableFlags_.none)
+                        elif widget_type == WIDGET_TYPE_TREE_NODE:
+                            tree_node_flags = imgui.TreeNodeFlags_.span_avail_width | imgui.TreeNodeFlags_.open_on_arrow | imgui.TreeNodeFlags_.open_on_double_click
+                            if item_is_selected:
+                                tree_node_flags |= imgui.TreeNodeFlags_.selected
+                            item_is_open = imgui.tree_node_ex(label, tree_node_flags)
+
+                        # Focus (for after deletion)
+                        if item_curr_idx_to_focus == n:
+                            imgui.set_keyboard_focus_here(-1)
+
+                        # Drag and Drop
+                        if static.msa_use_drag_drop and imgui.begin_drag_drop_source():
+                            # Create payload with full selection OR single unselected item.
+                            # (the later is only possible when using ImGuiMultiSelectFlags_SelectOnClickRelease)
+                            if imgui.get_drag_drop_payload_py_id() is None:
+                                if not item_is_selected:
+                                    static.msa_payload_items = [item_id]
+                                else:
+                                    static.msa_payload_items = sorted(selection.selected_ids)
+                                imgui.set_drag_drop_payload_py_id("MULTISELECT_DEMO_ITEMS", 0)
+
+                            # Display payload content in tooltip
+                            payload_items = static.msa_payload_items
+                            if len(payload_items) == 1:
+                                imgui.text(f"Object {payload_items[0]:05d}: {EXAMPLE_NAMES[payload_items[0] % len(EXAMPLE_NAMES)]}")
+                            else:
+                                imgui.text(f"Dragging {len(payload_items)} objects")
+
+                            imgui.end_drag_drop_source()
+
+                        if widget_type == WIDGET_TYPE_TREE_NODE and item_is_open:
+                            imgui.tree_pop()
+
+                        # Right-click: context menu
+                        if imgui.begin_popup_context_item():
+                            imgui.begin_disabled(not static.msa_use_deletion or selection.size == 0)
+                            if imgui.selectable(f"Delete {selection.size} item(s)###DeleteSelected", False)[0]:
+                                static.msa_request_deletion_from_menu = True
+                            imgui.end_disabled()
+                            imgui.selectable("Close", False)
+                            imgui.end_popup()
+
+                        # Demo content within a table
+                        if show_in_table:
+                            imgui.table_next_column()
+                            imgui.set_next_item_width(-imgui.FLT_MIN)
+                            imgui.push_style_var(imgui.StyleVar_.frame_padding, ImVec2(0, 0))
+                            imgui.input_text("##NoLabel", item_category, imgui.InputTextFlags_.read_only)
+                            imgui.pop_style_var()
+
+                        imgui.pop_id()
+                    if not use_clipper:
+                        break
+
+                if show_in_table:
+                    imgui.end_table()
+                    if widget_type == WIDGET_TYPE_TREE_NODE:
+                        imgui.pop_style_var()
+
+                # Apply multi-select requests
+                ms_io = imgui.end_multi_select()
+                selection.apply_requests(ms_io)
+                if want_delete:
+                    selection.apply_deletion_post_loop(ms_io, items, item_curr_idx_to_focus)
+
+                if widget_type == WIDGET_TYPE_TREE_NODE:
+                    imgui.pop_style_var()
+            imgui.end_child()
+            imgui.tree_pop()
+
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_tabs():
+    static = show_demo_window_widgets_tabs
+    # Tabs
+    #
+    # Note: the signature of begin_tab_item is:
+    #     def begin_tab_item(
+    #             label: str, p_open: Optional[bool] = None, flags: TabItemFlags = 0
+    #     ) -> Tuple[bool, Optional[bool]]:
+    #
+    # The returned tuple contains [is_visible, p_open]
+    # So, to test if a tab_item should be displayed we need to test
+    #      imgui.begin_tab_item("Avocado")[0]
+    #
+    if imgui.tree_node("Tabs"):
+        IMGUI_DEMO_MARKER("Widgets/Tabs")
+        if imgui.tree_node("Basic"):
+            IMGUI_DEMO_MARKER("Widgets/Tabs/Basic")
+            tab_bar_flags = imgui.TabBarFlags_.none
+            if imgui.begin_tab_bar("MyTabBar", tab_bar_flags):
+                if imgui.begin_tab_item("Avocado")[0]:
+                    imgui.text("This is the Avocado tab!\nblah blah blah blah blah")
+                    imgui.end_tab_item()
+                if imgui.begin_tab_item("Broccoli")[0]:
+                    imgui.text("This is the Broccoli tab!\nblah blah blah blah blah")
+                    imgui.end_tab_item()
+                if imgui.begin_tab_item("Cucumber")[0]:
+                    imgui.text("This is the Cucumber tab!\nblah blah blah blah blah")
+                    imgui.end_tab_item()
+                imgui.end_tab_bar()
+            imgui.separator()
+            imgui.tree_pop()
+
+        if imgui.tree_node("Advanced & Close Button"):
+            IMGUI_DEMO_MARKER("Widgets/Tabs/Advanced & Close Button")
+            # Expose a couple of the available flags. In most cases, you may just call begin_tab_bar() with no flags (0).
+            if not hasattr(static, "adv_tab_bar_flags"):
+                static.adv_tab_bar_flags = imgui.TabBarFlags_.reorderable
+            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_Reorderable", static.adv_tab_bar_flags, imgui.TabBarFlags_.reorderable)
+            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_AutoSelectNewTabs", static.adv_tab_bar_flags, imgui.TabBarFlags_.auto_select_new_tabs)
+            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_TabListPopupButton", static.adv_tab_bar_flags, imgui.TabBarFlags_.tab_list_popup_button)
+            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_NoCloseWithMiddleMouseButton", static.adv_tab_bar_flags, imgui.TabBarFlags_.no_close_with_middle_mouse_button)
+            _, static.adv_tab_bar_flags = imgui.checkbox_flags("ImGuiTabBarFlags_DrawSelectedOverline", static.adv_tab_bar_flags, imgui.TabBarFlags_.draw_selected_overline)
+            static.adv_tab_bar_flags = edit_tab_bar_fitting_policy_flags(static.adv_tab_bar_flags)
+
+            # Tab Bar
+            imgui.align_text_to_frame_padding()
+            imgui.text("Opened:")
+            names = ["Artichoke", "Beetroot", "Celery", "Daikon"]
+            if not hasattr(static, "opened"):
+                static.opened = [True, True, True, True]  # Persistent user state
+            for n in range(len(static.opened)):
+                imgui.same_line()
+                _, static.opened[n] = imgui.checkbox(names[n], static.opened[n])
+
+            # Passing a bool* to begin_tab_item() is similar to passing one to begin():
+            # the underlying bool will be set to False when the tab is closed.
+            if imgui.begin_tab_bar("MyTabBar", static.adv_tab_bar_flags):
+                for n in range(len(static.opened)):
+                    if static.opened[n] and imgui.begin_tab_item(names[n], static.opened[n], imgui.TabItemFlags_.none)[0]:
+                        imgui.text("This is the %s tab!" % names[n])
+                        if n & 1:
+                            imgui.text("I am an odd tab.")
+                        imgui.end_tab_item()
+                imgui.end_tab_bar()
+            imgui.separator()
+            imgui.tree_pop()
+
+        if imgui.tree_node("TabItemButton & Leading/Trailing flags"):
+            IMGUI_DEMO_MARKER("Widgets/Tabs/TabItemButton & Leading-Trailing flags")
+            if not hasattr(static, "active_tabs"):
+                static.active_tabs = []
+            if not hasattr(static, "next_tab_id"):
+                static.next_tab_id = 0
+            if static.next_tab_id == 0:  # Initialize with some default tabs
+                for _ in range(3):
+                    static.active_tabs.append(static.next_tab_id)
+                    static.next_tab_id += 1
+
+            # TabItemButton() and Leading/Trailing flags are distinct features which we will demo together.
+            # (It is possible to submit regular tabs with Leading/Trailing flags, or TabItemButton tabs without Leading/Trailing flags...
+            # but they tend to make more sense together)
+            if not hasattr(static, "show_leading_button"):
+                static.show_leading_button = True
+            if not hasattr(static, "show_trailing_button"):
+                static.show_trailing_button = True
+            if not hasattr(static, "show_leading_trailing_tabs"):
+                static.show_leading_trailing_tabs = False
+            _, static.show_leading_button = imgui.checkbox("Show Leading TabItemButton()", static.show_leading_button)
+            _, static.show_trailing_button = imgui.checkbox("Show Trailing TabItemButton()", static.show_trailing_button)
+            _, static.show_leading_trailing_tabs = imgui.checkbox("Show Leading+Trailing TabItem()", static.show_leading_trailing_tabs)
+
+            # Expose some other flags which are useful to showcase how they interact with Leading/Trailing tabs
+            if not hasattr(static, "lead_trail_tab_bar_flags"):
+                static.lead_trail_tab_bar_flags = (
+                        imgui.TabBarFlags_.auto_select_new_tabs
+                        | imgui.TabBarFlags_.reorderable
+                        | imgui.TabBarFlags_.fitting_policy_mixed
+                )
+            static.lead_trail_tab_bar_flags = edit_tab_bar_fitting_policy_flags(static.lead_trail_tab_bar_flags)
+
+            if imgui.begin_tab_bar("MyTabBar", static.lead_trail_tab_bar_flags):
+                # Demo a Leading TabItemButton(): click the "?" button to open a menu
+                if static.show_leading_button:
+                    if imgui.tab_item_button("?", imgui.TabItemFlags_.leading | imgui.TabItemFlags_.no_tooltip):
+                        imgui.open_popup("MyHelpMenu")
+                if imgui.begin_popup("MyHelpMenu"):
+                    imgui.selectable("Hello!", False)
+                    imgui.end_popup()
+
+                # Demo Leading/Trailing Tabs
+                if static.show_leading_trailing_tabs:
+                    if imgui.begin_tab_item("Leading", None, imgui.TabItemFlags_.leading)[0]:
+                        imgui.end_tab_item()
+                    if imgui.begin_tab_item("Trailing", None, imgui.TabItemFlags_.trailing)[0]:
+                        imgui.end_tab_item()
+
+                # Demo Trailing Tabs: click the "+" button to add a new tab (in your app you may want to use a font icon instead of the "+")
+                # Note that we submit it before the regular tabs, but because of the ImGuiTabItemFlags_Trailing flag it will always appear at the end.
+                if static.show_trailing_button:
+                    if imgui.tab_item_button("+", imgui.TabItemFlags_.trailing | imgui.TabItemFlags_.no_tooltip):
+                        static.active_tabs.append(static.next_tab_id)  # Add new tab
+                        static.next_tab_id += 1
+
+                # Submit our regular tabs
+                n = 0
+                while n < len(static.active_tabs):
+                    open = True
+                    name = "%04d" % static.active_tabs[n]
+                    if imgui.begin_tab_item(name, open, imgui.TabItemFlags_.none)[0]:
+                        imgui.text("This is the %s tab!" % name)
+                        imgui.end_tab_item()
+
+                    if not open:
+                        del static.active_tabs[n]
+                    else:
+                        n += 1
+
+                imgui.end_tab_bar()
+            imgui.separator()
+            imgui.tree_pop()
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_text():
+    static = show_demo_window_widgets_text
+    if imgui.tree_node("Text"):
+        IMGUI_DEMO_MARKER("Widgets/Text")
+        if imgui.tree_node("Colorful Text"):
+            IMGUI_DEMO_MARKER("Widgets/Text/Colored Text")
+            # Shortcuts for colored text
+            imgui.text_colored(ImVec4(1.0, 0.0, 1.0, 1.0), "Pink")
+            imgui.text_colored(ImVec4(1.0, 1.0, 0.0, 1.0), "Yellow")
+            imgui.text_disabled("Disabled")
+            imgui.same_line()
+            help_marker("The TextDisabled color is stored in ImGuiStyle.")
+            imgui.tree_pop()
+
+        if imgui.tree_node("Font Size"):
+            IMGUI_DEMO_MARKER("Widgets/Text/Font Size")
+            style = imgui.get_style()
+            global_scale = style.font_scale_main * style.font_scale_dpi
+            imgui.text(f"style.FontScaleMain = {style.font_scale_main:.2f}")
+            imgui.text(f"style.FontScaleDpi = {style.font_scale_dpi:.2f}")
+            imgui.text(f"global_scale = ~{global_scale:.2f}")
+            imgui.text(f"FontSize = {imgui.get_font_size():.2f}")
+
+            imgui.separator_text("")
+            if not hasattr(static, "custom_size"): static.custom_size = 16.0
+            _, static.custom_size = imgui.slider_float("custom_size", static.custom_size, 10.0, 100.0, "%.0f")
+            imgui.text("imgui.push_font(None, custom_size)")
+            imgui.push_font(None, static.custom_size)
+            imgui.text(f"FontSize = {imgui.get_font_size():.2f} (== {static.custom_size:.2f} * global_scale)")
+            imgui.pop_font()
+
+            imgui.separator_text("")
+            if not hasattr(static, "custom_scale"): static.custom_scale = 1.0
+            _, static.custom_scale = imgui.slider_float("custom_scale", static.custom_scale, 0.5, 4.0, "%.2f")
+            imgui.text("imgui.push_font(None, style.font_size_base * custom_scale)")
+            imgui.push_font(None, style.font_size_base * static.custom_scale)
+            imgui.text(f"FontSize = {imgui.get_font_size():.2f} (== style.FontSizeBase * {static.custom_scale:.2f} * global_scale)")
+            imgui.pop_font()
+
+            imgui.separator_text("")
+            scaling = 0.5
+            while scaling <= 4.0:
+                imgui.push_font(None, style.font_size_base * scaling)
+                imgui.text(f"FontSize = {imgui.get_font_size():.2f} (== style.FontSizeBase * {scaling:.2f} * global_scale)")
+                imgui.pop_font()
+                scaling += 0.5
+
+            imgui.tree_pop()
+
+        if imgui.tree_node("Word Wrapping"):
+            IMGUI_DEMO_MARKER("Widgets/Text/Word Wrapping")
+            # Shortcuts for word-wrapped text
+            imgui.text_wrapped(
+                "This text should automatically wrap on the edge of the window. The current implementation "
+                "for text wrapping follows simple rules suitable for English and possibly other languages.")
+            imgui.spacing()
+
+            if not hasattr(static, 'wrap_width'): static.wrap_width = 200.0
+            changed, static.wrap_width = imgui.slider_float("Wrap width", static.wrap_width, -20, 600, "%.0f")
+
+            # Retrieve the draw list to render primitives
+            draw_list = imgui.get_window_draw_list()
+            for n in range(2):
+                imgui.text(f"Test paragraph {n}:")
+                pos = imgui.get_cursor_screen_pos()
+                marker_min = ImVec2(pos[0] + static.wrap_width, pos[1])
+                marker_max = ImVec2(pos[0] + static.wrap_width + 10, pos[1] + imgui.get_text_line_height())
+                imgui.push_text_wrap_pos(imgui.get_cursor_pos()[0] + static.wrap_width)
+
+                # Display wrapped text and its bounding box
+                if n == 0:
+                    imgui.text(f"The lazy dog is a good dog. This paragraph should fit within {static.wrap_width:.0f} pixels. "
+                               "Testing a 1 character word. The quick brown fox jumps over the lazy dog.")
+                else:
+                    imgui.text("aaaaaaaa bbbbbbbb, c cccccccc,dddddddd. d eeeeeeee   ffffffff. gggggggg!hhhhhhhh")
+
+                # Draw the bounding box and a marker for the wrap width
+                draw_list.add_rect(imgui.get_item_rect_min(), imgui.get_item_rect_max(), imgui.IM_COL32(255, 255, 0, 255))
+                draw_list.add_rect_filled(marker_min, marker_max, imgui.IM_COL32(255, 0, 255, 255))
+                imgui.pop_text_wrap_pos()
+
+            imgui.tree_pop()
+
+        if imgui.tree_node("UTF-8 Text"):
+            IMGUI_DEMO_MARKER("Widgets/Text/UTF-8 Text")
+            # Explanation about UTF-8 encoding
+            imgui.text_wrapped(
+                "CJK text will only appear if the font was loaded with the appropriate CJK character ranges. "
+                "Call io.Fonts->AddFontFromFileTTF() manually to load extra character ranges. "
+                "Read docs/FONTS.md for details.")
+            # Display UTF-8 encoded Japanese characters
+            imgui.text("Hiragana: かきくけこ (kakikukeko)")  # Using the actual unicode characters for clarity
+            imgui.text("Kanjis: 日本語 (nihongo)")
+
+            # Input field for UTF-8 text
+            if not hasattr(static, 'buf'): static.buf = "日本語"  # Initial buffer with UTF-8 encoded Japanese
+            _, static.buf = imgui.input_text("UTF-8 input", static.buf, 32)
+
+            imgui.tree_pop()
+
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_text_filter():
+    static = show_demo_window_widgets_text_filter
+    # Text Filter
+    if imgui.tree_node("Text Filter"):
+        IMGUI_DEMO_MARKER("Widgets/Text Filter")
+        # Helper class to easy setup a text filter.
+        # You may want to implement a more feature-full filtering scheme in your own application.
+        help_marker("Not a widget per-se, but ImGuiTextFilter is a helper to perform simple filtering on text strings.")
+        if not hasattr(static, "text_filter"): static.text_filter = imgui.TextFilter()
+        imgui.text("Filter usage:\n"
+                   "  \"\"         display all lines\n"
+                   "  xxx        display lines containing \"xxx\"\n"
+                   "  xxx yyy    display lines containing \"xxx\" and \"yyy\"\n"
+                   "  \"xxx yyy\"  display lines containing \"xxx yyy\"\n"
+                   "  xxx,yyy    display lines containing \"xxx\" or \"yyy\"\n"
+                   "  -xxx       hide lines containing \"xxx\"")
+        imgui.set_next_item_width(-imgui.FLT_MIN)
+        static.text_filter.draw_with_hint("##Filter", "Filter (incl -excl)")
+        if imgui.begin_child("##items", ImVec2(-imgui.FLT_MIN, imgui.get_text_line_height_with_spacing() * 15), imgui.ChildFlags_.frame_style):
+            lines = ["aaa1.c", "bbb1.c", "ccc1.c", "aaa2.cpp", "bbb2.cpp", "ccc2.cpp", "abc.h", "hello, world"]
+            for item in lines + EXAMPLE_NAMES:
+                if static.text_filter.pass_filter(item):
+                    imgui.text_unformatted(item)
+        imgui.end_child()
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_text_input():
+    static = show_demo_window_widgets_text_input
+    # We are using a fixed-sized buffer for simplicity here.
+    # See imgui.INPUT_TEXT_FLAGS_CALLBACK_RESIZE and the code in misc/cpp/imgui_stdlib.h
+    # for how to set up InputText() for dynamically resizing strings.
+    if imgui.tree_node("Text Input"):
+        IMGUI_DEMO_MARKER("Widgets/Text Input")
+        if imgui.tree_node("Multi-line Text Input"):
+            IMGUI_DEMO_MARKER("Widgets/Text Input/Multi-line Text Input")
+            # In Python, we don't need to define the size of the buffer upfront.
+            # We initialize a string with enough space and let Python handle the memory.
+            if not hasattr(static, 'text_input_text'):
+                static.text_input_text = (
+                    "/*\n"
+                    " The Pentium F00F bug, shorthand for F0 0F C7 C8,\n"
+                    " the hexadecimal encoding of one offending instruction,\n"
+                    " more formally, the invalid operand with locked CMPXCHG8B\n"
+                    " instruction bug, is a design flaw in the majority of\n"
+                    " Intel Pentium, Pentium MMX, and Pentium OverDrive\n"
+                    " processors (all in the P5 microarchitecture).\n"
+                    "*/\n\n"
+                    "label:\n"
+                    "\tlock cmpxchg8b eax\n"
+                )
+
+            # The flags are used to configure the behavior of the InputText widget.
+            # In Python, we can directly use the flags provided by the imgui library.
+            if not hasattr(static, 'text_input_flags'):
+                static.text_input_flags = imgui.InputTextFlags_.allow_tab_input
+            _, static.text_input_flags = imgui.checkbox_flags("ImGuiInputTextFlags_ReadOnly", static.text_input_flags, imgui.InputTextFlags_.read_only)
+            _, static.text_input_flags = imgui.checkbox_flags("ImGuiInputTextFlags_AllowTabInput", static.text_input_flags, imgui.InputTextFlags_.allow_tab_input)
+            _, static.text_input_flags = imgui.checkbox_flags("ImGuiInputTextFlags_CtrlEnterForNewLine", static.text_input_flags, imgui.InputTextFlags_.ctrl_enter_for_new_line)
+
+            # Use InputTextMultiline for a multi-line resizable input box.
+            changed, static.text_input_text = imgui.input_text_multiline("##source", static.text_input_text, ImVec2(-1, imgui.get_text_line_height() * 16), static.text_input_flags)
+            imgui.tree_pop()
+
+        if imgui.tree_node("Filtered Text Input"):
+            IMGUI_DEMO_MARKER("Widgets/Text Input/Filtered Text Input")
+            # class TextFilters:
+            #     @staticmethod
+            #     def filter_casing_swap(data):
+            #         if 'a' <= data.EventChar <= 'z':
+            #             data.EventChar = chr(ord(data.EventChar) - ord('a') + ord('A'))  # Lowercase becomes uppercase
+            #         elif 'A' <= data.EventChar <= 'Z':
+            #             data.EventChar = chr(ord(data.EventChar) + ord('a') - ord('A'))  # Uppercase becomes lowercase
+            #         return 0
+            #
+            #     @staticmethod
+            #     def filter_imgui_letters(data):
+            #         if 0 <= ord(data.EventChar) < 256 and chr(ord(data.EventChar)) in "imgui":
+            #             return 0
+            #         return 1
+
+            if not hasattr(static, "filtered_text_input_buf1"):
+                static.filtered_text_input_buf1 = ""
+            _, static.filtered_text_input_buf1 = imgui.input_text("default", static.filtered_text_input_buf1)
+
+            if not hasattr(static, "filtered_text_input_buf2"):
+                static.filtered_text_input_buf2 = ""
+            _, static.filtered_text_input_buf2 = imgui.input_text("decimal", static.filtered_text_input_buf2, flags=imgui.InputTextFlags_.chars_decimal)
+
+            if not hasattr(static, "filtered_text_input_buf3"):
+                static.filtered_text_input_buf3 = ""
+            _, static.filtered_text_input_buf3 = imgui.input_text("hexadecimal", static.filtered_text_input_buf3, flags=imgui.InputTextFlags_.chars_hexadecimal | imgui.InputTextFlags_.chars_uppercase)
+
+            if not hasattr(static, "filtered_text_input_buf4"):
+                static.filtered_text_input_buf4 = ""
+            _, static.filtered_text_input_buf4 = imgui.input_text("uppercase", static.filtered_text_input_buf4, flags=imgui.InputTextFlags_.chars_uppercase)
+
+            if not hasattr(static, "filtered_text_input_buf5"):
+                static.filtered_text_input_buf5 = ""
+            _, static.filtered_text_input_buf5 = imgui.input_text("no blank", static.filtered_text_input_buf5, flags=imgui.InputTextFlags_.chars_no_blank)
+
+            # if "filtered_text_input_buf6" not in static:
+            #     static.filtered_text_input_buf6 = ""
+            # _, static.filtered_text_input_buf6 = imgui.input_text("casing swap", static.filtered_text_input_buf6, flags=imgui.InputTextFlags_.callback_char_filter, callback=TextFilters.filter_casing_swap)
+            #
+            # if "filtered_text_input_buf7" not in static:
+            #     static.filtered_text_input_buf7 = ""
+            # _, static.filtered_text_input_buf7 = imgui.input_text("\"imgui\"", static.filtered_text_input_buf7, flags=imgui.InputTextFlags_.callback_char_filter, callback=TextFilters.filter_imgui_letters)
+
+            imgui.tree_pop()
+
+        if imgui.tree_node("Password Input"):
+            IMGUI_DEMO_MARKER("Widgets/Text Input/Password input")
+            if not hasattr(static, "password"):
+                static.password = "password123"
+
+            _, static.password = imgui.input_text("password", static.password, imgui.InputTextFlags_.password)
+            imgui.same_line(); help_marker("Display all characters as '*'.\nDisable clipboard cut and copy.\nDisable logging.")
+            _, static.password = imgui.input_text_with_hint("password (w/ hint)", "<password>", static.password, imgui.InputTextFlags_.password)
+            _, static.password = imgui.input_text("password (clear)", static.password)
+            imgui.tree_pop()
+
+        if imgui.tree_node("Completion, History, Edit Callbacks"):
+            IMGUI_DEMO_MARKER("Widgets/Text Input/Completion, History, Edit Callbacks")
+
+            if not hasattr(static, "cb_edit_count"): static.cb_edit_count = 0
+
+            def my_callback(data: imgui.InputTextCallbackData) -> int:
+                if data.event_flag == imgui.InputTextFlags_.callback_completion:
+                    data.insert_chars(data.cursor_pos, "..")
+                elif data.event_flag == imgui.InputTextFlags_.callback_history:
+                    if data.event_key == imgui.Key.up_arrow:
+                        data.delete_chars(0, data.buf_text_len)
+                        data.insert_chars(0, "Pressed Up!")
+                        data.select_all()
+                    elif data.event_key == imgui.Key.down_arrow:
+                        data.delete_chars(0, data.buf_text_len)
+                        data.insert_chars(0, "Pressed Down!")
+                        data.select_all()
+                elif data.event_flag == imgui.InputTextFlags_.callback_edit:
+                    # Toggle casing of first character
+                    if data.buf_text_len > 0:
+                        c = data.buf[0]  # type: ignore[index]
+                        if c.isalpha():
+                            # Toggle case by swapping
+                            new_c = c.swapcase()
+                            data.delete_chars(0, 1)
+                            data.insert_chars(0, new_c)
+                            data.cursor_pos = max(data.cursor_pos, 1)  # Restore cursor
+                    static.cb_edit_count += 1
+                return 0
+
+            if not hasattr(static, "cb_buf1"): static.cb_buf1 = ""
+            _, static.cb_buf1 = imgui.input_text("Completion", static.cb_buf1, imgui.InputTextFlags_.callback_completion, my_callback)
+            imgui.same_line(); help_marker(
+                "Here we append \"..\" each time Tab is pressed. "
+                "See 'Examples>Console' for a more meaningful demonstration of using this callback.")
+
+            if not hasattr(static, "cb_buf2"): static.cb_buf2 = ""
+            _, static.cb_buf2 = imgui.input_text("History", static.cb_buf2, imgui.InputTextFlags_.callback_history, my_callback)
+            imgui.same_line(); help_marker(
+                "Here we replace and select text each time Up/Down are pressed. "
+                "See 'Examples>Console' for a more meaningful demonstration of using this callback.")
+
+            if not hasattr(static, "cb_buf3"): static.cb_buf3 = ""
+            _, static.cb_buf3 = imgui.input_text("Edit", static.cb_buf3, imgui.InputTextFlags_.callback_edit, my_callback)
+            imgui.same_line(); help_marker(
+                "Here we toggle the casing of the first character on every edit + count edits.")
+            imgui.same_line(); imgui.text(f"({static.cb_edit_count})")
+
+            imgui.tree_pop()
+
+        if imgui.tree_node("Resize Callback"):
+            IMGUI_DEMO_MARKER("Widgets/Text Input/Resize Callback")
+            # In Python, strings are immutable and InputText handles resizing automatically.
+            # This section demonstrates that InputTextMultiline works with dynamic strings.
+            help_marker(
+                "In C++, using ImGuiInputTextFlags_CallbackResize to wire custom string types to InputText().\n"
+                "In Python, strings are handled automatically - no resize callback needed.")
+
+            if not hasattr(static, "resize_flags"): static.resize_flags = imgui.InputTextFlags_.none
+            _, static.resize_flags = imgui.checkbox_flags("ImGuiInputTextFlags_WordWrap", static.resize_flags, imgui.InputTextFlags_.word_wrap)
+
+            if not hasattr(static, "resize_str"): static.resize_str = ""
+            _, static.resize_str = imgui.input_text_multiline("##MyStr", static.resize_str, ImVec2(-1, imgui.get_text_line_height() * 16), static.resize_flags)
+            imgui.text(f"Size: {len(static.resize_str)}")
+            imgui.tree_pop()
+
+        if imgui.tree_node("Eliding, Alignment"):
+            IMGUI_DEMO_MARKER("Widgets/Text Input/Eliding, Alignment")
+            if not hasattr(static, "elide_buf"): static.elide_buf = "/path/to/some/folder/with/long/filename.cpp"
+            if not hasattr(static, "elide_flags"): static.elide_flags = imgui.InputTextFlags_.elide_left
+            _, static.elide_flags = imgui.checkbox_flags("ImGuiInputTextFlags_ElideLeft", static.elide_flags, imgui.InputTextFlags_.elide_left)
+            _, static.elide_buf = imgui.input_text("Path", static.elide_buf, static.elide_flags)
+            imgui.tree_pop()
+
+        if imgui.tree_node("Miscellaneous"):
+            IMGUI_DEMO_MARKER("Widgets/Text Input/Miscellaneous")
+            if not hasattr(static, "misc_buf1"): static.misc_buf1 = ""
+            if not hasattr(static, "misc_flags"): static.misc_flags = imgui.InputTextFlags_.escape_clears_all
+            changed, static.misc_flags = imgui.checkbox_flags("ImGuiInputTextFlags_EscapeClearsAll", static.misc_flags, imgui.InputTextFlags_.escape_clears_all)
+            changed, static.misc_flags = imgui.checkbox_flags("ImGuiInputTextFlags_ReadOnly", static.misc_flags, imgui.InputTextFlags_.read_only)
+            changed, static.misc_flags = imgui.checkbox_flags("ImGuiInputTextFlags_NoUndoRedo", static.misc_flags, imgui.InputTextFlags_.no_undo_redo)
+            _, static.misc_buf1 = imgui.input_text("Hello", static.misc_buf1, flags=static.misc_flags)
+            imgui.tree_pop()
+
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_tooltips():
+    static = show_demo_window_widgets_tooltips
+    if imgui.tree_node("Tooltips"):
+        IMGUI_DEMO_MARKER("Widgets/Tooltips")
+        # Tooltips are windows following the mouse. They do not take focus away.
+        imgui.separator_text("General")
+
+        # Explanation about tooltips
+        help_marker(
+            "Tooltip are typically created by using a IsItemHovered() + SetTooltip() sequence.\n\n"
+            "We provide a helper SetItemTooltip() function to perform the two with standards flags.")
+
+        # Set a button and a basic tooltip
+        imgui.button("Basic")
+        imgui.set_item_tooltip("I am a tooltip")
+
+        # Set a button and a more complex tooltip with additional contents
+        imgui.button("Fancy")
+        if imgui.begin_item_tooltip():
+            imgui.text("I am a fancy tooltip")
+            static.arr = [0.6, 0.1, 1.0, 0.5, 0.92, 0.1, 0.2] if not hasattr(static, 'arr') else static.arr
+            imgui.plot_lines("Curve", np.array(static.arr, np.float32))
+            imgui.text(f"Sin(time) = {math.sin(imgui.get_time())}")
+            imgui.end_tooltip()
+
+        imgui.separator_text("Always On")
+
+        # Showcase NOT relying on IsItemHovered() to emit a tooltip.
+        # Here the tooltip is always emitted when 'always_on' is true.
+        if not hasattr(static, 'always_on'): static.always_on = 0
+        if imgui.radio_button("Off", static.always_on == 0): static.always_on = 0
+        imgui.same_line()
+        if imgui.radio_button("Always On (Simple)", static.always_on == 1): static.always_on = 1
+        imgui.same_line()
+        if imgui.radio_button("Always On (Advanced)", static.always_on == 2): static.always_on = 2
+
+        if static.always_on == 1:
+            imgui.set_tooltip("I am following you around.")
+        elif static.always_on == 2 and imgui.begin_tooltip():
+            imgui.progress_bar(math.sin(imgui.get_time()) * 0.5 + 0.5, ImVec2(imgui.get_font_size() * 25, 0.0))
+            imgui.end_tooltip()
+
+        # Custom tooltip behavior
+        imgui.separator_text("Custom")
+
+        help_marker(
+            "Passing ImGuiHoveredFlags_ForTooltip to IsItemHovered() is the preferred way to standardize "
+            "tooltip activation details across your application. You may however decide to use custom "
+            "flags for a specific tooltip instance.")
+
+        # Manual tooltip emission example
+        imgui.button("Manual")
+        if imgui.is_item_hovered(imgui.HoveredFlags_.for_tooltip):
+            imgui.set_tooltip("I am a manually emitted tooltip.")
+
+        # No delay tooltip example
+        imgui.button("DelayNone")
+        if imgui.is_item_hovered(imgui.HoveredFlags_.delay_none):
+            imgui.set_tooltip("I am a tooltip with no delay.")
+
+        # Short delay tooltip example
+        imgui.button("DelayShort")
+        if imgui.is_item_hovered(imgui.HoveredFlags_.delay_short | imgui.HoveredFlags_.no_shared_delay):
+            imgui.set_tooltip(f"I am a tooltip with a short delay ({imgui.get_style().hover_delay_short:.2f} sec).")
+
+        imgui.button("DelayLong")
+        if imgui.is_item_hovered(imgui.HoveredFlags_.delay_normal | imgui.HoveredFlags_.no_shared_delay):
+            imgui.set_tooltip(f"I am a tooltip with a long delay ({imgui.get_style().hover_delay_normal:.2f} sec).")
+
+        imgui.button("Stationary")
+        if imgui.is_item_hovered(imgui.HoveredFlags_.stationary):
+            imgui.set_tooltip("I am a tooltip requiring mouse to be stationary before activating.")
+
+        # Tooltips can also be shown for disabled items
+        imgui.begin_disabled()
+        imgui.button("Disabled item")
+        imgui.end_disabled()
+        if imgui.is_item_hovered(imgui.HoveredFlags_.for_tooltip):
+            imgui.set_tooltip("I am a a tooltip for a disabled item.")
+
+        # Close the tree node for "Tooltips"
+        imgui.tree_pop()
+
+    # Testing ImGuiOnceUponAFrame helper.
+    #static ImGuiOnceUponAFrame once;
+    #for (int i = 0; i < 5; i++)
+    #    if (once)
+    #        ImGui::Text("This will be displayed only once.");
+
+
+def show_demo_window_widgets_tree_nodes():
+    static = show_demo_window_widgets_tree_nodes
+    if imgui.tree_node("Tree Nodes"):
+        IMGUI_DEMO_MARKER("Widgets/Tree Nodes")
+        # See see "Examples -> Property Editor" (show_example_app_property_editor() function) for a fancier, data-driven tree.
+        if imgui.tree_node("Basic Trees"):
+            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Basic Trees")
+            for i in range(5):
+                # Use SetNextItemOpen() so set the default state of a node to be open. We could
+                # also use TreeNodeEx() with the ImGuiTreeNodeFlags_DefaultOpen flag to achieve the same thing!
+                if i == 0:
+                    imgui.set_next_item_open(True, imgui.Cond_.once)
+
+                # Here we use PushID() to generate a unique base ID, and then the "" used as TreeNode id won't conflict.
+                imgui.push_id(i)
+                if imgui.tree_node("", f"Child {i}"):
+                    imgui.text("blah blah")
+                    imgui.same_line()
+                    if imgui.small_button("button"):
+                        pass
+                    imgui.tree_pop()
+                imgui.pop_id()
+            imgui.tree_pop()
+
+        if imgui.tree_node("Hierarchy Lines"):
+            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Hierarchy Lines")
+            if not hasattr(static, "tree_lines_flags"):
+                static.tree_lines_flags = imgui.TreeNodeFlags_.draw_lines_full | imgui.TreeNodeFlags_.default_open
+            help_marker("Default option for DrawLinesXXX is stored in style.TreeLinesFlags")
+            _, static.tree_lines_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesNone", static.tree_lines_flags, imgui.TreeNodeFlags_.draw_lines_none)
+            _, static.tree_lines_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesFull", static.tree_lines_flags, imgui.TreeNodeFlags_.draw_lines_full)
+            _, static.tree_lines_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesToNodes", static.tree_lines_flags, imgui.TreeNodeFlags_.draw_lines_to_nodes)
+
+            if imgui.tree_node_ex("Parent", static.tree_lines_flags):
+                if imgui.tree_node_ex("Child 1", static.tree_lines_flags):
+                    imgui.button("Button for Child 1")
+                    imgui.tree_pop()
+                if imgui.tree_node_ex("Child 2", static.tree_lines_flags):
+                    imgui.button("Button for Child 2")
+                    imgui.tree_pop()
+                imgui.text("Remaining contents")
+                imgui.text("Remaining contents")
+                imgui.tree_pop()
+
+            imgui.tree_pop()
+
+        if imgui.tree_node("Clipping Large Trees"):
+            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Clipping Large Trees")
+            imgui.text_wrapped(
+                "- Using ImGuiListClipper with trees is a less easy than on arrays or grids.\n"
+                "- Refer to 'Demo->Examples->Property Editor' for an example of how to do that.\n"
+                "- Discuss in #3823")
+            imgui.tree_pop()
+
+        if imgui.tree_node("Selectable Nodes"):
+            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Selectable Nodes")
+            help_marker(
+                "Manually implemented selectable nodes.\n"
+                "Click to select, Ctrl+Click to toggle, click on arrows or double-click to open.\n\n"
+                "You may also use the multi-select API (see 'Demo->Widgets->Selection State & Multi-Select') for more advanced multi-selection features.")
+
+            # Hold in 'selection_mask' a simple representation of what may be user-side selection state.
+            # - You may retain selection state inside or outside your objects in whatever format you see fit.
+            #   You may use ImGuiSelectionBasicStorage which is conceptually close to a set<> of identifiers.
+            # - We record which node was clicked and then apply selection at the end of the loop.
+            # - This is a manual and simplified reimplementation of multi-selection, which the full
+            #   BeginMultiSelect() API implements better, but which is not trivial to wire for trees.
+            if not hasattr(static, "selection_mask"):
+                static.selection_mask = 0x00
+            node_clicked_idx = -1
+            for node_n in range(6):
+                # Disable the default "open on single-click behavior" + set Selected flag according to our selection.
+                # To alter selection we use if 'IsItemClicked() && !IsItemToggledOpen()', so clicking on an arrow doesn't alter selection.
+                # In a BeginMultiSelect()/EndMultiSelect() we could use IsItemToggledSelection() but here we reimplement and use our own logic.
+                flags = imgui.TreeNodeFlags_.open_on_arrow | imgui.TreeNodeFlags_.open_on_double_click | imgui.TreeNodeFlags_.span_avail_width
+                if static.selection_mask & (1 << node_n):
+                    flags |= imgui.TreeNodeFlags_.selected
+
+                is_open = imgui.tree_node_ex(str(node_n), flags, f"Selectable Node {node_n}")
+                if imgui.is_item_clicked() and not imgui.is_item_toggled_open():
+                    node_clicked_idx = node_n
+                if is_open:
+                    imgui.bullet_text("<Node contents here>")
+                    imgui.tree_pop()
+            if node_clicked_idx != -1:
+                # Update selection state (process outside of tree loop to avoid visual inconsistencies during the clicking frame)
+                if imgui.get_io().key_ctrl:
+                    static.selection_mask ^= (1 << node_clicked_idx)  # Ctrl+Click to toggle
+                else:  # Depending on selection behavior you want, may want to preserve selection when clicking on item that is part of the selection
+                    static.selection_mask = (1 << node_clicked_idx)  # Click to single-select
+            imgui.tree_pop()
+
+        if imgui.tree_node("Advanced"):
+            IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Advanced")
+            if not hasattr(static, "base_flags"):
+                static.base_flags = imgui.TreeNodeFlags_.open_on_arrow | imgui.TreeNodeFlags_.open_on_double_click | imgui.TreeNodeFlags_.span_avail_width
+                static.align_label_with_current_x_position = False
+                static.use_drag_and_drop = False
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_OpenOnArrow", static.base_flags, imgui.TreeNodeFlags_.open_on_arrow)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_OpenOnDoubleClick", static.base_flags, imgui.TreeNodeFlags_.open_on_double_click)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanAvailWidth", static.base_flags, imgui.TreeNodeFlags_.span_avail_width); imgui.same_line(); help_marker("Extend hit area to all available width instead of allowing more items to be laid out after the node.")
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanFullWidth", static.base_flags, imgui.TreeNodeFlags_.span_full_width)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanLabelWidth", static.base_flags, imgui.TreeNodeFlags_.span_label_width); imgui.same_line(); help_marker("Reduce hit area to the text label and a bit of margin.")
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_SpanAllColumns", static.base_flags, imgui.TreeNodeFlags_.span_all_columns); imgui.same_line(); help_marker("For use in Tables only.")
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_AllowOverlap", static.base_flags, imgui.TreeNodeFlags_.allow_overlap)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_Framed", static.base_flags, imgui.TreeNodeFlags_.framed); imgui.same_line(); help_marker("Draw frame with background (e.g. for CollapsingHeader)")
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_FramePadding", static.base_flags, imgui.TreeNodeFlags_.frame_padding)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_NavLeftJumpsToParent", static.base_flags, imgui.TreeNodeFlags_.nav_left_jumps_to_parent)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_Bullet", static.base_flags, imgui.TreeNodeFlags_.bullet)
+
+            help_marker("Default option for DrawLinesXXX is stored in style.TreeLinesFlags")
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesNone", static.base_flags, imgui.TreeNodeFlags_.draw_lines_none)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesFull", static.base_flags, imgui.TreeNodeFlags_.draw_lines_full)
+            _, static.base_flags = imgui.checkbox_flags("ImGuiTreeNodeFlags_DrawLinesToNodes", static.base_flags, imgui.TreeNodeFlags_.draw_lines_to_nodes)
+
+            _, static.align_label_with_current_x_position = imgui.checkbox("Align label with current X position", static.align_label_with_current_x_position)
+            _, static.use_drag_and_drop = imgui.checkbox("Make Tree Nodes as drag & drop sources", static.use_drag_and_drop)
+            if static.align_label_with_current_x_position:
+                imgui.unindent(imgui.get_tree_node_to_label_spacing())
+
+            for node_n in range(6):
+                node_flags = static.base_flags
+                if node_n < 3:
+                    # Items 0..2 are Tree Node
+                    is_open = imgui.tree_node_ex(str(node_n), node_flags, f"Selectable Node {node_n}")
+                    if static.use_drag_and_drop and imgui.begin_drag_drop_source():
+                        imgui.set_drag_drop_payload_py_id("MY_TREENODE_PAYLOAD_TYPE", 0)
+                        imgui.text("This is a drag and drop source")
+                        imgui.end_drag_drop_source()
+                    if static.base_flags & imgui.TreeNodeFlags_.span_label_width:
+                        imgui.same_line()
+                        imgui.small_button("more")  # Additional inline button to help demonstrate SpanLabelWidth.
+                    if is_open:
+                        imgui.bullet_text("Blah blah\nBlah Blah")
+                        imgui.same_line()
+                        imgui.small_button("Button")
+                        imgui.tree_pop()
+                else:
+                    # Items 3..5 are Tree Leaves
+                    # The only reason we use TreeNode at all is to allow selection of the leaf. Otherwise we can
+                    # use BulletText() or advance the cursor by GetTreeNodeToLabelSpacing() and call Text().
+                    node_flags |= imgui.TreeNodeFlags_.leaf | imgui.TreeNodeFlags_.no_tree_push_on_open  # ImGuiTreeNodeFlags_Bullet
+                    imgui.tree_node_ex(str(node_n), node_flags, f"Selectable Leaf {node_n}")
+                    if static.use_drag_and_drop and imgui.begin_drag_drop_source():
+                        imgui.set_drag_drop_payload_py_id("MY_TREENODE_PAYLOAD_TYPE", 0)
+                        imgui.text("This is a drag and drop source")
+                        imgui.end_drag_drop_source()
+                    if static.base_flags & imgui.TreeNodeFlags_.span_label_width:
+                        imgui.same_line()
+                        imgui.small_button("more")  # Additional inline button to help demonstrate SpanLabelWidth.
+            if static.align_label_with_current_x_position:
+                imgui.indent(imgui.get_tree_node_to_label_spacing())
+            imgui.tree_pop()
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets_vertical_sliders():
+    static = show_demo_window_widgets_vertical_sliders
+    # Vertical Sliders
+    if imgui.tree_node("Vertical Sliders"):
+        IMGUI_DEMO_MARKER("Widgets/Vertical Sliders")
+
+        style = imgui.get_style()
+        slider_sz = ImVec2(imgui.get_frame_height(), imgui.get_frame_height() * 9)
+
+        imgui.push_style_var_x(imgui.StyleVar_.item_spacing, float(int(style.item_spacing.x * 0.5)))
+        imgui.push_style_var(imgui.StyleVar_.frame_rounding, float(int(slider_sz.x * 0.25)))
+        imgui.push_style_var(imgui.StyleVar_.grab_rounding, float(int(slider_sz.x * 0.25)))
+        spacing = style.item_spacing.x
+
+        if not hasattr(static, "sliderv_int_value"): static.sliderv_int_value = 0
+        _, static.sliderv_int_value = imgui.v_slider_int("##int", slider_sz, static.sliderv_int_value, 0, 5)
+        imgui.same_line()
+
+        if not hasattr(static, "sliderv_values"): static.sliderv_values = [0.0, 0.60, 0.35, 0.9, 0.70, 0.20, 0.0]
+        imgui.push_id("set1")
+        for i in range(7):
+            if i > 0:
+                imgui.same_line()
+            imgui.push_id(i)
+            imgui.push_style_color(imgui.Col_.frame_bg, imgui.ImColor.hsv(i / 7.0, 0.5, 0.5).value)
+            imgui.push_style_color(imgui.Col_.frame_bg_hovered, imgui.ImColor.hsv(i / 7.0, 0.6, 0.5).value)
+            imgui.push_style_color(imgui.Col_.frame_bg_active, imgui.ImColor.hsv(i / 7.0, 0.7, 0.5).value)
+            imgui.push_style_color(imgui.Col_.slider_grab, imgui.ImColor.hsv(i / 7.0, 0.8, 0.7).value)
+            imgui.push_style_color(imgui.Col_.slider_grab_active, imgui.ImColor.hsv(i / 7.0, 0.9, 0.9).value)
+            _, static.sliderv_values[i] = imgui.v_slider_float("##v", slider_sz, static.sliderv_values[i], 0.0, 1.0, "")
+            if imgui.is_item_active() or imgui.is_item_hovered():
+                imgui.set_tooltip("%.3f" % static.sliderv_values[i])
+            imgui.pop_style_color(5)
+            imgui.pop_id()
+        imgui.pop_id()
+
+        imgui.same_line()
+        imgui.push_id("set2")
+        if not hasattr(static, "sliderv_values2"): static.sliderv_values2 = [0.20, 0.80, 0.40, 0.25]
+        rows = 3
+        slider_size_small = ImVec2(slider_sz.x, float(int((slider_sz.y - (rows - 1) * spacing) / rows)))
+        for nx in range(4):
+            if nx > 0:
+                imgui.same_line()
+            imgui.begin_group()
+            for ny in range(rows):
+                imgui.push_id(nx * rows + ny)
+                _, static.sliderv_values2[nx] = imgui.v_slider_float("##v", slider_size_small, static.sliderv_values2[nx], 0.0, 1.0, "")
+                if imgui.is_item_active() or imgui.is_item_hovered():
+                    imgui.set_tooltip("%.3f" % static.sliderv_values2[nx])
+                imgui.pop_id()
+            imgui.end_group()
+        imgui.pop_id()
+
+        imgui.same_line()
+        imgui.push_id("set3")
+        for i in range(4):
+            if i > 0:
+                imgui.same_line()
+            imgui.push_id(i)
+            imgui.push_style_var(imgui.StyleVar_.grab_min_size, slider_sz.y * 0.25)
+            _, static.sliderv_values[i] = imgui.v_slider_float("##v", ImVec2(slider_sz.x * 2.0, slider_sz.y), static.sliderv_values[i], 0.0, 1.0, "%.2f\nsec")
+            imgui.pop_style_var()
+            imgui.pop_id()
+        imgui.pop_id()
+
+        imgui.pop_style_var(3)
+        imgui.tree_pop()
+
+
+def show_demo_window_widgets(demo_data: ImGuiDemoWindowData):
+    if not imgui.collapsing_header("Widgets"):
+        return
+    # IMGUI_DEMO_MARKER("Widgets")
+
+    disable_all = demo_data.disable_sections  # The Checkbox for that is inside the "Disabled" section at the bottom
+    override_liveedit = demo_data.live_edit_override
+    if disable_all:
+        imgui.begin_disabled()
+    if override_liveedit:
+        imgui.push_item_flag(imgui.ItemFlags_.live_edit_on_input_text, (demo_data.live_edit_flags & imgui.ItemFlags_.live_edit_on_input_text) != 0)
+        imgui.push_item_flag(imgui.ItemFlags_.live_edit_on_input_scalar, (demo_data.live_edit_flags & imgui.ItemFlags_.live_edit_on_input_scalar) != 0)
+
+    show_demo_window_widgets_basic()
+    show_demo_window_widgets_bullets()
+    show_demo_window_widgets_collapsing_headers()
+    show_demo_window_widgets_combo_boxes()
+    show_demo_window_widgets_color_and_pickers()
+    show_demo_window_widgets_data_types()
+
+    if disable_all:
+        imgui.end_disabled()
+    show_demo_window_widgets_disable_blocks(demo_data)
+    if disable_all:
+        imgui.begin_disabled()
+
+    show_demo_window_widgets_drag_and_drop()
+    show_demo_window_widgets_drags_and_sliders()
+    show_demo_window_widgets_fonts()
+    show_demo_window_widgets_images()
+    show_demo_window_widgets_list_boxes()
+    show_demo_window_widgets_live_edit(demo_data)
+    show_demo_window_widgets_mixed_values()
+    show_demo_window_widgets_multi_components()
+    show_demo_window_widgets_plotting()
+    show_demo_window_widgets_progress_bars()
+    show_demo_window_widgets_querying_statuses()
+    show_demo_window_widgets_selectables()
+    show_demo_window_widgets_selection_and_multi_select(demo_data)
+    show_demo_window_widgets_tabs()
+    show_demo_window_widgets_text()
+    show_demo_window_widgets_text_filter()
+    show_demo_window_widgets_text_input()
+    show_demo_window_widgets_tooltips()
+    show_demo_window_widgets_tree_nodes()
+    show_demo_window_widgets_vertical_sliders()
+
     if override_liveedit:
         imgui.pop_item_flag()
         imgui.pop_item_flag()
-    if static.disable_all:
+    if disable_all:
         imgui.end_disabled()
 
 
@@ -4053,276 +4716,6 @@ def show_demo_window_popups():
             imgui.end_menu()
         imgui.separator()
         imgui.tree_pop()
-
-
-def show_demo_window_inputs():
-    if imgui.collapsing_header("Inputs & Focus"):
-        io = imgui.get_io()
-
-        # Display inputs submitted to ImGuiIO
-        IMGUI_DEMO_MARKER("Inputs & Focus/Inputs")
-        imgui.set_next_item_open(True, imgui.Cond_.once)
-        if imgui.tree_node("Inputs"):
-            help_marker(
-                "This is a simplified view. See more detailed input state:\n"
-                "- in 'Tools->Metrics/Debugger->Inputs'.\n"
-                "- in 'Tools->Debug Log->IO'.")
-            if imgui.is_mouse_pos_valid():
-                imgui.text("Mouse pos: (%g, %g)" % (io.mouse_pos.x, io.mouse_pos.y))
-            else:
-                imgui.text("Mouse pos: <INVALID>")
-            imgui.text("Mouse delta: (%g, %g)" % (io.mouse_delta.x, io.mouse_delta.y))
-            imgui.text("Mouse down:")
-            for i in range(len(io.mouse_down)):
-                if imgui.is_mouse_down(i):
-                    imgui.same_line()
-                    imgui.text("b%d (%.02f secs)" % (i, io.mouse_down_duration[i]))
-            imgui.text("Mouse wheel: %.1f" % io.mouse_wheel)
-            imgui.tree_pop()
-
-        # Display ImGuiIO output flags
-        IMGUI_DEMO_MARKER("Inputs & Focus/Outputs")
-        imgui.set_next_item_open(True, imgui.Cond_.once)
-        if imgui.tree_node("Outputs"):
-            help_marker(
-                "The value of io.WantCaptureMouse and io.WantCaptureKeyboard are normally set by Dear ImGui "
-                "to instruct your application of how to route inputs. Typically, when a value is true, it means "
-                "Dear ImGui wants the corresponding inputs and we expect the underlying application to ignore them.\n\n"
-                "The most typical case is: when hovering a window, Dear ImGui set io.WantCaptureMouse to true, "
-                "and underlying application should ignore mouse inputs (in practice there are many and more subtle "
-                "rules leading to how those flags are set).")
-            imgui.text("io.WantCaptureMouse: %d" % io.want_capture_mouse)
-            imgui.text("io.WantCaptureMouseUnlessPopupClose: %d" % io.want_capture_mouse_unless_popup_close)
-            imgui.text("io.WantCaptureKeyboard: %d" % io.want_capture_keyboard)
-            imgui.text("io.WantTextInput: %d" % io.want_text_input)
-            imgui.text("io.WantSetMousePos: %d" % io.want_set_mouse_pos)
-            imgui.text("io.NavActive: %d, io.NavVisible: %d" % (io.nav_active, io.nav_visible))
-
-            if imgui.tree_node("WantCapture override"):
-                IMGUI_DEMO_MARKER("Inputs & Focus/Outputs/WantCapture override")
-                help_marker(
-                    "Hovering the colored canvas will override io.WantCaptureXXX fields.\n"
-                    "Notice how normally (when set to none), the value of io.WantCaptureKeyboard would be false when hovering and true when clicking.")
-                capture_override_mouse = -1
-                capture_override_keyboard = -1
-                capture_override_desc = ["None", "Set to false", "Set to true"]
-                imgui.set_next_item_width(imgui.get_font_size() * 15)
-                imgui.slider_int("SetNextFrameWantCaptureMouse() on hover", capture_override_mouse, -1, +1, capture_override_desc[capture_override_mouse + 1], imgui.SliderFlags_.always_clamp)
-                imgui.set_next_item_width(imgui.get_font_size() * 15)
-                imgui.slider_int("SetNextFrameWantCaptureKeyboard() on hover", capture_override_keyboard, -1, +1, capture_override_desc[capture_override_keyboard + 1], imgui.SliderFlags_.always_clamp)
-
-                ref_sz = imgui.get_frame_height() * 4.0
-                imgui.color_button("##panel", ImVec4(0.7, 0.1, 0.7, 1.0), imgui.ColorEditFlags_.no_tooltip | imgui.ColorEditFlags_.no_drag_drop, ImVec2(ref_sz, ref_sz)) # Dummy item
-                if imgui.is_item_hovered() and capture_override_mouse != -1:
-                    imgui.set_next_frame_want_capture_mouse(capture_override_mouse == 1)
-                if imgui.is_item_hovered() and capture_override_keyboard != -1:
-                    imgui.set_next_frame_want_capture_keyboard(capture_override_keyboard == 1)
-
-                imgui.tree_pop()
-            imgui.tree_pop()
-
-        if imgui.tree_node("Shortcuts"):
-            IMGUI_DEMO_MARKER("Inputs & Focus/Shortcuts")
-            static = show_demo_window_inputs
-            if not hasattr(static, "sc_route_options"):
-                static.sc_route_options = imgui.InputFlags_.repeat
-                static.sc_route_type = imgui.InputFlags_.route_focused
-                static.sc_f = 0.5
-
-            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_Repeat", static.sc_route_options, imgui.InputFlags_.repeat)
-            if imgui.radio_button("ImGuiInputFlags_RouteActive", static.sc_route_type == imgui.InputFlags_.route_active):
-                static.sc_route_type = imgui.InputFlags_.route_active
-            if imgui.radio_button("ImGuiInputFlags_RouteFocused (default)", static.sc_route_type == imgui.InputFlags_.route_focused):
-                static.sc_route_type = imgui.InputFlags_.route_focused
-            imgui.indent()
-            imgui.begin_disabled(static.sc_route_type != imgui.InputFlags_.route_focused)
-            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteOverActive##0", static.sc_route_options, imgui.InputFlags_.route_over_active)
-            imgui.end_disabled()
-            imgui.unindent()
-            if imgui.radio_button("ImGuiInputFlags_RouteGlobal", static.sc_route_type == imgui.InputFlags_.route_global):
-                static.sc_route_type = imgui.InputFlags_.route_global
-            imgui.indent()
-            imgui.begin_disabled(static.sc_route_type != imgui.InputFlags_.route_global)
-            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteOverFocused", static.sc_route_options, imgui.InputFlags_.route_over_focused)
-            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteOverActive", static.sc_route_options, imgui.InputFlags_.route_over_active)
-            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteUnlessBgFocused", static.sc_route_options, imgui.InputFlags_.route_unless_bg_focused)
-            imgui.end_disabled()
-            imgui.unindent()
-            if imgui.radio_button("ImGuiInputFlags_RouteAlways", static.sc_route_type == imgui.InputFlags_.route_always):
-                static.sc_route_type = imgui.InputFlags_.route_always
-            flags = static.sc_route_type | static.sc_route_options
-            if static.sc_route_type != imgui.InputFlags_.route_global:
-                flags &= ~(imgui.InputFlags_.route_over_focused | imgui.InputFlags_.route_over_active | imgui.InputFlags_.route_unless_bg_focused)
-
-            imgui.separator_text("Using SetNextItemShortcut()")
-            imgui.text("Ctrl+S")
-            imgui.set_next_item_shortcut(imgui.Key.mod_ctrl | imgui.Key.s, flags | imgui.InputFlags_.tooltip)
-            imgui.button("Save")
-            imgui.text("Alt+F")
-            imgui.set_next_item_shortcut(imgui.Key.mod_alt | imgui.Key.f, flags | imgui.InputFlags_.tooltip)
-            _, static.sc_f = imgui.slider_float("Factor", static.sc_f, 0.0, 1.0)
-
-            imgui.separator_text("Using Shortcut()")
-            line_height = imgui.get_text_line_height_with_spacing()
-            key_chord = imgui.Key.mod_ctrl | imgui.Key.a
-
-            imgui.text("Ctrl+A")
-            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
-
-            imgui.push_style_color(imgui.Col_.child_bg, imgui.ImVec4(1.0, 0.0, 1.0, 0.1))
-
-            imgui.begin_child("WindowA", ImVec2(-imgui.FLT_MIN, line_height * 14), True)
-            imgui.text("Press Ctrl+A and see who receives it!")
-            imgui.separator()
-
-            imgui.text("(in WindowA)")
-            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
-
-            # Dummy child is not claiming the route
-            imgui.begin_child("ChildD", ImVec2(-imgui.FLT_MIN, line_height * 4), True)
-            imgui.text("(in ChildD: not using same Shortcut)")
-            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}")
-            imgui.end_child()
-
-            # Child window polling for Ctrl+A
-            imgui.begin_child("ChildE", ImVec2(-imgui.FLT_MIN, line_height * 4), True)
-            imgui.text("(in ChildE: using same Shortcut)")
-            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
-            imgui.end_child()
-
-            # In a popup
-            if imgui.button("Open Popup"):
-                imgui.open_popup("PopupF")
-            if imgui.begin_popup("PopupF"):
-                imgui.text("(in PopupF)")
-                imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
-                imgui.end_popup()
-            imgui.end_child()
-            imgui.pop_style_color()
-
-            imgui.tree_pop()
-
-        # Display mouse cursors
-        if imgui.tree_node("Mouse Cursors"):
-            IMGUI_DEMO_MARKER("Inputs & Focus/Mouse Cursors")
-            mouse_cursors_names = ["Arrow", "TextInput", "ResizeAll", "ResizeNS", "ResizeEW", "ResizeNESW", "ResizeNWSE", "Hand", "Wait", "Progress", "NotAllowed"]
-
-            current = imgui.get_mouse_cursor()
-            cursor_name = mouse_cursors_names[current] if 0 <= current < len(mouse_cursors_names) else "N/A"
-            imgui.text(f"Current mouse cursor = {current}: {cursor_name}")
-            imgui.begin_disabled(True)
-            imgui.checkbox_flags("io.BackendFlags: HasMouseCursors", io.backend_flags, imgui.BackendFlags_.has_mouse_cursors)
-            imgui.end_disabled()
-
-            imgui.text("Hover to see mouse cursors:")
-            imgui.same_line()
-            help_marker(
-                "Your application can render a different mouse cursor based on what ImGui::GetMouseCursor() returns. "
-                "If software cursor rendering (io.MouseDrawCursor) is set ImGui will draw the right cursor for you, "
-                "otherwise your backend needs to handle it.")
-            for i in range(len(mouse_cursors_names)):
-                label = f"Mouse cursor {i}: {mouse_cursors_names[i]}"
-                imgui.bullet()
-                imgui.selectable(label, False)
-                if imgui.is_item_hovered():
-                    imgui.set_mouse_cursor(i)
-            imgui.tree_pop()
-
-        if imgui.tree_node("Tabbing"):
-            IMGUI_DEMO_MARKER("Inputs & Focus/Tabbing")
-            imgui.text("Use TAB/SHIFT+TAB to cycle through keyboard editable fields.")
-            buf = "hello"
-            imgui.input_text("1", buf)
-            imgui.input_text("2", buf)
-            imgui.input_text("3", buf)
-            imgui.push_tab_stop(False)
-            imgui.input_text("4 (tab skip)", buf)
-            imgui.same_line()
-            help_marker("Item won't be cycled through when using TAB or Shift+Tab.")
-            imgui.pop_tab_stop()
-            imgui.input_text("5", buf)
-            imgui.tree_pop()
-
-        if imgui.tree_node("Focus from code"):
-            IMGUI_DEMO_MARKER("Inputs & Focus/Focus from code")
-            focus_1 = imgui.button("Focus on 1")
-            imgui.same_line()
-            focus_2 = imgui.button("Focus on 2")
-            imgui.same_line()
-            focus_3 = imgui.button("Focus on 3")
-            has_focus = 0
-            buf = "click on a button to set focus"
-
-            if focus_1:
-                imgui.set_keyboard_focus_here()
-            imgui.input_text("1", buf)
-            if imgui.is_item_active():
-                has_focus = 1
-
-            if focus_2:
-                imgui.set_keyboard_focus_here()
-            imgui.input_text("2", buf)
-            if imgui.is_item_active():
-                has_focus = 2
-
-            imgui.push_tab_stop(False)
-            if focus_3:
-                imgui.set_keyboard_focus_here()
-            imgui.input_text("3 (tab skip)", buf)
-            if imgui.is_item_active():
-                has_focus = 3
-            imgui.same_line()
-            help_marker("Item won't be cycled through when using TAB or Shift+Tab.")
-            imgui.pop_tab_stop()
-
-            if has_focus:
-                imgui.text("Item with focus: %d" % has_focus)
-            else:
-                imgui.text("Item with focus: <none>")
-
-            # Use >= 0 parameter to SetKeyboardFocusHere() to focus an upcoming item
-            f3 = [0.0, 0.0, 0.0]
-            focus_ahead = -1
-            if imgui.button("Focus on X"):
-                focus_ahead = 0
-            imgui.same_line()
-            if imgui.button("Focus on Y"):
-                focus_ahead = 1
-            imgui.same_line()
-            if imgui.button("Focus on Z"):
-                focus_ahead = 2
-            if focus_ahead != -1:
-                imgui.set_keyboard_focus_here(focus_ahead)
-            imgui.slider_float3("Float3", f3, 0.0, 1.0)
-
-            imgui.text_wrapped("NB: Cursor & selection are preserved when refocusing last used item in code.")
-            imgui.tree_pop()
-
-        if imgui.tree_node("Dragging"):
-            IMGUI_DEMO_MARKER("Inputs & Focus/Dragging")
-            imgui.text_wrapped("You can use imgui.get_mouse_drag_delta(0) to query for the dragged amount on any widget.")
-            for button in range(3):
-                imgui.text("IsMouseDragging(%d):" % button)
-                imgui.text("  w/ default threshold: %d," % imgui.is_mouse_dragging(button))
-                imgui.text("  w/ zero threshold: %d," % imgui.is_mouse_dragging(button, 0.0))
-                imgui.text("  w/ large threshold: %d," % imgui.is_mouse_dragging(button, 20.0))
-
-            imgui.button("Drag Me")
-            cur_pos = imgui.get_cursor_screen_pos()
-            if imgui.is_item_active():
-                imgui.get_foreground_draw_list().add_line(cur_pos, io.mouse_pos, imgui.get_color_u32(imgui.Col_.button), 4.0) # Draw a line between the button and the mouse cursor
-
-            # Drag operations gets "unlocked" when the mouse has moved past a certain threshold
-            # (the default threshold is stored in io.MouseDragThreshold). You can request a lower or higher
-            # threshold using the second parameter of IsMouseDragging() and GetMouseDragDelta().
-            value_raw = imgui.get_mouse_drag_delta(0, 0.0)
-            value_with_lock_threshold = imgui.get_mouse_drag_delta(0)
-            mouse_delta = io.mouse_delta
-            imgui.text("GetMouseDragDelta(0):")
-            imgui.text("  w/ default threshold: (%.1f, %.1f)" % (value_with_lock_threshold.x, value_with_lock_threshold.y))
-            imgui.text("  w/ zero threshold: (%.1f, %.1f)" % (value_raw.x, value_raw.y))
-            imgui.text("io.MouseDelta: (%.1f, %.1f)" % (mouse_delta.x, mouse_delta.y))
-            imgui.tree_pop()
 
 
 # Make the UI compact because there are so many fields
@@ -6013,6 +6406,501 @@ def show_demo_window_tables():
     imgui.pop_id() ## tables
 
 
+def show_demo_window_columns():
+    # Demonstrate old/legacy Columns API!
+    open = imgui.tree_node("Legacy Columns API")
+    imgui.same_line()
+    help_marker("Columns() is an old API! Prefer using the more flexible and powerful BeginTable() API!")
+    if not open:
+        return
+
+    static = show_demo_window_columns
+
+    # Basic columns
+    if imgui.tree_node("Basic"):
+        IMGUI_DEMO_MARKER("Columns (legacy API)/Basic")
+        imgui.text("Without border:")
+        imgui.columns(3, "mycolumns3", False)
+        imgui.separator()
+        for n in range(14):
+            label = f"Item {n}"
+            imgui.selectable(label, False)
+            imgui.next_column()
+        imgui.columns(1)
+        imgui.separator()
+
+        imgui.text("With border:")
+        imgui.columns(4, "mycolumns")
+        imgui.separator()
+        imgui.text("ID"); imgui.next_column()
+        imgui.text("Name"); imgui.next_column()
+        imgui.text("Path"); imgui.next_column()
+        imgui.text("Hovered"); imgui.next_column()
+        imgui.separator()
+        names = ["One", "Two", "Three"]
+        paths = ["/path/one", "/path/two", "/path/three"]
+        if not hasattr(static, "col_selected"):
+            static.col_selected = -1
+        for i in range(3):
+            label = f"{i:04d}"
+            clicked, _ = imgui.selectable(label, static.col_selected == i, imgui.SelectableFlags_.span_all_columns)
+            if clicked:
+                static.col_selected = i
+            hovered = imgui.is_item_hovered()
+            imgui.next_column()
+            imgui.text(names[i]); imgui.next_column()
+            imgui.text(paths[i]); imgui.next_column()
+            imgui.text(str(int(hovered))); imgui.next_column()
+        imgui.columns(1)
+        imgui.separator()
+        imgui.tree_pop()
+
+    if imgui.tree_node("Borders"):
+        IMGUI_DEMO_MARKER("Columns (legacy API)/Borders")
+        if not hasattr(static, "h_borders"):
+            static.h_borders = True
+            static.v_borders = True
+            static.columns_count = 4
+        lines_count = 3
+        imgui.set_next_item_width(imgui.get_font_size() * 8)
+        _, static.columns_count = imgui.drag_int("##columns_count", static.columns_count, 0.1, 2, 10, "%d columns")
+        if static.columns_count < 2:
+            static.columns_count = 2
+        imgui.same_line()
+        _, static.h_borders = imgui.checkbox("horizontal", static.h_borders)
+        imgui.same_line()
+        _, static.v_borders = imgui.checkbox("vertical", static.v_borders)
+        imgui.columns(static.columns_count, None, static.v_borders)
+        for i in range(static.columns_count * lines_count):
+            if static.h_borders and imgui.get_column_index() == 0:
+                imgui.separator()
+            imgui.push_id(i)
+            c = chr(ord('a') + i)
+            imgui.text(f"{c}{c}{c}")
+            imgui.text(f"Width {imgui.get_column_width():.2f}")
+            imgui.text(f"Avail {imgui.get_content_region_avail().x:.2f}")
+            imgui.text(f"Offset {imgui.get_column_offset():.2f}")
+            imgui.text("Long text that is likely to clip")
+            imgui.button("Button", ImVec2(-imgui.FLT_MIN, 0.0))
+            imgui.pop_id()
+            imgui.next_column()
+        imgui.columns(1)
+        if static.h_borders:
+            imgui.separator()
+        imgui.tree_pop()
+
+    # Create multiple items in a same cell before switching to next column
+    if imgui.tree_node("Mixed items"):
+        IMGUI_DEMO_MARKER("Columns (legacy API)/Mixed items")
+        imgui.columns(3, "mixed")
+        imgui.separator()
+
+        imgui.text("Hello")
+        imgui.button("Banana")
+        imgui.next_column()
+
+        imgui.text("ImGui")
+        imgui.button("Apple")
+        if not hasattr(static, "mi_foo"):
+            static.mi_foo = 1.0
+            static.mi_bar = 1.0
+        _, static.mi_foo = imgui.input_float("red", static.mi_foo, 0.05, 0, "%.3f")
+        imgui.text("An extra line here.")
+        imgui.next_column()
+
+        imgui.text("Sailor")
+        imgui.button("Corniflower")
+        _, static.mi_bar = imgui.input_float("blue", static.mi_bar, 0.05, 0, "%.3f")
+        imgui.next_column()
+
+        if imgui.collapsing_header("Category A"):
+            imgui.text("Blah blah blah")
+        imgui.next_column()
+        if imgui.collapsing_header("Category B"):
+            imgui.text("Blah blah blah")
+        imgui.next_column()
+        if imgui.collapsing_header("Category C"):
+            imgui.text("Blah blah blah")
+        imgui.next_column()
+        imgui.columns(1)
+        imgui.separator()
+        imgui.tree_pop()
+
+    # Word wrapping
+    if imgui.tree_node("Word-wrapping"):
+        IMGUI_DEMO_MARKER("Columns (legacy API)/Word-wrapping")
+        imgui.columns(2, "word-wrapping")
+        imgui.separator()
+        imgui.text_wrapped("The quick brown fox jumps over the lazy dog.")
+        imgui.text_wrapped("Hello Left")
+        imgui.next_column()
+        imgui.text_wrapped("The quick brown fox jumps over the lazy dog.")
+        imgui.text_wrapped("Hello Right")
+        imgui.columns(1)
+        imgui.separator()
+        imgui.tree_pop()
+
+    if imgui.tree_node("Horizontal Scrolling"):
+        IMGUI_DEMO_MARKER("Columns (legacy API)/Horizontal Scrolling")
+        imgui.set_next_window_content_size(ImVec2(1500.0, 0.0))
+        child_size = ImVec2(0, imgui.get_font_size() * 20.0)
+        imgui.begin_child("##ScrollingRegion", child_size, imgui.ChildFlags_.none, imgui.WindowFlags_.horizontal_scrollbar)
+        imgui.columns(10)
+
+        ITEMS_COUNT = 2000
+        clipper = imgui.ListClipper()
+        clipper.begin(ITEMS_COUNT)
+        while clipper.step():
+            for i in range(clipper.display_start, clipper.display_end):
+                for j in range(10):
+                    imgui.text(f"Line {i} Column {j}...")
+                    imgui.next_column()
+        imgui.columns(1)
+        imgui.end_child()
+        imgui.tree_pop()
+
+    if imgui.tree_node("Tree"):
+        IMGUI_DEMO_MARKER("Columns (legacy API)/Tree")
+        imgui.columns(2, "tree", True)
+        for x in range(3):
+            open1 = imgui.tree_node(f"Node{x}##col{x}")
+            imgui.next_column()
+            imgui.text("Node contents")
+            imgui.next_column()
+            if open1:
+                for y in range(3):
+                    open2 = imgui.tree_node(f"Node{x}.{y}##col{x}{y}")
+                    imgui.next_column()
+                    imgui.text("Node contents")
+                    if open2:
+                        imgui.text("Even more contents")
+                        if imgui.tree_node("Tree in column"):
+                            imgui.text("The quick brown fox jumps over the lazy dog")
+                            imgui.tree_pop()
+                    imgui.next_column()
+                    if open2:
+                        imgui.tree_pop()
+                imgui.tree_pop()
+        imgui.columns(1)
+        imgui.tree_pop()
+
+    imgui.tree_pop()
+
+
+def show_demo_window_inputs():
+    if imgui.collapsing_header("Inputs & Focus"):
+        io = imgui.get_io()
+
+        # Display inputs submitted to ImGuiIO
+        IMGUI_DEMO_MARKER("Inputs & Focus/Inputs")
+        imgui.set_next_item_open(True, imgui.Cond_.once)
+        if imgui.tree_node("Inputs"):
+            help_marker(
+                "This is a simplified view. See more detailed input state:\n"
+                "- in 'Tools->Metrics/Debugger->Inputs'.\n"
+                "- in 'Tools->Debug Log->IO'.")
+            if imgui.is_mouse_pos_valid():
+                imgui.text("Mouse pos: (%g, %g)" % (io.mouse_pos.x, io.mouse_pos.y))
+            else:
+                imgui.text("Mouse pos: <INVALID>")
+            imgui.text("Mouse delta: (%g, %g)" % (io.mouse_delta.x, io.mouse_delta.y))
+            imgui.text("Mouse down:")
+            for i in range(len(io.mouse_down)):
+                if imgui.is_mouse_down(i):
+                    imgui.same_line()
+                    imgui.text("b%d (%.02f secs)" % (i, io.mouse_down_duration[i]))
+            imgui.text("Mouse wheel: %.1f" % io.mouse_wheel)
+            imgui.tree_pop()
+
+        # Display ImGuiIO output flags
+        IMGUI_DEMO_MARKER("Inputs & Focus/Outputs")
+        imgui.set_next_item_open(True, imgui.Cond_.once)
+        if imgui.tree_node("Outputs"):
+            help_marker(
+                "The value of io.WantCaptureMouse and io.WantCaptureKeyboard are normally set by Dear ImGui "
+                "to instruct your application of how to route inputs. Typically, when a value is true, it means "
+                "Dear ImGui wants the corresponding inputs and we expect the underlying application to ignore them.\n\n"
+                "The most typical case is: when hovering a window, Dear ImGui set io.WantCaptureMouse to true, "
+                "and underlying application should ignore mouse inputs (in practice there are many and more subtle "
+                "rules leading to how those flags are set).")
+            imgui.text("io.WantCaptureMouse: %d" % io.want_capture_mouse)
+            imgui.text("io.WantCaptureMouseUnlessPopupClose: %d" % io.want_capture_mouse_unless_popup_close)
+            imgui.text("io.WantCaptureKeyboard: %d" % io.want_capture_keyboard)
+            imgui.text("io.WantTextInput: %d" % io.want_text_input)
+            imgui.text("io.WantSetMousePos: %d" % io.want_set_mouse_pos)
+            imgui.text("io.NavActive: %d, io.NavVisible: %d" % (io.nav_active, io.nav_visible))
+
+            if imgui.tree_node("WantCapture override"):
+                IMGUI_DEMO_MARKER("Inputs & Focus/Outputs/WantCapture override")
+                help_marker(
+                    "Hovering the colored canvas will override io.WantCaptureXXX fields.\n"
+                    "Notice how normally (when set to none), the value of io.WantCaptureKeyboard would be false when hovering and true when clicking.")
+                capture_override_mouse = -1
+                capture_override_keyboard = -1
+                capture_override_desc = ["None", "Set to false", "Set to true"]
+                imgui.set_next_item_width(imgui.get_font_size() * 15)
+                imgui.slider_int("SetNextFrameWantCaptureMouse() on hover", capture_override_mouse, -1, +1, capture_override_desc[capture_override_mouse + 1], imgui.SliderFlags_.always_clamp)
+                imgui.set_next_item_width(imgui.get_font_size() * 15)
+                imgui.slider_int("SetNextFrameWantCaptureKeyboard() on hover", capture_override_keyboard, -1, +1, capture_override_desc[capture_override_keyboard + 1], imgui.SliderFlags_.always_clamp)
+
+                ref_sz = imgui.get_frame_height() * 4.0
+                imgui.color_button("##panel", ImVec4(0.7, 0.1, 0.7, 1.0), imgui.ColorEditFlags_.no_tooltip | imgui.ColorEditFlags_.no_drag_drop, ImVec2(ref_sz, ref_sz)) # Dummy item
+                if imgui.is_item_hovered() and capture_override_mouse != -1:
+                    imgui.set_next_frame_want_capture_mouse(capture_override_mouse == 1)
+                if imgui.is_item_hovered() and capture_override_keyboard != -1:
+                    imgui.set_next_frame_want_capture_keyboard(capture_override_keyboard == 1)
+
+                imgui.tree_pop()
+            imgui.tree_pop()
+
+        if imgui.tree_node("Shortcuts"):
+            IMGUI_DEMO_MARKER("Inputs & Focus/Shortcuts")
+            static = show_demo_window_inputs
+            if not hasattr(static, "sc_route_options"):
+                static.sc_route_options = imgui.InputFlags_.repeat
+                static.sc_route_type = imgui.InputFlags_.route_focused
+                static.sc_f = 0.5
+
+            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_Repeat", static.sc_route_options, imgui.InputFlags_.repeat)
+            if imgui.radio_button("ImGuiInputFlags_RouteActive", static.sc_route_type == imgui.InputFlags_.route_active):
+                static.sc_route_type = imgui.InputFlags_.route_active
+            if imgui.radio_button("ImGuiInputFlags_RouteFocused (default)", static.sc_route_type == imgui.InputFlags_.route_focused):
+                static.sc_route_type = imgui.InputFlags_.route_focused
+            imgui.indent()
+            imgui.begin_disabled(static.sc_route_type != imgui.InputFlags_.route_focused)
+            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteOverActive##0", static.sc_route_options, imgui.InputFlags_.route_over_active)
+            imgui.end_disabled()
+            imgui.unindent()
+            if imgui.radio_button("ImGuiInputFlags_RouteGlobal", static.sc_route_type == imgui.InputFlags_.route_global):
+                static.sc_route_type = imgui.InputFlags_.route_global
+            imgui.indent()
+            imgui.begin_disabled(static.sc_route_type != imgui.InputFlags_.route_global)
+            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteOverFocused", static.sc_route_options, imgui.InputFlags_.route_over_focused)
+            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteOverActive", static.sc_route_options, imgui.InputFlags_.route_over_active)
+            _, static.sc_route_options = imgui.checkbox_flags("ImGuiInputFlags_RouteUnlessBgFocused", static.sc_route_options, imgui.InputFlags_.route_unless_bg_focused)
+            imgui.end_disabled()
+            imgui.unindent()
+            if imgui.radio_button("ImGuiInputFlags_RouteAlways", static.sc_route_type == imgui.InputFlags_.route_always):
+                static.sc_route_type = imgui.InputFlags_.route_always
+            flags = static.sc_route_type | static.sc_route_options
+            if static.sc_route_type != imgui.InputFlags_.route_global:
+                flags &= ~(imgui.InputFlags_.route_over_focused | imgui.InputFlags_.route_over_active | imgui.InputFlags_.route_unless_bg_focused)
+
+            imgui.separator_text("Using SetNextItemShortcut()")
+            imgui.text("Ctrl+S")
+            imgui.set_next_item_shortcut(imgui.Key.mod_ctrl | imgui.Key.s, flags | imgui.InputFlags_.tooltip)
+            imgui.button("Save")
+            imgui.text("Alt+F")
+            imgui.set_next_item_shortcut(imgui.Key.mod_alt | imgui.Key.f, flags | imgui.InputFlags_.tooltip)
+            _, static.sc_f = imgui.slider_float("Factor", static.sc_f, 0.0, 1.0)
+
+            imgui.separator_text("Using Shortcut()")
+            line_height = imgui.get_text_line_height_with_spacing()
+            key_chord = imgui.Key.mod_ctrl | imgui.Key.a
+
+            imgui.text("Ctrl+A")
+            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
+
+            imgui.push_style_color(imgui.Col_.child_bg, imgui.ImVec4(1.0, 0.0, 1.0, 0.1))
+
+            imgui.begin_child("WindowA", ImVec2(-imgui.FLT_MIN, line_height * 14), True)
+            imgui.text("Press Ctrl+A and see who receives it!")
+            imgui.separator()
+
+            imgui.text("(in WindowA)")
+            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
+
+            # Dummy child is not claiming the route
+            imgui.begin_child("ChildD", ImVec2(-imgui.FLT_MIN, line_height * 4), True)
+            imgui.text("(in ChildD: not using same Shortcut)")
+            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}")
+            imgui.end_child()
+
+            # Child window polling for Ctrl+A
+            imgui.begin_child("ChildE", ImVec2(-imgui.FLT_MIN, line_height * 4), True)
+            imgui.text("(in ChildE: using same Shortcut)")
+            imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
+            imgui.end_child()
+
+            # In a popup
+            if imgui.button("Open Popup"):
+                imgui.open_popup("PopupF")
+            if imgui.begin_popup("PopupF"):
+                imgui.text("(in PopupF)")
+                imgui.text(f"IsWindowFocused: {int(imgui.is_window_focused())}, Shortcut: {'PRESSED' if imgui.shortcut(key_chord, flags) else '...'}")
+                imgui.end_popup()
+            imgui.end_child()
+            imgui.pop_style_color()
+
+            imgui.tree_pop()
+
+        # Display mouse cursors
+        if imgui.tree_node("Mouse Cursors"):
+            IMGUI_DEMO_MARKER("Inputs & Focus/Mouse Cursors")
+            mouse_cursors_names = ["Arrow", "TextInput", "ResizeAll", "ResizeNS", "ResizeEW", "ResizeNESW", "ResizeNWSE", "Hand", "Wait", "Progress", "NotAllowed"]
+
+            current = imgui.get_mouse_cursor()
+            cursor_name = mouse_cursors_names[current] if 0 <= current < len(mouse_cursors_names) else "N/A"
+            imgui.text(f"Current mouse cursor = {current}: {cursor_name}")
+            imgui.begin_disabled(True)
+            imgui.checkbox_flags("io.BackendFlags: HasMouseCursors", io.backend_flags, imgui.BackendFlags_.has_mouse_cursors)
+            imgui.end_disabled()
+
+            imgui.text("Hover to see mouse cursors:")
+            imgui.same_line()
+            help_marker(
+                "Your application can render a different mouse cursor based on what ImGui::GetMouseCursor() returns. "
+                "If software cursor rendering (io.MouseDrawCursor) is set ImGui will draw the right cursor for you, "
+                "otherwise your backend needs to handle it.")
+            for i in range(len(mouse_cursors_names)):
+                label = f"Mouse cursor {i}: {mouse_cursors_names[i]}"
+                imgui.bullet()
+                imgui.selectable(label, False)
+                if imgui.is_item_hovered():
+                    imgui.set_mouse_cursor(i)
+            imgui.tree_pop()
+
+        if imgui.tree_node("Tabbing"):
+            IMGUI_DEMO_MARKER("Inputs & Focus/Tabbing")
+            imgui.text("Use TAB/SHIFT+TAB to cycle through keyboard editable fields.")
+            buf = "hello"
+            imgui.input_text("1", buf)
+            imgui.input_text("2", buf)
+            imgui.input_text("3", buf)
+            imgui.push_item_flag(imgui.ItemFlags_.no_tab_stop, True)
+            imgui.input_text("4 (tab skip)", buf)
+            imgui.same_line()
+            help_marker("Item won't be cycled through when using TAB or Shift+Tab.")
+            imgui.pop_item_flag()
+            imgui.input_text("5", buf)
+            imgui.tree_pop()
+
+        if imgui.tree_node("Focus from code"):
+            IMGUI_DEMO_MARKER("Inputs & Focus/Focus from code")
+            focus_1 = imgui.button("Focus on 1")
+            imgui.same_line()
+            focus_2 = imgui.button("Focus on 2")
+            imgui.same_line()
+            focus_3 = imgui.button("Focus on 3")
+            has_focus = 0
+            buf = "click on a button to set focus"
+
+            if focus_1:
+                imgui.set_keyboard_focus_here()
+            imgui.input_text("1", buf)
+            if imgui.is_item_active():
+                has_focus = 1
+
+            if focus_2:
+                imgui.set_keyboard_focus_here()
+            imgui.input_text("2", buf)
+            if imgui.is_item_active():
+                has_focus = 2
+
+            imgui.push_item_flag(imgui.ItemFlags_.no_tab_stop, True)
+            if focus_3:
+                imgui.set_keyboard_focus_here()
+            imgui.input_text("3 (tab skip)", buf)
+            if imgui.is_item_active():
+                has_focus = 3
+            imgui.same_line()
+            help_marker("Item won't be cycled through when using TAB or Shift+Tab.")
+            imgui.pop_item_flag()
+
+            if has_focus:
+                imgui.text("Item with focus: %d" % has_focus)
+            else:
+                imgui.text("Item with focus: <none>")
+
+            # Use >= 0 parameter to SetKeyboardFocusHere() to focus an upcoming item
+            f3 = [0.0, 0.0, 0.0]
+            focus_ahead = -1
+            if imgui.button("Focus on X"):
+                focus_ahead = 0
+            imgui.same_line()
+            if imgui.button("Focus on Y"):
+                focus_ahead = 1
+            imgui.same_line()
+            if imgui.button("Focus on Z"):
+                focus_ahead = 2
+            if focus_ahead != -1:
+                imgui.set_keyboard_focus_here(focus_ahead)
+            imgui.slider_float3("Float3", f3, 0.0, 1.0)
+
+            imgui.text_wrapped("NB: Cursor & selection are preserved when refocusing last used item in code.")
+            imgui.tree_pop()
+
+        if imgui.tree_node("Dragging"):
+            IMGUI_DEMO_MARKER("Inputs & Focus/Dragging")
+            imgui.text_wrapped("You can use imgui.get_mouse_drag_delta(0) to query for the dragged amount on any widget.")
+            for button in range(3):
+                imgui.text("IsMouseDragging(%d):" % button)
+                imgui.text("  w/ default threshold: %d," % imgui.is_mouse_dragging(button))
+                imgui.text("  w/ zero threshold: %d," % imgui.is_mouse_dragging(button, 0.0))
+                imgui.text("  w/ large threshold: %d," % imgui.is_mouse_dragging(button, 20.0))
+
+            imgui.button("Drag Me")
+            cur_pos = imgui.get_cursor_screen_pos()
+            if imgui.is_item_active():
+                imgui.get_foreground_draw_list().add_line(cur_pos, io.mouse_pos, imgui.get_color_u32(imgui.Col_.button), 4.0) # Draw a line between the button and the mouse cursor
+
+            # Drag operations gets "unlocked" when the mouse has moved past a certain threshold
+            # (the default threshold is stored in io.MouseDragThreshold). You can request a lower or higher
+            # threshold using the second parameter of IsMouseDragging() and GetMouseDragDelta().
+            value_raw = imgui.get_mouse_drag_delta(0, 0.0)
+            value_with_lock_threshold = imgui.get_mouse_drag_delta(0)
+            mouse_delta = io.mouse_delta
+            imgui.text("GetMouseDragDelta(0):")
+            imgui.text("  w/ default threshold: (%.1f, %.1f)" % (value_with_lock_threshold.x, value_with_lock_threshold.y))
+            imgui.text("  w/ zero threshold: (%.1f, %.1f)" % (value_raw.x, value_raw.y))
+            imgui.text("io.MouseDelta: (%.1f, %.1f)" % (mouse_delta.x, mouse_delta.y))
+            imgui.tree_pop()
+
+
+# -----------------------------------------------------------------------------
+# [SECTION] About Window / ShowAboutWindow(), Style Editor / ShowStyleEditor()
+# They are Dear ImGui's own windows: the Python demo calls them.
+# -----------------------------------------------------------------------------
+
+def show_about_window(p_open: Optional[bool]) -> Optional[bool]:
+    IMGUI_DEMO_MARKER("Tools/About Dear ImGui")
+    return imgui.show_about_window(p_open)
+
+
+def show_style_editor() -> None:
+    IMGUI_DEMO_MARKER("Tools/Style Editor")
+    imgui.show_style_editor()
+
+
+# -----------------------------------------------------------------------------
+# [SECTION] Example App: Main Menu Bar / ShowExampleAppMainMenuBar()
+# -----------------------------------------------------------------------------
+
+def _show_example_app_main_menu_bar_impl():
+    if imgui.begin_main_menu_bar():
+        if imgui.begin_menu("File"):
+            IMGUI_DEMO_MARKER("Menu/File")
+            show_example_menu_file()
+            imgui.end_menu()
+        if imgui.begin_menu("Edit"):
+            IMGUI_DEMO_MARKER("Menu/Edit")
+            if imgui.menu_item_simple("Undo", "Ctrl+Z"):
+                pass
+            if imgui.menu_item("Redo", "Ctrl+Y", False, False)[0]:  # Disabled item
+                pass
+            imgui.separator()
+            if imgui.menu_item_simple("Cut", "Ctrl+X"):
+                pass
+            if imgui.menu_item_simple("Copy", "Ctrl+C"):
+                pass
+            if imgui.menu_item_simple("Paste", "Ctrl+V"):
+                pass
+            imgui.end_menu()
+        imgui.end_main_menu_bar()
+
+show_example_app_main_menu_bar = _show_example_app_main_menu_bar_impl
+
+
 # Note that shortcuts are currently provided for display only
 # (future version will add explicit flags to BeginMenu() to request processing shortcuts)
 def show_example_menu_file():
@@ -6092,32 +6980,648 @@ def show_example_menu_file():
 
 
 # -----------------------------------------------------------------------------
-# [SECTION] Example App: Main Menu Bar / ShowExampleAppMainMenuBar()
+# [SECTION] Example App: Debug Console / ShowExampleAppConsole()
 # -----------------------------------------------------------------------------
 
-def _show_example_app_main_menu_bar_impl():
-    if imgui.begin_main_menu_bar():
-        if imgui.begin_menu("File"):
-            IMGUI_DEMO_MARKER("Menu/File")
-            show_example_menu_file()
-            imgui.end_menu()
-        if imgui.begin_menu("Edit"):
-            IMGUI_DEMO_MARKER("Menu/Edit")
-            if imgui.menu_item_simple("Undo", "Ctrl+Z"):
-                pass
-            if imgui.menu_item("Redo", "Ctrl+Y", False, False)[0]:  # Disabled item
-                pass
-            imgui.separator()
-            if imgui.menu_item_simple("Cut", "Ctrl+X"):
-                pass
-            if imgui.menu_item_simple("Copy", "Ctrl+C"):
-                pass
-            if imgui.menu_item_simple("Paste", "Ctrl+V"):
-                pass
-            imgui.end_menu()
-        imgui.end_main_menu_bar()
+class ExampleAppConsole:
+    """Simple console with basic coloring, completion (TAB key) and history (Up/Down keys)."""
 
-show_example_app_main_menu_bar = _show_example_app_main_menu_bar_impl
+    def __init__(self):
+        self.input_buf = ""
+        self.items: list[str] = []
+        self.commands = ["HELP", "HISTORY", "CLEAR", "CLASSIFY"]
+        self.history: list[str] = []
+        self.history_pos = -1
+        self.auto_scroll = True
+        self.scroll_to_bottom = False
+        self.add_log("Welcome to Dear ImGui!")
+
+    def clear_log(self):
+        self.items.clear()
+
+    def add_log(self, msg: str):
+        self.items.append(msg)
+
+    def exec_command(self, command_line: str):
+        self.add_log("# %s" % command_line)
+
+        # Insert into history (remove duplicate first)
+        self.history_pos = -1
+        for i in range(len(self.history) - 1, -1, -1):
+            if self.history[i].upper() == command_line.upper():
+                self.history.pop(i)
+                break
+        self.history.append(command_line)
+
+        # Process command
+        cmd = command_line.strip().upper()
+        if cmd == "CLEAR":
+            self.clear_log()
+        elif cmd == "HELP":
+            self.add_log("Commands:")
+            for c in self.commands:
+                self.add_log("- %s" % c)
+        elif cmd == "HISTORY":
+            first = max(0, len(self.history) - 10)
+            for i in range(first, len(self.history)):
+                self.add_log("%3d: %s" % (i, self.history[i]))
+        else:
+            self.add_log("Unknown command: '%s'" % command_line)
+
+        self.scroll_to_bottom = True
+
+    def text_edit_callback(self, data: imgui.InputTextCallbackData) -> int:
+        if data.event_flag == imgui.InputTextFlags_.callback_completion:
+            # Tab completion
+            word = data.buf[:data.cursor_pos].split()[-1] if data.buf[:data.cursor_pos].split() else ""  # type: ignore[index]
+            candidates = [c for c in self.commands if c.upper().startswith(word.upper())]
+
+            if len(candidates) == 0:
+                self.add_log('No match for "%s"!' % word)
+            elif len(candidates) == 1:
+                data.delete_chars(data.cursor_pos - len(word), len(word))
+                data.insert_chars(data.cursor_pos, candidates[0] + " ")
+            else:
+                # Complete as much as possible
+                match_len = len(word)
+                while True:
+                    c = candidates[0][match_len].upper() if match_len < len(candidates[0]) else 0
+                    all_match = all(
+                        match_len < len(cand) and cand[match_len].upper() == c for cand in candidates
+                    )
+                    if not all_match or c == 0:
+                        break
+                    match_len += 1
+
+                if match_len > 0:
+                    data.delete_chars(data.cursor_pos - len(word), len(word))
+                    data.insert_chars(data.cursor_pos, candidates[0][:match_len])
+
+                self.add_log("Possible matches:")
+                for cand in candidates:
+                    self.add_log("- %s" % cand)
+
+        elif data.event_flag == imgui.InputTextFlags_.callback_history:
+            prev_history_pos = self.history_pos
+            if data.event_key == imgui.Key.up_arrow:
+                if self.history_pos == -1:
+                    self.history_pos = len(self.history) - 1
+                elif self.history_pos > 0:
+                    self.history_pos -= 1
+            elif data.event_key == imgui.Key.down_arrow:
+                if self.history_pos != -1:
+                    self.history_pos += 1
+                    if self.history_pos >= len(self.history):
+                        self.history_pos = -1
+
+            if prev_history_pos != self.history_pos:
+                history_str = self.history[self.history_pos] if self.history_pos >= 0 else ""
+                data.delete_chars(0, data.buf_text_len)
+                data.insert_chars(0, history_str)
+
+        return 0
+
+    def draw(self, title: str, p_open: Optional[bool]) -> Optional[bool]:
+        imgui.set_next_window_size(ImVec2(520, 600), imgui.Cond_.first_use_ever)
+        visible, p_open = imgui.begin(title, p_open)
+        if not visible:
+            imgui.end()
+            return p_open
+
+        if imgui.begin_popup_context_item():
+            if imgui.menu_item_simple("Close Console"):
+                p_open = False
+            imgui.end_popup()
+
+        IMGUI_DEMO_MARKER("Examples/Console")
+
+        imgui.text_wrapped(
+            "This example implements a console with basic coloring, completion (TAB key) and history (Up/Down keys). "
+            "A more elaborate implementation may want to store entries along with extra data such as timestamp, emitter, etc."
+        )
+        imgui.text_wrapped("Enter 'HELP' for help.")
+
+        if imgui.small_button("Add Debug Text"):
+            self.add_log("%d some text" % len(self.items))
+            self.add_log("some more text")
+            self.add_log("display very important message here!")
+        imgui.same_line()
+        if imgui.small_button("Add Debug Error"):
+            self.add_log("[error] something went wrong")
+        imgui.same_line()
+        if imgui.small_button("Clear"):
+            self.clear_log()
+        imgui.same_line()
+        copy_to_clipboard = imgui.small_button("Copy")
+
+        imgui.separator()
+
+        # Options menu
+        if imgui.begin_popup("Options"):
+            _, self.auto_scroll = imgui.checkbox("Auto-scroll", self.auto_scroll)
+            imgui.end_popup()
+
+        imgui.set_next_item_shortcut(imgui.Key.mod_ctrl | imgui.Key.o, imgui.InputFlags_.tooltip)
+        if imgui.button("Options"):
+            imgui.open_popup("Options")
+        imgui.same_line()
+        self.filter = getattr(self, "filter", imgui.TextFilter())
+        imgui.set_next_item_shortcut(imgui.Key.mod_ctrl | imgui.Key.f, imgui.InputFlags_.tooltip)
+        imgui.set_next_item_width(-imgui.FLT_MIN)
+        self.filter.draw_with_hint("##Filter", "Filter (incl -excl)")
+        imgui.separator()
+
+        footer_height = imgui.get_style().item_spacing.y + imgui.get_frame_height_with_spacing()
+        if imgui.begin_child(
+            "ScrollingRegion",
+            ImVec2(0, -footer_height),
+            imgui.ChildFlags_.nav_flattened,
+            imgui.WindowFlags_.horizontal_scrollbar,
+        ):
+            if imgui.begin_popup_context_window():
+                if imgui.selectable("Clear", False)[0]:
+                    self.clear_log()
+                imgui.end_popup()
+
+            imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(4, 1))
+            if copy_to_clipboard:
+                imgui.log_to_clipboard()
+            for item in self.items:
+                if not self.filter.pass_filter(item):
+                    continue
+                color = None
+                if "[error]" in item:
+                    color = ImVec4(1.0, 0.4, 0.4, 1.0)
+                elif item.startswith("# "):
+                    color = ImVec4(1.0, 0.8, 0.6, 1.0)
+                if color:
+                    imgui.push_style_color(imgui.Col_.text, color)
+                imgui.text_unformatted(item)
+                if color:
+                    imgui.pop_style_color()
+            if copy_to_clipboard:
+                imgui.log_finish()
+
+            if self.scroll_to_bottom or (self.auto_scroll and imgui.get_scroll_y() >= imgui.get_scroll_max_y()):
+                imgui.set_scroll_here_y(1.0)
+            self.scroll_to_bottom = False
+
+            imgui.pop_style_var()
+        imgui.end_child()
+        imgui.separator()
+
+        # Command-line
+        reclaim_focus = False
+        input_text_flags = (
+            imgui.InputTextFlags_.enter_returns_true
+            | imgui.InputTextFlags_.escape_clears_all
+            | imgui.InputTextFlags_.callback_completion
+            | imgui.InputTextFlags_.callback_history
+        )
+        changed, self.input_buf = imgui.input_text("Input", self.input_buf, input_text_flags, self.text_edit_callback)
+        if changed:
+            s = self.input_buf.strip()
+            if s:
+                self.exec_command(s)
+            self.input_buf = ""
+            reclaim_focus = True
+
+        imgui.set_item_default_focus()
+        if reclaim_focus:
+            imgui.set_keyboard_focus_here(-1)
+
+        imgui.end()
+        return p_open
+
+
+def _show_example_app_console_impl(p_open: Optional[bool]) -> Optional[bool]:
+    static = _show_example_app_console_impl
+    if not hasattr(static, "console"):
+        static.console = ExampleAppConsole()
+    console: ExampleAppConsole = static.console
+    return console.draw("Example: Console", p_open)
+
+show_example_app_console = _show_example_app_console_impl
+
+
+# -----------------------------------------------------------------------------
+# [SECTION] Example App: Debug Log / ShowExampleAppLog()
+# -----------------------------------------------------------------------------
+
+class ExampleAppLog:
+    """Simple log window with basic filtering."""
+
+    def __init__(self):
+        self.lines: list[str] = []
+        self.filter = imgui.TextFilter()
+        self.auto_scroll = True
+
+    def clear(self):
+        self.lines.clear()
+
+    def add_log(self, msg: str):
+        self.lines.append(msg)
+
+    def draw(self, title: str, p_open: Optional[bool]) -> Optional[bool]:
+        visible, p_open = imgui.begin(title, p_open)
+        if not visible:
+            imgui.end()
+            return p_open
+
+        # Options menu
+        if imgui.begin_popup("Options"):
+            _, self.auto_scroll = imgui.checkbox("Auto-scroll", self.auto_scroll)
+            imgui.end_popup()
+
+        # Main window
+        if imgui.button("Options"):
+            imgui.open_popup("Options")
+        imgui.same_line()
+        clear_pressed = imgui.button("Clear")
+        imgui.same_line()
+        copy_pressed = imgui.button("Copy")
+        imgui.same_line()
+        imgui.set_next_item_width(-imgui.FLT_MIN)
+        self.filter.draw_with_hint("##Filter", "Filter (incl -excl)")
+
+        imgui.separator()
+
+        if imgui.begin_child("scrolling", ImVec2(0, 0), imgui.ChildFlags_.none, imgui.WindowFlags_.horizontal_scrollbar):
+            if clear_pressed:
+                self.clear()
+            if copy_pressed:
+                imgui.log_to_clipboard()
+
+            imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
+            if self.filter.is_active():
+                for line in self.lines:
+                    if self.filter.pass_filter(line):
+                        imgui.text_unformatted(line)
+            else:
+                clipper = imgui.ListClipper()
+                clipper.begin(len(self.lines))
+                while clipper.step():
+                    for i in range(clipper.display_start, clipper.display_end):
+                        imgui.text_unformatted(self.lines[i])
+            imgui.pop_style_var()
+
+            if self.auto_scroll and imgui.get_scroll_y() >= imgui.get_scroll_max_y():
+                imgui.set_scroll_here_y(1.0)
+        imgui.end_child()
+        imgui.end()
+        return p_open
+
+
+def _show_example_app_log_impl(p_open: Optional[bool]) -> Optional[bool]:
+    static = _show_example_app_log_impl
+    if not hasattr(static, "log"):
+        static.log = ExampleAppLog()
+        static.counter = 0
+
+    # Add a debug button BEFORE the normal log window contents
+    imgui.set_next_window_size(ImVec2(500, 400), imgui.Cond_.first_use_ever)
+    _, p_open = imgui.begin("Example: Log", p_open)
+    IMGUI_DEMO_MARKER("Examples/Log")
+    if imgui.small_button("[Debug] Add 5 entries"):
+        categories = ["info", "warn", "error"]
+        words = ["Bumfuzzled", "Cattywampus", "Snickersnee", "Abibliophobia", "Absquatulate", "Nincompoop", "Pauciloquent"]
+        for n in range(5):
+            category = categories[static.counter % len(categories)]
+            word = words[static.counter % len(words)]
+            static.log.add_log(
+                "[%05d] [%s] Hello, current time is %.1f, here's a word: '%s'"
+                % (imgui.get_frame_count(), category, imgui.get_time(), word)
+            )
+            static.counter += 1
+    imgui.end()
+
+    # Actually call in the regular Log helper
+    p_open = static.log.draw("Example: Log", p_open)
+    return p_open
+
+show_example_app_log = _show_example_app_log_impl
+
+
+# -----------------------------------------------------------------------------
+# [SECTION] Example App: Simple Layout / ShowExampleAppLayout()
+# -----------------------------------------------------------------------------
+
+def _show_example_app_layout_impl(p_open: Optional[bool]) -> Optional[bool]:
+    static = _show_example_app_layout_impl
+
+    imgui.set_next_window_size(ImVec2(500, 440), imgui.Cond_.first_use_ever)
+    visible, p_open = imgui.begin("Example: Simple layout", p_open, imgui.WindowFlags_.menu_bar)
+    if visible:
+        IMGUI_DEMO_MARKER("Examples/Simple layout")
+        if imgui.begin_menu_bar():
+            if imgui.begin_menu("File"):
+                if imgui.menu_item_simple("Close", "Ctrl+W"):
+                    p_open = False
+                imgui.end_menu()
+            imgui.end_menu_bar()
+
+        # Left
+        if not hasattr(static, "selected"):
+            static.selected = 0
+        imgui.begin_child(
+            "left pane",
+            ImVec2(150, 0),
+            imgui.ChildFlags_.borders | imgui.ChildFlags_.resize_x,
+        )
+        for i in range(100):
+            label = "MyObject %d" % i
+            if imgui.selectable(label, static.selected == i, imgui.SelectableFlags_.select_on_nav)[0]:
+                static.selected = i
+        imgui.end_child()
+        imgui.same_line()
+
+        # Right
+        imgui.begin_group()
+        imgui.begin_child("item view", ImVec2(0, -imgui.get_frame_height_with_spacing()))
+        imgui.text("MyObject: %d" % static.selected)
+        imgui.separator()
+        if imgui.begin_tab_bar("##Tabs", imgui.TabBarFlags_.none):
+            if imgui.begin_tab_item("Description")[0]:
+                imgui.text_wrapped(
+                    "Lorem ipsum dolor sit amet, consectetur adipiscing elit, "
+                    "sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. "
+                )
+                imgui.end_tab_item()
+            if imgui.begin_tab_item("Details")[0]:
+                imgui.text("ID: 0123456789")
+                imgui.end_tab_item()
+            imgui.end_tab_bar()
+        imgui.end_child()
+        if imgui.button("Revert"):
+            pass
+        imgui.same_line()
+        if imgui.button("Save"):
+            pass
+        imgui.end_group()
+    imgui.end()
+    return p_open
+
+show_example_app_layout = _show_example_app_layout_impl
+
+
+# -----------------------------------------------------------------------------
+# [SECTION] Example App: Property Editor / ShowExampleAppPropertyEditor()
+# -----------------------------------------------------------------------------
+# Some of the interactions are a bit lack-luster:
+# - We would want pressing validating or leaving the filter to somehow restore focus.
+# - We may want more advanced filtering (child nodes) and clipper support: both will need extra work.
+# - We would want to customize some keyboard interactions to easily keyboard navigate between the tree and the properties.
+# -----------------------------------------------------------------------------
+
+class ExampleAppPropertyEditor:
+    def __init__(self) -> None:
+        self.filter = imgui.TextFilter()
+        self.selected_node: Optional[ExampleTreeNode] = None
+        self.use_clipper = False
+
+    def draw(self, root_node: ExampleTreeNode) -> None:
+        IMGUI_DEMO_MARKER("Examples/Property editor")
+
+        # Left side: draw tree
+        # - Currently using a table to benefit from RowBg feature
+        # - Our tree node are all of equal height, facilitating the use of a clipper.
+        if imgui.begin_child("##tree", ImVec2(300, 0), imgui.ChildFlags_.resize_x | imgui.ChildFlags_.borders | imgui.ChildFlags_.nav_flattened):
+            imgui.push_item_flag(imgui.ItemFlags_.no_nav_default_focus, True)
+            _, self.use_clipper = imgui.checkbox("Use Clipper", self.use_clipper)
+            imgui.same_line()
+            imgui.text(f"({len(root_node.childs)} root nodes)")
+            imgui.set_next_item_width(-imgui.FLT_MIN)
+            imgui.set_next_item_shortcut(imgui.Key.mod_ctrl | imgui.Key.f, imgui.InputFlags_.tooltip)
+            self.filter.draw_with_hint("##Filter", "incl -excl")
+            imgui.pop_item_flag()
+
+            if imgui.begin_table("##list", 1, imgui.TableFlags_.row_bg):
+                if self.use_clipper:
+                    self.draw_clipped_tree(root_node)
+                else:
+                    self.draw_tree(root_node)
+                imgui.end_table()
+        imgui.end_child()
+
+        # Right side: draw properties
+        imgui.same_line()
+
+        imgui.begin_group()  # Lock X position
+        node = self.selected_node
+        if node is not None:
+            imgui.text(node.name)
+            imgui.text_disabled(f"UID: 0x{node.uid:08X}")
+            imgui.separator()
+            if imgui.begin_table("##properties", 2, imgui.TableFlags_.resizable | imgui.TableFlags_.scroll_y):
+                # Push object ID after we entered the table, so table is shared for all objects
+                imgui.push_id(node.uid)
+                imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed)
+                imgui.table_setup_column("", imgui.TableColumnFlags_.width_stretch, 2.0)  # Default twice larger
+                if node.has_data:
+                    # In a typical application, the structure description would be derived from a data-driven system.
+                    # - We try to mimic this with our ExampleMemberInfo structure and the EXAMPLE_TREE_NODE_MEMBER_INFOS list.
+                    # - Limits and some details are hard-coded to simplify the demo.
+                    for field_desc in EXAMPLE_TREE_NODE_MEMBER_INFOS:
+                        imgui.table_next_row()
+                        imgui.push_id(field_desc.name)
+                        imgui.table_next_column()
+                        imgui.align_text_to_frame_padding()
+                        imgui.text_unformatted(field_desc.name)
+                        imgui.table_next_column()
+                        value = getattr(node, field_desc.attribute)
+                        # (C++ uses DragScalarN() and SliderScalarN() for any data type and count:
+                        #  Python uses the typed widgets)
+                        if field_desc.data_type == imgui.DataType_.bool:
+                            assert field_desc.data_count == 1
+                            _, value = imgui.checkbox("##Editor", value)
+                        elif field_desc.data_type == imgui.DataType_.s32:
+                            imgui.set_next_item_width(-imgui.FLT_MIN)
+                            _, value = imgui.drag_int("##Editor", value, 1.0)
+                        elif field_desc.data_type == imgui.DataType_.float:
+                            imgui.set_next_item_width(-imgui.FLT_MIN)
+                            _, value = imgui.slider_float2("##Editor", value, 0.0, 1.0)
+                        elif field_desc.data_type == imgui.DataType_.string:
+                            _, value = imgui.input_text("##Editor", value)
+                        setattr(node, field_desc.attribute, value)
+                        imgui.pop_id()
+                imgui.pop_id()
+                imgui.end_table()
+        imgui.end_group()
+
+    # Custom search filter
+    # - Here we apply on root node only.
+    # - This does a case insensitive stristr which is pretty heavy. In a real large-scale app you would likely store a filtered list which in turns would be trivial to linearize.
+    def is_node_passing_filter(self, node: ExampleTreeNode) -> bool:
+        assert node.parent is not None
+        return node.parent.parent is not None or self.filter.pass_filter(node.name)
+
+    # Basic version, recursive. This is how you would generally draw a tree.
+    # - Simple but going to be noticeably costly if you have a large amount of nodes as draw_tree_node() is called for all of them.
+    # - Unlike arrays or grids which are very easy to clip, trees are currently more difficult to clip.
+    def draw_tree(self, node: ExampleTreeNode) -> None:
+        for child in node.childs:
+            if self.is_node_passing_filter(child) and self.draw_tree_node(child):
+                self.draw_tree(child)
+                imgui.tree_pop()
+
+    # More advanced version. Use a alternative clipping technique: fast-forwarding through non-visible chunks.
+    # - 1. Use clipper with indeterminate count (items_count = INT_MAX): we need to call SeekCursorForItem() at the end once we know the count.
+    # - 2. Use SetNextItemStorageID() to specify ID used for open/close storage, making it easy to call TreeNodeGetOpen() on any arbitrary node.
+    # - 3. Linearize tree during traversal: our tree data structure makes it easy to access sibling and parents.
+    # - Unlike clipping for a regular array or grid which may be done using random access limited to visible areas,
+    #   this technique requires traversing most accessible nodes. This could be made more optimal with extra work,
+    #   but this is a decent simplicity<>speed trade-off.
+    # See https://github.com/ocornut/imgui/issues/3823 for discussions about this.
+    def draw_clipped_tree(self, root_node: ExampleTreeNode) -> None:
+        INT_MAX = 2**31 - 1
+        node: Optional[ExampleTreeNode] = root_node.childs[0]  # First node
+        clipper = imgui.ListClipper()
+        clipper.begin(INT_MAX)
+        while clipper.step():
+            while clipper.user_index < clipper.display_end and node is not None:
+                node = self.draw_clipped_tree_node_and_advance_to_next(clipper, node)
+
+        # Keep going to count nodes and submit final count so we have a reliable scrollbar.
+        # - One could consider caching this value and only refreshing it occasionally e.g. window is focused and an action occurs.
+        # - Incorrect but cheap approximation would be to use 'clipper.user_index = max(clipper.user_index, len(root_node.childs))' instead.
+        # - If either of those is implemented, the general cost will approach zero when scrolling is at the top of the tree.
+        while node is not None:
+            node = self.draw_clipped_tree_node_and_advance_to_next(clipper, node)
+        clipper.seek_cursor_for_item(clipper.user_index)
+
+    def draw_clipped_tree_node_and_advance_to_next(self, clipper: imgui.ListClipper, node: ExampleTreeNode) -> Optional[ExampleTreeNode]:
+        if self.is_node_passing_filter(node):
+            # Draw node if within visible range
+            is_open = False
+            if clipper.display_start <= clipper.user_index < clipper.display_end:
+                is_open = self.draw_tree_node(node)
+            else:
+                is_open = len(node.childs) > 0 and imgui.tree_node_get_open(node.uid)
+                if is_open:
+                    imgui.tree_push(node.name)
+            clipper.user_index += 1
+
+            # Next node: recurse into childs
+            if is_open:
+                return node.childs[0]
+
+        # Next node: next sibling, otherwise move back to parent
+        next_node: Optional[ExampleTreeNode] = node
+        while next_node is not None:
+            assert next_node.parent is not None
+            if next_node.index_in_parent + 1 < len(next_node.parent.childs):
+                return next_node.parent.childs[next_node.index_in_parent + 1]
+            next_node = next_node.parent
+            if next_node.parent is None:
+                break
+            imgui.tree_pop()
+        return None
+
+    # To support node with same name we incorporate node.uid into the item ID.
+    def draw_tree_node(self, node: ExampleTreeNode) -> bool:
+        imgui.table_next_row()
+        imgui.table_next_column()
+        tree_flags = imgui.TreeNodeFlags_.none
+        tree_flags |= imgui.TreeNodeFlags_.open_on_arrow | imgui.TreeNodeFlags_.open_on_double_click  # Standard opening mode as we are likely to want to add selection afterwards
+        tree_flags |= imgui.TreeNodeFlags_.nav_left_jumps_to_parent  # Left arrow support
+        tree_flags |= imgui.TreeNodeFlags_.span_full_width  # Span full width for easier mouse reach
+        tree_flags |= imgui.TreeNodeFlags_.draw_lines_to_nodes  # Always draw hierarchy outlines
+        if node is self.selected_node:
+            tree_flags |= imgui.TreeNodeFlags_.selected  # Draw selection highlight
+        if len(node.childs) == 0:
+            tree_flags |= imgui.TreeNodeFlags_.leaf | imgui.TreeNodeFlags_.bullet | imgui.TreeNodeFlags_.no_tree_push_on_open  # Use _NoTreePushOnOpen + set is_open=false to avoid unnecessarily push/pop on leaves.
+        if not node.data_my_bool:
+            imgui.push_style_color(imgui.Col_.text, imgui.get_style().color_(imgui.Col_.text_disabled))
+        imgui.set_next_item_storage_id(node.uid)  # Use node.uid as storage id
+        is_open = imgui.tree_node_ex(str(node.uid), tree_flags, node.name)
+        if len(node.childs) == 0:
+            is_open = False
+        if not node.data_my_bool:
+            imgui.pop_style_color()
+        if imgui.is_item_focused():
+            self.selected_node = node
+        return is_open
+
+
+# Demonstrate creating a simple property editor.
+def _show_example_app_property_editor_impl(p_open: Optional[bool], demo_data: ImGuiDemoWindowData) -> Optional[bool]:
+    imgui.set_next_window_size(ImVec2(430, 450), imgui.Cond_.first_use_ever)
+    is_visible, p_open = imgui.begin("Example: Property editor", p_open)
+    if not is_visible:
+        imgui.end()
+        return p_open
+
+    IMGUI_DEMO_MARKER("Examples/Property Editor")
+    static = _show_example_app_property_editor_impl
+    if not hasattr(static, "property_editor"):
+        static.property_editor = ExampleAppPropertyEditor()
+    if demo_data.demo_tree is None:
+        demo_data.demo_tree = example_tree_create_demo_tree()
+    static.property_editor.draw(demo_data.demo_tree)
+
+    imgui.end()
+    return p_open
+
+show_example_app_property_editor = _show_example_app_property_editor_impl
+
+
+# -----------------------------------------------------------------------------
+# [SECTION] Example App: Long Text / ShowExampleAppLongText()
+# -----------------------------------------------------------------------------
+
+def _show_example_app_long_text_impl(p_open: Optional[bool]) -> Optional[bool]:
+    static = _show_example_app_long_text_impl
+
+    imgui.set_next_window_size(ImVec2(520, 600), imgui.Cond_.first_use_ever)
+    visible, p_open = imgui.begin("Example: Long text display", p_open)
+    if not visible:
+        imgui.end()
+        return p_open
+    IMGUI_DEMO_MARKER("Examples/Long text display")
+
+    if not hasattr(static, "test_type"):
+        static.test_type = 0
+        static.log_lines = []  # list[str]
+
+    imgui.text("Printing unusually long amount of text.")
+    _, static.test_type = imgui.combo(
+        "Test type",
+        static.test_type,
+        ["Single call to TextUnformatted()", "Multiple calls to Text(), clipped", "Multiple calls to Text(), not clipped (slow)"],
+    )
+    imgui.text("Buffer contents: %d lines" % len(static.log_lines))
+    if imgui.button("Clear"):
+        static.log_lines.clear()
+    imgui.same_line()
+    if imgui.button("Add 1000 lines"):
+        base = len(static.log_lines)
+        for i in range(1000):
+            static.log_lines.append("%i The quick brown fox jumps over the lazy dog" % (base + i))
+
+    imgui.begin_child("Log")
+    if static.test_type == 0:
+        # Single call to TextUnformatted() with a big buffer
+        imgui.text_unformatted("\n".join(static.log_lines))
+    elif static.test_type == 1:
+        # Multiple calls to Text(), manually coarsely clipped
+        imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
+        clipper = imgui.ListClipper()
+        clipper.begin(len(static.log_lines))
+        while clipper.step():
+            for i in range(clipper.display_start, clipper.display_end):
+                imgui.text(static.log_lines[i])
+        imgui.pop_style_var()
+    elif static.test_type == 2:
+        # Multiple calls to Text(), not clipped (slow)
+        imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
+        for line in static.log_lines:
+            imgui.text(line)
+        imgui.pop_style_var()
+    imgui.end_child()
+    imgui.end()
+    return p_open
+
+show_example_app_long_text = _show_example_app_long_text_impl
 
 
 # -----------------------------------------------------------------------------
@@ -6399,450 +7903,6 @@ def _show_example_app_window_titles_impl(p_open: Optional[bool]) -> Optional[boo
     return p_open
 
 show_example_app_window_titles = _show_example_app_window_titles_impl
-
-
-# -----------------------------------------------------------------------------
-# [SECTION] Example App: Long Text / ShowExampleAppLongText()
-# -----------------------------------------------------------------------------
-
-def _show_example_app_long_text_impl(p_open: Optional[bool]) -> Optional[bool]:
-    static = _show_example_app_long_text_impl
-
-    imgui.set_next_window_size(ImVec2(520, 600), imgui.Cond_.first_use_ever)
-    visible, p_open = imgui.begin("Example: Long text display", p_open)
-    if not visible:
-        imgui.end()
-        return p_open
-    IMGUI_DEMO_MARKER("Examples/Long text display")
-
-    if not hasattr(static, "test_type"):
-        static.test_type = 0
-        static.log_lines = []  # list[str]
-
-    imgui.text("Printing unusually long amount of text.")
-    _, static.test_type = imgui.combo(
-        "Test type",
-        static.test_type,
-        ["Single call to TextUnformatted()", "Multiple calls to Text(), clipped", "Multiple calls to Text(), not clipped (slow)"],
-    )
-    imgui.text("Buffer contents: %d lines" % len(static.log_lines))
-    if imgui.button("Clear"):
-        static.log_lines.clear()
-    imgui.same_line()
-    if imgui.button("Add 1000 lines"):
-        base = len(static.log_lines)
-        for i in range(1000):
-            static.log_lines.append("%i The quick brown fox jumps over the lazy dog" % (base + i))
-
-    imgui.begin_child("Log")
-    if static.test_type == 0:
-        # Single call to TextUnformatted() with a big buffer
-        imgui.text_unformatted("\n".join(static.log_lines))
-    elif static.test_type == 1:
-        # Multiple calls to Text(), manually coarsely clipped
-        imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
-        clipper = imgui.ListClipper()
-        clipper.begin(len(static.log_lines))
-        while clipper.step():
-            for i in range(clipper.display_start, clipper.display_end):
-                imgui.text(static.log_lines[i])
-        imgui.pop_style_var()
-    elif static.test_type == 2:
-        # Multiple calls to Text(), not clipped (slow)
-        imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
-        for line in static.log_lines:
-            imgui.text(line)
-        imgui.pop_style_var()
-    imgui.end_child()
-    imgui.end()
-    return p_open
-
-show_example_app_long_text = _show_example_app_long_text_impl
-
-
-# -----------------------------------------------------------------------------
-# [SECTION] Example App: Simple Layout / ShowExampleAppLayout()
-# -----------------------------------------------------------------------------
-
-def _show_example_app_layout_impl(p_open: Optional[bool]) -> Optional[bool]:
-    static = _show_example_app_layout_impl
-
-    imgui.set_next_window_size(ImVec2(500, 440), imgui.Cond_.first_use_ever)
-    visible, p_open = imgui.begin("Example: Simple layout", p_open, imgui.WindowFlags_.menu_bar)
-    if visible:
-        IMGUI_DEMO_MARKER("Examples/Simple layout")
-        if imgui.begin_menu_bar():
-            if imgui.begin_menu("File"):
-                if imgui.menu_item_simple("Close", "Ctrl+W"):
-                    p_open = False
-                imgui.end_menu()
-            imgui.end_menu_bar()
-
-        # Left
-        if not hasattr(static, "selected"):
-            static.selected = 0
-        imgui.begin_child(
-            "left pane",
-            ImVec2(150, 0),
-            imgui.ChildFlags_.borders | imgui.ChildFlags_.resize_x,
-        )
-        for i in range(100):
-            label = "MyObject %d" % i
-            if imgui.selectable(label, static.selected == i, imgui.SelectableFlags_.select_on_nav)[0]:
-                static.selected = i
-        imgui.end_child()
-        imgui.same_line()
-
-        # Right
-        imgui.begin_group()
-        imgui.begin_child("item view", ImVec2(0, -imgui.get_frame_height_with_spacing()))
-        imgui.text("MyObject: %d" % static.selected)
-        imgui.separator()
-        if imgui.begin_tab_bar("##Tabs", imgui.TabBarFlags_.none):
-            if imgui.begin_tab_item("Description")[0]:
-                imgui.text_wrapped(
-                    "Lorem ipsum dolor sit amet, consectetur adipiscing elit, "
-                    "sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. "
-                )
-                imgui.end_tab_item()
-            if imgui.begin_tab_item("Details")[0]:
-                imgui.text("ID: 0123456789")
-                imgui.end_tab_item()
-            imgui.end_tab_bar()
-        imgui.end_child()
-        if imgui.button("Revert"):
-            pass
-        imgui.same_line()
-        if imgui.button("Save"):
-            pass
-        imgui.end_group()
-    imgui.end()
-    return p_open
-
-show_example_app_layout = _show_example_app_layout_impl
-
-
-# -----------------------------------------------------------------------------
-# [SECTION] Example App: Debug Log / ShowExampleAppLog()
-# -----------------------------------------------------------------------------
-
-class ExampleAppLog:
-    """Simple log window with basic filtering."""
-
-    def __init__(self):
-        self.lines: list[str] = []
-        self.filter = imgui.TextFilter()
-        self.auto_scroll = True
-
-    def clear(self):
-        self.lines.clear()
-
-    def add_log(self, msg: str):
-        self.lines.append(msg)
-
-    def draw(self, title: str, p_open: Optional[bool]) -> Optional[bool]:
-        visible, p_open = imgui.begin(title, p_open)
-        if not visible:
-            imgui.end()
-            return p_open
-
-        # Options menu
-        if imgui.begin_popup("Options"):
-            _, self.auto_scroll = imgui.checkbox("Auto-scroll", self.auto_scroll)
-            imgui.end_popup()
-
-        # Main window
-        if imgui.button("Options"):
-            imgui.open_popup("Options")
-        imgui.same_line()
-        clear_pressed = imgui.button("Clear")
-        imgui.same_line()
-        copy_pressed = imgui.button("Copy")
-        imgui.same_line()
-        imgui.set_next_item_width(-imgui.FLT_MIN)
-        self.filter.draw_with_hint("##Filter", "Filter (incl -excl)")
-
-        imgui.separator()
-
-        if imgui.begin_child("scrolling", ImVec2(0, 0), imgui.ChildFlags_.none, imgui.WindowFlags_.horizontal_scrollbar):
-            if clear_pressed:
-                self.clear()
-            if copy_pressed:
-                imgui.log_to_clipboard()
-
-            imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
-            if self.filter.is_active():
-                for line in self.lines:
-                    if self.filter.pass_filter(line):
-                        imgui.text_unformatted(line)
-            else:
-                clipper = imgui.ListClipper()
-                clipper.begin(len(self.lines))
-                while clipper.step():
-                    for i in range(clipper.display_start, clipper.display_end):
-                        imgui.text_unformatted(self.lines[i])
-            imgui.pop_style_var()
-
-            if self.auto_scroll and imgui.get_scroll_y() >= imgui.get_scroll_max_y():
-                imgui.set_scroll_here_y(1.0)
-        imgui.end_child()
-        imgui.end()
-        return p_open
-
-
-def _show_example_app_log_impl(p_open: Optional[bool]) -> Optional[bool]:
-    static = _show_example_app_log_impl
-    if not hasattr(static, "log"):
-        static.log = ExampleAppLog()
-        static.counter = 0
-
-    # Add a debug button BEFORE the normal log window contents
-    imgui.set_next_window_size(ImVec2(500, 400), imgui.Cond_.first_use_ever)
-    _, p_open = imgui.begin("Example: Log", p_open)
-    IMGUI_DEMO_MARKER("Examples/Log")
-    if imgui.small_button("[Debug] Add 5 entries"):
-        categories = ["info", "warn", "error"]
-        words = ["Bumfuzzled", "Cattywampus", "Snickersnee", "Abibliophobia", "Absquatulate", "Nincompoop", "Pauciloquent"]
-        for n in range(5):
-            category = categories[static.counter % len(categories)]
-            word = words[static.counter % len(words)]
-            static.log.add_log(
-                "[%05d] [%s] Hello, current time is %.1f, here's a word: '%s'"
-                % (imgui.get_frame_count(), category, imgui.get_time(), word)
-            )
-            static.counter += 1
-    imgui.end()
-
-    # Actually call in the regular Log helper
-    p_open = static.log.draw("Example: Log", p_open)
-    return p_open
-
-show_example_app_log = _show_example_app_log_impl
-
-
-# -----------------------------------------------------------------------------
-# [SECTION] Example App: Debug Console / ShowExampleAppConsole()
-# -----------------------------------------------------------------------------
-
-class ExampleAppConsole:
-    """Simple console with basic coloring, completion (TAB key) and history (Up/Down keys)."""
-
-    def __init__(self):
-        self.input_buf = ""
-        self.items: list[str] = []
-        self.commands = ["HELP", "HISTORY", "CLEAR", "CLASSIFY"]
-        self.history: list[str] = []
-        self.history_pos = -1
-        self.auto_scroll = True
-        self.scroll_to_bottom = False
-        self.add_log("Welcome to Dear ImGui!")
-
-    def clear_log(self):
-        self.items.clear()
-
-    def add_log(self, msg: str):
-        self.items.append(msg)
-
-    def exec_command(self, command_line: str):
-        self.add_log("# %s" % command_line)
-
-        # Insert into history (remove duplicate first)
-        self.history_pos = -1
-        for i in range(len(self.history) - 1, -1, -1):
-            if self.history[i].upper() == command_line.upper():
-                self.history.pop(i)
-                break
-        self.history.append(command_line)
-
-        # Process command
-        cmd = command_line.strip().upper()
-        if cmd == "CLEAR":
-            self.clear_log()
-        elif cmd == "HELP":
-            self.add_log("Commands:")
-            for c in self.commands:
-                self.add_log("- %s" % c)
-        elif cmd == "HISTORY":
-            first = max(0, len(self.history) - 10)
-            for i in range(first, len(self.history)):
-                self.add_log("%3d: %s" % (i, self.history[i]))
-        else:
-            self.add_log("Unknown command: '%s'" % command_line)
-
-        self.scroll_to_bottom = True
-
-    def text_edit_callback(self, data: imgui.InputTextCallbackData) -> int:
-        if data.event_flag == imgui.InputTextFlags_.callback_completion:
-            # Tab completion
-            word = data.buf[:data.cursor_pos].split()[-1] if data.buf[:data.cursor_pos].split() else ""  # type: ignore[index]
-            candidates = [c for c in self.commands if c.upper().startswith(word.upper())]
-
-            if len(candidates) == 0:
-                self.add_log('No match for "%s"!' % word)
-            elif len(candidates) == 1:
-                data.delete_chars(data.cursor_pos - len(word), len(word))
-                data.insert_chars(data.cursor_pos, candidates[0] + " ")
-            else:
-                # Complete as much as possible
-                match_len = len(word)
-                while True:
-                    c = candidates[0][match_len].upper() if match_len < len(candidates[0]) else 0
-                    all_match = all(
-                        match_len < len(cand) and cand[match_len].upper() == c for cand in candidates
-                    )
-                    if not all_match or c == 0:
-                        break
-                    match_len += 1
-
-                if match_len > 0:
-                    data.delete_chars(data.cursor_pos - len(word), len(word))
-                    data.insert_chars(data.cursor_pos, candidates[0][:match_len])
-
-                self.add_log("Possible matches:")
-                for cand in candidates:
-                    self.add_log("- %s" % cand)
-
-        elif data.event_flag == imgui.InputTextFlags_.callback_history:
-            prev_history_pos = self.history_pos
-            if data.event_key == imgui.Key.up_arrow:
-                if self.history_pos == -1:
-                    self.history_pos = len(self.history) - 1
-                elif self.history_pos > 0:
-                    self.history_pos -= 1
-            elif data.event_key == imgui.Key.down_arrow:
-                if self.history_pos != -1:
-                    self.history_pos += 1
-                    if self.history_pos >= len(self.history):
-                        self.history_pos = -1
-
-            if prev_history_pos != self.history_pos:
-                history_str = self.history[self.history_pos] if self.history_pos >= 0 else ""
-                data.delete_chars(0, data.buf_text_len)
-                data.insert_chars(0, history_str)
-
-        return 0
-
-    def draw(self, title: str, p_open: Optional[bool]) -> Optional[bool]:
-        imgui.set_next_window_size(ImVec2(520, 600), imgui.Cond_.first_use_ever)
-        visible, p_open = imgui.begin(title, p_open)
-        if not visible:
-            imgui.end()
-            return p_open
-
-        if imgui.begin_popup_context_item():
-            if imgui.menu_item_simple("Close Console"):
-                p_open = False
-            imgui.end_popup()
-
-        IMGUI_DEMO_MARKER("Examples/Console")
-
-        imgui.text_wrapped(
-            "This example implements a console with basic coloring, completion (TAB key) and history (Up/Down keys). "
-            "A more elaborate implementation may want to store entries along with extra data such as timestamp, emitter, etc."
-        )
-        imgui.text_wrapped("Enter 'HELP' for help.")
-
-        if imgui.small_button("Add Debug Text"):
-            self.add_log("%d some text" % len(self.items))
-            self.add_log("some more text")
-            self.add_log("display very important message here!")
-        imgui.same_line()
-        if imgui.small_button("Add Debug Error"):
-            self.add_log("[error] something went wrong")
-        imgui.same_line()
-        if imgui.small_button("Clear"):
-            self.clear_log()
-        imgui.same_line()
-        copy_to_clipboard = imgui.small_button("Copy")
-
-        imgui.separator()
-
-        # Options menu
-        if imgui.begin_popup("Options"):
-            _, self.auto_scroll = imgui.checkbox("Auto-scroll", self.auto_scroll)
-            imgui.end_popup()
-
-        imgui.set_next_item_shortcut(imgui.Key.mod_ctrl | imgui.Key.o, imgui.InputFlags_.tooltip)
-        if imgui.button("Options"):
-            imgui.open_popup("Options")
-        imgui.same_line()
-        self.filter = getattr(self, "filter", imgui.TextFilter())
-        imgui.set_next_item_shortcut(imgui.Key.mod_ctrl | imgui.Key.f, imgui.InputFlags_.tooltip)
-        imgui.set_next_item_width(-imgui.FLT_MIN)
-        self.filter.draw_with_hint("##Filter", "Filter (incl -excl)")
-        imgui.separator()
-
-        footer_height = imgui.get_style().item_spacing.y + imgui.get_frame_height_with_spacing()
-        if imgui.begin_child(
-            "ScrollingRegion",
-            ImVec2(0, -footer_height),
-            imgui.ChildFlags_.nav_flattened,
-            imgui.WindowFlags_.horizontal_scrollbar,
-        ):
-            if imgui.begin_popup_context_window():
-                if imgui.selectable("Clear", False)[0]:
-                    self.clear_log()
-                imgui.end_popup()
-
-            imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(4, 1))
-            if copy_to_clipboard:
-                imgui.log_to_clipboard()
-            for item in self.items:
-                if not self.filter.pass_filter(item):
-                    continue
-                color = None
-                if "[error]" in item:
-                    color = ImVec4(1.0, 0.4, 0.4, 1.0)
-                elif item.startswith("# "):
-                    color = ImVec4(1.0, 0.8, 0.6, 1.0)
-                if color:
-                    imgui.push_style_color(imgui.Col_.text, color)
-                imgui.text_unformatted(item)
-                if color:
-                    imgui.pop_style_color()
-            if copy_to_clipboard:
-                imgui.log_finish()
-
-            if self.scroll_to_bottom or (self.auto_scroll and imgui.get_scroll_y() >= imgui.get_scroll_max_y()):
-                imgui.set_scroll_here_y(1.0)
-            self.scroll_to_bottom = False
-
-            imgui.pop_style_var()
-        imgui.end_child()
-        imgui.separator()
-
-        # Command-line
-        reclaim_focus = False
-        input_text_flags = (
-            imgui.InputTextFlags_.enter_returns_true
-            | imgui.InputTextFlags_.escape_clears_all
-            | imgui.InputTextFlags_.callback_completion
-            | imgui.InputTextFlags_.callback_history
-        )
-        changed, self.input_buf = imgui.input_text("Input", self.input_buf, input_text_flags, self.text_edit_callback)
-        if changed:
-            s = self.input_buf.strip()
-            if s:
-                self.exec_command(s)
-            self.input_buf = ""
-            reclaim_focus = True
-
-        imgui.set_item_default_focus()
-        if reclaim_focus:
-            imgui.set_keyboard_focus_here(-1)
-
-        imgui.end()
-        return p_open
-
-
-def _show_example_app_console_impl(p_open: Optional[bool]) -> Optional[bool]:
-    static = _show_example_app_console_impl
-    if not hasattr(static, "console"):
-        static.console = ExampleAppConsole()
-    console: ExampleAppConsole = static.console
-    return console.draw("Example: Console", p_open)
-
-show_example_app_console = _show_example_app_console_impl
 
 
 # -----------------------------------------------------------------------------
@@ -7624,12 +8684,353 @@ show_example_app_documents = _show_example_app_documents_impl
 
 
 # -----------------------------------------------------------------------------
-# [SECTION] Example App: Property Editor / ShowExampleAppPropertyEditor()
-# Note: This demo uses complex C++ data structures (ExampleTreeNode, ExampleMemberInfo
-# with offsetof) that don't translate directly to Python. Kept as stub.
+# [SECTION] Example App: Assets Browser / ShowExampleAppAssetsBrowser()
 # -----------------------------------------------------------------------------
 
-# show_example_app_property_editor stays as a stub (defined in Forward Declarations above)
+class ExampleAsset:
+    def __init__(self, id_: int, type_: int) -> None:
+        self.id = id_
+        self.type = type_
+
+    @staticmethod
+    def sort_with_sort_specs(sort_specs: imgui.TableSortSpecs, items: list["ExampleAsset"]) -> None:
+        import functools
+
+        # Compare function to be used by sort()
+        def compare_with_sort_specs(a: ExampleAsset, b: ExampleAsset) -> int:
+            for n in range(sort_specs.specs_count):
+                sort_spec = sort_specs.get_specs(n)
+                delta = 0
+                if sort_spec.column_index == 0:
+                    delta = a.id - b.id
+                elif sort_spec.column_index == 1:
+                    delta = a.type - b.type
+                if delta > 0:
+                    return 1 if sort_spec.sort_direction == imgui.SortDirection_.ascending else -1
+                if delta < 0:
+                    return -1 if sort_spec.sort_direction == imgui.SortDirection_.ascending else 1
+            return a.id - b.id
+
+        if len(items) > 1:
+            items.sort(key=functools.cmp_to_key(compare_with_sort_specs))
+
+
+class ExampleAssetsBrowser:
+    def __init__(self) -> None:
+        # Options
+        self.show_type_overlay = True
+        self.allow_sorting = True
+        self.allow_box_select = True  # Will set ImGuiMultiSelectFlags_BoxSelect2d
+        self.allow_box_select_inside_selection = False  # Will set ImGuiMultiSelectFlags_SelectOnClickAlways
+        self.allow_drag_unselected = False  # Will set ImGuiMultiSelectFlags_SelectOnClickRelease
+        self.icon_size = 0.0
+        self.icon_spacing = 10
+        self.icon_hit_spacing = 4  # Increase hit-spacing if you want to make it possible to clear or box-select from gaps. Some spacing is required to able to amend with Shift+box-select. Value is small in Explorer.
+        self.stretch_spacing = True
+        self.use_scroll_x = False  # Debug: submit twice the number of items per line (overflow horizontally to exercise ScrollX + box-select)
+
+        # State
+        self.items: list[ExampleAsset] = []  # Our items
+        self.selection = ExampleSelectionWithDeletion()  # Our selection (ImGuiSelectionBasicStorage + helper funcs to handle deletion)
+        self.next_item_id = 0  # Unique identifier when creating new items
+        self.request_delete = False  # Deferred deletion request
+        self.request_sort = False  # Deferred sort request
+        self.zoom_wheel_accum = 0.0  # Mouse wheel accumulator to handle smooth wheels better
+        self.payload_items: list[int] = []  # The drag and drop payload holds an id: its items stay here
+
+        # Calculated sizes for layout, output of update_layout_sizes(). Could be locals but our code is simpler this way.
+        self.layout_item_size = ImVec2(0.0, 0.0)
+        self.layout_item_step = ImVec2(0.0, 0.0)  # == layout_item_size + layout_item_spacing
+        self.layout_item_spacing = 0.0
+        self.layout_selectable_spacing = 0.0
+        self.layout_outer_padding = 0.0
+        self.layout_column_count = 0
+        self.layout_line_count = 0
+
+        self.add_items(10000)
+
+    def add_items(self, count: int) -> None:
+        if len(self.items) == 0:
+            self.next_item_id = 0
+        for n in range(count):
+            item_type = 0 if (self.next_item_id % 20) < 15 else 1 if (self.next_item_id % 20) < 18 else 2
+            self.items.append(ExampleAsset(self.next_item_id, item_type))
+            self.next_item_id += 1
+        self.request_sort = True
+
+    def clear_items(self) -> None:
+        self.items.clear()
+        self.selection.clear()
+
+    # Logic would be written in the main code BeginChild() and outputting to local variables.
+    # We extracted it into a function so we can call it easily from multiple places.
+    def update_layout_sizes(self, avail_width: float) -> None:
+        # Layout: when not stretching: allow extending into right-most spacing.
+        self.layout_item_spacing = float(self.icon_spacing)
+        if not self.stretch_spacing:
+            avail_width += math.floor(self.layout_item_spacing * 0.5)
+
+        # Layout: calculate number of icon per line and number of lines
+        self.layout_item_size = ImVec2(math.floor(self.icon_size), math.floor(self.icon_size))
+        self.layout_column_count = max(int(avail_width / (self.layout_item_size.x + self.layout_item_spacing)), 1)
+
+        # Layout: when stretching: allocate remaining space to more spacing. Round before division, so item_spacing may be non-integer.
+        if self.stretch_spacing and self.layout_column_count > 1:
+            self.layout_item_spacing = math.floor(avail_width - self.layout_item_size.x * self.layout_column_count) / self.layout_column_count
+
+        if self.use_scroll_x:
+            self.layout_column_count *= 2
+        self.layout_line_count = (len(self.items) + self.layout_column_count - 1) // self.layout_column_count
+
+        self.layout_item_step = ImVec2(self.layout_item_size.x + self.layout_item_spacing, self.layout_item_size.y + self.layout_item_spacing)
+        self.layout_selectable_spacing = max(math.floor(self.layout_item_spacing) - self.icon_hit_spacing, 0.0)
+        self.layout_outer_padding = math.floor(self.layout_item_spacing * 0.5)
+
+    def draw(self, title: str, p_open: Optional[bool]) -> Optional[bool]:
+        if self.icon_size <= 0.0:
+            self.icon_size = imgui.calc_text_size("99999").x
+
+        imgui.set_next_window_size(ImVec2(self.icon_size * 25, self.icon_size * 15), imgui.Cond_.first_use_ever)
+        is_visible, p_open = imgui.begin(title, p_open, imgui.WindowFlags_.menu_bar)
+        if not is_visible:
+            imgui.end()
+            return p_open
+        IMGUI_DEMO_MARKER("Examples/Assets Browser")
+
+        # Menu bar
+        if imgui.begin_menu_bar():
+            if imgui.begin_menu("File"):
+                if imgui.menu_item_simple("Add 10000 items"):
+                    self.add_items(10000)
+                if imgui.menu_item_simple("Clear items"):
+                    self.clear_items()
+                imgui.separator()
+                if imgui.menu_item_simple("Close", "", False, p_open is not None):
+                    p_open = False
+                imgui.end_menu()
+            if imgui.begin_menu("Edit"):
+                if imgui.menu_item_simple("Delete", "Del", False, self.selection.size > 0):
+                    self.request_delete = True
+                imgui.end_menu()
+            if imgui.begin_menu("Options"):
+                imgui.push_item_width(imgui.get_font_size() * 10)
+
+                imgui.separator_text("Contents")
+                _, self.show_type_overlay = imgui.checkbox("Show Type Overlay", self.show_type_overlay)
+                _, self.allow_sorting = imgui.checkbox("Allow Sorting", self.allow_sorting)
+
+                imgui.separator_text("Selection Behavior")
+                _, self.allow_box_select = imgui.checkbox("Allow box-selection", self.allow_box_select)
+                changed, self.allow_box_select_inside_selection = imgui.checkbox("Allow box-selection from selected items", self.allow_box_select_inside_selection)
+                if changed and self.allow_box_select_inside_selection:
+                    self.allow_drag_unselected = False
+                changed, self.allow_drag_unselected = imgui.checkbox("Allow dragging unselected item", self.allow_drag_unselected)
+                if changed and self.allow_drag_unselected:
+                    self.allow_box_select_inside_selection = False
+
+                imgui.separator_text("Layout")
+                _, self.icon_size = imgui.slider_float("Icon Size", self.icon_size, 16.0, 128.0, "%.0f")
+                imgui.same_line(); help_marker("Use Ctrl+Wheel to zoom")
+                _, self.icon_spacing = imgui.slider_int("Icon Spacing", self.icon_spacing, 0, 32)
+                _, self.icon_hit_spacing = imgui.slider_int("Icon Hit Spacing", self.icon_hit_spacing, 0, 32)
+                _, self.stretch_spacing = imgui.checkbox("Stretch Spacing", self.stretch_spacing)
+                _, self.use_scroll_x = imgui.checkbox("Use ScrollX", self.use_scroll_x)
+                imgui.pop_item_width()
+                imgui.end_menu()
+            imgui.end_menu_bar()
+
+        # Show a table with ONLY one header row to showcase the idea/possibility of using this to provide a sorting UI
+        if self.allow_sorting:
+            imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
+            table_flags_for_sort_specs = imgui.TableFlags_.sortable | imgui.TableFlags_.sort_multi | imgui.TableFlags_.sizing_fixed_fit | imgui.TableFlags_.borders
+            if imgui.begin_table("for_sort_specs_only", 2, table_flags_for_sort_specs, ImVec2(0.0, imgui.get_frame_height())):
+                imgui.table_setup_column("Index")
+                imgui.table_setup_column("Type")
+                imgui.table_headers_row()
+                sort_specs = imgui.table_get_sort_specs()
+                if sort_specs is not None and (sort_specs.specs_dirty or self.request_sort):
+                    ExampleAsset.sort_with_sort_specs(sort_specs, self.items)
+                    sort_specs.specs_dirty = self.request_sort = False
+                imgui.end_table()
+            imgui.pop_style_var()
+
+        io = imgui.get_io()
+        imgui.set_next_window_content_size(ImVec2(0.0, self.layout_outer_padding + self.layout_line_count * (self.layout_item_size.y + self.layout_item_spacing)))
+        if imgui.begin_child("Assets", ImVec2(0.0, -imgui.get_text_line_height_with_spacing()), imgui.ChildFlags_.borders, imgui.WindowFlags_.no_move | imgui.WindowFlags_.horizontal_scrollbar):
+            draw_list = imgui.get_window_draw_list()
+
+            avail_width = imgui.get_content_region_avail().x
+            self.update_layout_sizes(avail_width)
+
+            # Calculate and store start position.
+            start_pos = imgui.get_cursor_screen_pos()
+            start_pos = ImVec2(start_pos.x + self.layout_outer_padding, start_pos.y + self.layout_outer_padding)
+            imgui.set_cursor_screen_pos(start_pos)
+
+            # Multi-select
+            ms_flags = imgui.MultiSelectFlags_.clear_on_escape | imgui.MultiSelectFlags_.clear_on_click_void
+
+            # - Enable box-select (in 2D mode, so that changing box-select rectangle X1/X2 boundaries will affect clipped items)
+            if self.allow_box_select:
+                ms_flags |= imgui.MultiSelectFlags_.box_select2d
+
+            # - Selection mode
+            if self.allow_drag_unselected:
+                ms_flags |= imgui.MultiSelectFlags_.select_on_click_release  # Rarely used: Allows dragging an unselected item without selecting it(rarely used)
+            elif self.allow_box_select_inside_selection:
+                ms_flags |= imgui.MultiSelectFlags_.select_on_click_always  # Rarely used: Prevents Drag and Drop from being used on multiple-selection, but allows e.g. BoxSelect to always reselect even when clicking inside an existing selection.
+
+            # - Enable keyboard wrapping on X axis
+            # (FIXME-MULTISELECT: We haven't designed/exposed a general nav wrapping api yet, so this flag is provided as a courtesy to avoid doing:
+            #    ImGui::NavMoveRequestTryWrapping(ImGui::GetCurrentWindow(), ImGuiNavMoveFlags_WrapX);
+            # When we finish implementing a more general API for this, we will obsolete this flag in favor of the new system)
+            ms_flags |= imgui.MultiSelectFlags_.nav_wrap_x
+
+            ms_io = imgui.begin_multi_select(ms_flags, self.selection.size, len(self.items))
+
+            # Use custom selection adapter: store ID in selection (recommended)
+            self.selection.adapter_index_to_storage_id = lambda idx: self.items[idx].id
+            self.selection.apply_requests(ms_io)
+
+            want_delete = (imgui.shortcut(imgui.Key.delete, imgui.InputFlags_.repeat) and (self.selection.size > 0)) or self.request_delete
+            item_curr_idx_to_focus = self.selection.apply_deletion_pre_loop(ms_io, len(self.items)) if want_delete else -1
+            self.request_delete = False
+
+            # Push layout_selectable_spacing (which is layout_item_spacing minus hit-spacing, if we decide to have hit gaps between items)
+            # Altering style ItemSpacing may seem unnecessary as we position every items using SetCursorScreenPos()...
+            # But it is necessary for two reasons:
+            # - Selectables uses it by default to visually fill the space between two items.
+            # - The vertical spacing would be measured by Clipper to calculate line height if we didn't provide it explicitly (here we do).
+            imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(self.layout_selectable_spacing, self.layout_selectable_spacing))
+
+            # Rendering parameters
+            icon_type_overlay_colors = [0, imgui.IM_COL32(200, 70, 70, 255), imgui.IM_COL32(70, 170, 70, 255)]
+            icon_bg_color = imgui.get_color_u32(imgui.IM_COL32(35, 35, 35, 220))
+            icon_type_overlay_size = ImVec2(4.0, 4.0)
+            display_label = self.layout_item_size.x >= imgui.calc_text_size("999").x
+
+            column_count = self.layout_column_count
+            clipper = imgui.ListClipper()
+            clipper.begin(self.layout_line_count, self.layout_item_step.y)
+            if item_curr_idx_to_focus != -1:
+                clipper.include_item_by_index(item_curr_idx_to_focus // column_count)  # Ensure focused item line is not clipped.
+            if ms_io.range_src_item != -1:
+                clipper.include_item_by_index(int(ms_io.range_src_item) // column_count)  # Ensure RangeSrc item line is not clipped.
+            while clipper.step():
+                for line_idx in range(clipper.display_start, clipper.display_end):
+                    item_min_idx_for_current_line = line_idx * column_count
+                    item_max_idx_for_current_line = min((line_idx + 1) * column_count, len(self.items))
+                    for item_idx in range(item_min_idx_for_current_line, item_max_idx_for_current_line):
+                        item_data = self.items[item_idx]
+                        imgui.push_id(item_data.id)
+
+                        # Position item
+                        pos = ImVec2(start_pos.x + (item_idx % column_count) * self.layout_item_step.x, start_pos.y + line_idx * self.layout_item_step.y)
+                        imgui.set_cursor_screen_pos(pos)
+
+                        imgui.set_next_item_selection_user_data(item_idx)
+                        item_is_selected = self.selection.contains(item_data.id)
+                        item_is_visible = imgui.is_rect_visible(self.layout_item_size)
+                        imgui.selectable("", item_is_selected, imgui.SelectableFlags_.none, self.layout_item_size)
+
+                        # Update our selection state immediately (without waiting for EndMultiSelect() requests)
+                        # because we use this to alter the color of our text/icon.
+                        if imgui.is_item_toggled_selection():
+                            item_is_selected = not item_is_selected
+
+                        # Focus (for after deletion)
+                        if item_curr_idx_to_focus == item_idx:
+                            imgui.set_keyboard_focus_here(-1)
+
+                        # Drag and drop
+                        if imgui.begin_drag_drop_source():
+                            # Create payload with full selection OR single unselected item.
+                            # (the later is only possible when using ImGuiMultiSelectFlags_SelectOnClickRelease)
+                            if imgui.get_drag_drop_payload_py_id() is None:
+                                if not item_is_selected:
+                                    self.payload_items = [item_data.id]
+                                else:
+                                    self.payload_items = sorted(self.selection.selected_ids)
+                                imgui.set_drag_drop_payload_py_id("ASSETS_BROWSER_ITEMS", 0)
+
+                            # Display payload content in tooltip
+                            imgui.text(f"{len(self.payload_items)} assets")
+
+                            imgui.end_drag_drop_source()
+
+                        # Render icon (a real app would likely display an image/thumbnail here)
+                        # Because we use ImGuiMultiSelectFlags_BoxSelect2d, clipping vertical may occasionally be larger, so we coarse-clip our rendering as well.
+                        if item_is_visible:
+                            box_min = ImVec2(pos.x - 1, pos.y - 1)
+                            box_max = ImVec2(box_min.x + self.layout_item_size.x + 2, box_min.y + self.layout_item_size.y + 2)  # Dubious
+                            draw_list.add_rect_filled(box_min, box_max, icon_bg_color)  # Background color
+                            if self.show_type_overlay and item_data.type != 0:
+                                type_col = icon_type_overlay_colors[item_data.type % len(icon_type_overlay_colors)]
+                                draw_list.add_rect_filled(ImVec2(box_max.x - 2 - icon_type_overlay_size.x, box_min.y + 2), ImVec2(box_max.x - 2, box_min.y + 2 + icon_type_overlay_size.y), type_col)
+                            if display_label:
+                                label_col = imgui.get_color_u32(imgui.Col_.text if item_is_selected else imgui.Col_.text_disabled)
+                                draw_list.add_text(ImVec2(box_min.x, box_max.y - imgui.get_font_size()), label_col, str(item_data.id))
+
+                        imgui.pop_id()
+            clipper.end()
+            if len(self.items) == 0:
+                imgui.dummy(ImVec2(0, 0))
+            imgui.pop_style_var()  # ImGuiStyleVar_ItemSpacing
+
+            # Context menu
+            if imgui.begin_popup_context_window():
+                imgui.text(f"Selection: {self.selection.size} items")
+                imgui.separator()
+                if imgui.menu_item_simple("Delete", "Del", False, self.selection.size > 0):
+                    self.request_delete = True
+                imgui.end_popup()
+
+            ms_io = imgui.end_multi_select()
+            self.selection.apply_requests(ms_io)
+            if want_delete:
+                self.selection.apply_deletion_post_loop(ms_io, self.items, item_curr_idx_to_focus)
+
+            # Zooming with Ctrl+Wheel
+            if imgui.is_window_appearing():
+                self.zoom_wheel_accum = 0.0
+            if imgui.is_window_hovered() and io.mouse_wheel != 0.0 and imgui.is_key_down(imgui.Key.mod_ctrl) and not imgui.is_any_item_active():
+                self.zoom_wheel_accum += io.mouse_wheel
+                if abs(self.zoom_wheel_accum) >= 1.0:
+                    # Calculate hovered item index from mouse location
+                    # FIXME: Locking aiming on 'hovered_item_idx' (with a cool-down timer) would ensure zoom keeps on it.
+                    hovered_item_nx = (io.mouse_pos.x - start_pos.x + self.layout_item_spacing * 0.5) / self.layout_item_step.x
+                    hovered_item_ny = (io.mouse_pos.y - start_pos.y + self.layout_item_spacing * 0.5) / self.layout_item_step.y
+                    hovered_item_idx = (int(hovered_item_ny) * self.layout_column_count) + int(hovered_item_nx)
+
+                    # Zoom
+                    self.icon_size *= math.pow(1.1, float(int(self.zoom_wheel_accum)))
+                    self.icon_size = min(max(self.icon_size, 16.0), 128.0)
+                    self.zoom_wheel_accum -= int(self.zoom_wheel_accum)
+                    self.update_layout_sizes(avail_width)
+
+                    # Manipulate scroll to that we will land at the same Y location of currently hovered item.
+                    # - Calculate next frame position of item under mouse
+                    # - Set new scroll position to be used in next ImGui::BeginChild() call.
+                    hovered_item_rel_pos_y = (float(hovered_item_idx // self.layout_column_count) + math.fmod(hovered_item_ny, 1.0)) * self.layout_item_step.y
+                    hovered_item_rel_pos_y += imgui.get_style().window_padding.y
+                    mouse_local_y = io.mouse_pos.y - imgui.get_window_pos().y
+                    imgui.set_scroll_y(hovered_item_rel_pos_y - mouse_local_y)
+        imgui.end_child()
+
+        imgui.text(f"Selected: {self.selection.size}/{len(self.items)} items")
+        imgui.end()
+        return p_open
+
+
+def _show_example_app_assets_browser_impl(p_open: Optional[bool]) -> Optional[bool]:
+    IMGUI_DEMO_MARKER("Examples/Assets Browser")
+    static = _show_example_app_assets_browser_impl
+    if not hasattr(static, "assets_browser"):
+        static.assets_browser = ExampleAssetsBrowser()
+    assets_browser: ExampleAssetsBrowser = static.assets_browser
+    return assets_browser.draw("Example: Assets Browser", p_open)
+
+show_example_app_assets_browser = _show_example_app_assets_browser_impl
 
 
 # -----------------------------------------------------------------------------
