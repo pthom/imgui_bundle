@@ -63,6 +63,8 @@ r"""::md About
 * *The best of several runs.* Every step but plain Python runs twice at least, and again until half a second has
   passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
   while it runs.
+* *A GPU that warms up.* A graphics card that was idle speeds up under load. So the GPU step goes on until half a
+  second brings no better time, for 3 seconds at most.
 
 ### What does the band under the cards do?
 It runs all the steps again, at one limit of your choice: a *play*. Each card then shows a second line, for that
@@ -137,6 +139,8 @@ ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress 
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
+GPU_MAX_SECONDS = 3.0  # the GPU step goes on while its time gets better, this long at most: a card warms up
+CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
 SCROLL_SECONDS = 0.3  # on a narrow window, the page glides to a step's text, and back, in about this long
@@ -415,6 +419,8 @@ interface shows that texture: the picture never comes back to Python.
   is done. The time includes that wait.
 * One picture can take less than a millisecond, and a browser's clock may tick only every millisecond. So the
   step computes the picture again and again (`GPU_TIMING_SECONDS`), and divides.
+* A graphics card that was idle speeds up under load: its first pictures can take twice as long as the next ones.
+  So the step goes on until half a second brings no better time (`GPU_MAX_SECONDS` at most), and keeps the best.
 
 *Why 4096 iterations in the benchmark?* A picture has fixed costs: the call, and the wait for the pixel. At 256
 iterations they take most of the time, and two GPUs look alike. Try it with the band under the cards: at a lower
@@ -618,6 +624,8 @@ class Race:
         self.run: Progress | None = None
         self.run_seconds = 0.0  # the time of this run, so far
         self.step_start = 0.0  # when the first run of the running step started
+        self.time_to_beat = 0.0  # the GPU step: its time at its last clear gain
+        self.last_gain = 0.0  # the GPU step: when its time last got clearly better
 
     def running(self) -> int | None:
         """The step that runs, or None once all are done"""
@@ -658,22 +666,31 @@ class Race:
         result.rgb, result.changed = colors(result.iterations, result.last_abs_z, self.max_iter(i)), True
 
     def finish(self, seconds: float) -> None:
-        """A run is done. A step runs again until REPEAT_SECONDS have passed, and keeps its best time."""
-        i = self.waiting[0]
+        """A run is done. A step runs again until REPEAT_SECONDS have passed, and keeps its best time. The GPU step
+        goes on while its time gets better."""
+        i, now = self.waiting[0], time.perf_counter()
         result = self.results[i]
         if result.best is None:
             self.picture(i)  # the picture is the first run's: the next ones only time it
             if not STEPS[i].on_gpu:
                 WORK.setdefault(self.max_iter(i), int(result.iterations.sum()))
+        if result.best is None or seconds < (1 - CLEAR_GAIN) * self.time_to_beat:
+            self.time_to_beat, self.last_gain = seconds, now
         result.best = seconds if result.best is None else min(result.best, seconds)
         result.runs += 1
         if i == PYTHON and self.play_max_iter is None:
             Race.benchmark_python_speed = self.speed(PYTHON)
         self.run = None
-        # Twice at least: a browser optimizes compiled code while it runs, and the first run can take twice the time
-        # of the next ones. Plain Python is interpreted: once is enough when it is long.
-        ran_enough = i == PYTHON or result.runs >= 2
-        if ran_enough and time.perf_counter() - self.step_start > REPEAT_SECONDS:
+        if STEPS[i].on_gpu:
+            # A graphics card that was idle speeds up under load: its first pictures can take twice the time of the
+            # next ones. The step ends once REPEAT_SECONDS bring no clear gain.
+            is_done = now - self.last_gain > REPEAT_SECONDS or now - self.step_start > GPU_MAX_SECONDS
+        else:
+            # Twice at least: a browser optimizes compiled code while it runs, and the first run can take twice the
+            # time of the next ones. Plain Python is interpreted: once is enough when it is long.
+            ran_enough = i == PYTHON or result.runs >= 2
+            is_done = ran_enough and now - self.step_start > REPEAT_SECONDS
+        if is_done:
             self.waiting.pop(0)
 
     def speed(self, i: int) -> float | None:
