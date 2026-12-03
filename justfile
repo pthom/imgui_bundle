@@ -477,7 +477,8 @@ cf_stage_prepare: cf_resources_sync doc_build_cf ibex_build pyodide_setup_local_
 # populates _cf_staging which is what will be uploaded to imgui-bundle.pages.dev/
 [group('cloudflare')]
 cf_stage:
-    # 0. Make dir _cf_staging (gitignored)
+    # 0. Make dir _cf_staging (gitignored), after checking the python of the steps below
+    @python -c "import imgui_bundle" 2>/dev/null || { echo "cf_stage: activate the venv first: python must import imgui_bundle" >&2; exit 1; }
     rm -rf {{_CF_STAGING}}
     mkdir -p {{_CF_STAGING}}
     #
