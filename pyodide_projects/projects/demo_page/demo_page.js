@@ -100,8 +100,24 @@ async function runDemo() {
 
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
+// Dear ImGui draws with WebGL 2 in a browser. A few browsers give no such context: an old one, or one that does not
+// trust the machine's graphics driver (in a virtual machine, for instance). The demo could not show anything there.
+const NO_WEBGL2 = 'This page draws with WebGL 2, and this browser gives none on this machine. Another browser may.';
+function hasWebGL2() {
+    const gl = document.createElement('canvas').getContext('webgl2');  // not the page's canvas: it keeps its context
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();  // the test's context is given back at once
+    return gl !== null;
+}
+
 async function startDemoPage() {
     try {
+        if (!hasWebGL2()) {  // said before anything is downloaded
+            clearInterval(progressTimer);
+            document.getElementById('percent').textContent = '';
+            document.querySelector('#loader .hint').hidden = true;
+            updateProgress(0, NO_WEBGL2);
+            return;
+        }
         await loadPyodideAndPackages();  // the playground's loader (../playground/js/pyodide_loader.js)
         if (!pyodide) return;  // it failed, and said why (displayError)
         await passCanvasToPyodide();  // ../playground/js/emscripten_canvas.js
