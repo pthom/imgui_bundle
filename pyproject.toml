@@ -244,12 +244,13 @@ ignore_missing_imports = true
 module = ["paramiko", "miniaudio", "edge_tts", "seaborn", "cartopy.*", "playwright.*"]
 ignore_missing_imports = true
 
-# tiny_nn, julia_points, grok_train, narrator, mandel_web_workers, speed_web_workers, speed_webgl, speed_runs: sibling
+# tiny_nn, julia_points, grok_train, narrator, mandel_web_workers, speed_web_workers, speed_webgl, speed_opengl,
+# speed_shader, speed_runs: sibling
 # modules of the neural_spiral, julia_map, grokking, mandelbrot_engines and python_speed explorables (imported from
 # their folder, not on mypy's path)
 [[tool.mypy.overrides]]
 module = ["tiny_nn", "julia_points", "grok_train", "narrator", "mandel_web_workers", "speed_web_workers",
-          "speed_webgl", "mandel_webgl", "speed_runs"]
+          "speed_webgl", "speed_opengl", "speed_shader", "mandel_webgl", "speed_runs"]
 ignore_missing_imports = true
 
 #####################################

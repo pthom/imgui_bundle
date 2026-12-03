@@ -1,7 +1,7 @@
 """How fast can Python and your computer be? An impromptu benchmark
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on
-all the cores and, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its
+all the cores, on the GPU and, in a browser, in JavaScript. Each card shows how many times faster than Python its
 step is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs
 the steps again, at another limit of iterations.
 
@@ -17,8 +17,11 @@ vswhere.exe, or set VISUAL_STUDIO below). A real project builds it once with CMa
 app's own wheel (or as a nanobind module, for a typed API).
 
 In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and it runs on all the cores
-in Web Workers (speed_web_workers.py, mandel_worker.js). Two more steps run there only: a plain JavaScript function
-(mandel_loop.js), and a WebGL shader (speed_webgl.py).
+in Web Workers (speed_web_workers.py, mandel_worker.js). One more step runs there only: a plain JavaScript function
+(mandel_loop.js).
+
+The GPU step is a shader (speed_shader.py): WebGL runs it in a browser (speed_webgl.py), OpenGL on the desktop
+(speed_opengl.py, which needs PyOpenGL: pip install PyOpenGL).
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
 shown beside the cards, next to the code they explain.
@@ -403,19 +406,19 @@ r"""::md Web Workers in short
 
 
 r"""::md GPU
-The computation runs in a [fragment shader](https://thebookofshaders.com/01/), written in GLSL and run through
-[WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API). A GPU has thousands of small cores: it runs
-the shader once per pixel, on many pixels at once.
+The computation runs in a [fragment shader](https://thebookofshaders.com/01/), written in GLSL. A browser runs it
+through [WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API), the desktop through OpenGL: the same
+text for both. A GPU has thousands of small cores: it runs the shader once per pixel, on many pixels at once.
 
 The picture is computed entirely on the GPU. The shader writes its colors straight into a texture, and the
 interface shows that texture: the picture never comes back to Python.
 
 > [!NOTE]
-> WebGL has no 64-bit floats: the shader computes in float32. A few pixels on the boundary differ from the other
-> steps, and a deep zoom would need more precision.
+> The shader computes in float32: WebGL has no 64-bit floats, and the desktop runs the same text. A few pixels
+> on the boundary differ from the other steps, and a deep zoom would need more precision.
 
 *How is it timed?*
-* WebGL only queues the drawing, and returns at once. So the step reads one pixel back, which waits until the GPU
+* A drawing call only queues the work, and returns at once. So the step reads one pixel back, which waits until the GPU
   is done. The time includes that wait.
 * One picture can take less than a millisecond, and a browser's clock may tick only every millisecond. So the
   step computes the picture again and again (`GPU_TIMING_SECONDS`), and divides.
@@ -430,8 +433,8 @@ limit, the GPU's speed drops.
 ::code
 """
 def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
-    """In a browser: the same loop in a WebGL shader (speed_webgl.py). The GPU computes the pixels at once, into a
-    texture that ImGui shows: the picture never comes back to Python, and the arrays stay empty."""
+    """The same loop in a shader (speed_shader.py). The GPU computes the pixels at once, into a texture that ImGui
+    shows: the picture never comes back to Python, and the arrays stay empty."""
     left, top, pixel_size = grid()
     GPU.draw_timed(left, top, pixel_size, max_iter, GPU_TIMING_SECONDS)
     yield 1.0
@@ -546,6 +549,28 @@ if IN_BROWSER:
     JS_LOOP = Function.new((HERE / "mandel_loop.js").read_text() + "\nreturn mandelbrot;")()
     JS_ITERATIONS, JS_LAST_ABS_Z = Int32Array.new(WIDTH * HEIGHT), Float32Array.new(WIDTH * HEIGHT)
 
+from speed_shader import FRAGMENT_SHADER  # noqa: E402
+
+GPU: Any = None  # the GPU step's shader and its texture. Made at the first frame: see make_gpu()
+GPU_ERROR = ""  # why this machine has no GPU step ("": it has one)
+try:
+    if IN_BROWSER:
+        from speed_webgl import GpuPicture
+    else:
+        from speed_opengl import GpuPicture  # the same class, with OpenGL
+except ImportError:
+    GPU_ERROR = "pip install PyOpenGL"
+
+
+def make_gpu() -> None:
+    """Makes the GPU step's picture. Called inside a frame: on the desktop, the app's OpenGL context exists only
+    once the app runs. Where it fails, the machine keeps its other steps, and the GPU's card tells why."""
+    global GPU, GPU_ERROR
+    try:
+        GPU = GpuPicture(WIDTH, HEIGHT, PALETTE, ESCAPE_RADIUS, NOT_YET)
+    except Exception as error:  # an app that does not draw with OpenGL, a driver older than the shader...
+        GPU_ERROR = (str(error).strip() or type(error).__name__).splitlines()[0]
+
 
 # ======================================================================================================================
 #    Running the steps in turn, and timing them
@@ -579,10 +604,28 @@ STEPS = [  # from the slowest to the fastest
     Step("C++", cpp_step, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
     parallel_step(),
 ]
-if IN_BROWSER:  # two more steps, each at its place
+if IN_BROWSER:  # one more step, at its place
     STEPS.insert(2, Step("JavaScript", javascript_step, "JavaScript"))  # its text shows mandel_loop.js
-    STEPS.append(Step("GPU", gpu_step, "GPU", ["speed_webgl.py"], on_gpu=True, own_time=lambda: float(GPU.seconds)))
+STEPS.append(Step("GPU", gpu_step, "GPU", ["speed_webgl.py" if IN_BROWSER else "speed_opengl.py", "speed_shader.py"],
+                  on_gpu=True, own_time=lambda: float(GPU.seconds)))
 PYTHON = 0  # plain Python's place in STEPS: the speedups compare with its speed
+
+
+@dataclass
+class Lack:
+    """What a step lacks on this machine: it does not run, and its card says so"""
+    in_short: str  # in place of the card's speedup: "No C++"
+    reason: str  # in place of its speed, in a line
+
+
+def step_lack(step: Step) -> Lack | None:
+    """What this step lacks to run on this machine: a C++ compiler, PyOpenGL, a GPU that takes the shader. Most
+    often nothing."""
+    if step.needs_cpp and KERNEL is None:
+        return Lack("No C++", KERNEL_ERROR.splitlines()[0])
+    if step.on_gpu and GPU_ERROR:
+        return Lack("No GPU step", GPU_ERROR)
+    return None
 
 
 @dataclass
@@ -638,7 +681,7 @@ class Race:
         while self.waiting and time.perf_counter() < slice_end:
             i = self.waiting[0]
             step, result = STEPS[i], self.results[i]
-            if step.needs_cpp and KERNEL is None:
+            if step_lack(step) is not None:
                 self.waiting.pop(0)
                 continue
             if self.run is None:
@@ -710,12 +753,6 @@ def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.
     rgb[iterations < 0] = NOT_YET
     return rgb.astype(np.uint8)
 
-
-GPU: Any = None  # in a browser: the shader of the GPU step and its texture (speed_webgl.py)
-if IN_BROWSER:
-    from speed_webgl import FRAGMENT_SHADER, GpuPicture
-
-    GPU = GpuPicture(WIDTH, HEIGHT, PALETTE, ESCAPE_RADIUS, NOT_YET)
 
 BENCHMARK = Race()  # it runs at the start, and its figures stay on the cards
 PLAY: Race | None = None  # a play: all the steps at the limit chosen in the band. None: the band is on "Benchmark"
@@ -1015,21 +1052,21 @@ def card(i: int, look: CardLook) -> None:
         imgui.pop_font()
         imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)  # a long text under the picture wraps
         picture = imgui.get_cursor_screen_pos()
-        if step.on_gpu:
+        if step.on_gpu and GPU is not None:
             imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
-        else:
+        else:  # also a GPU step that cannot run: its arrays stay as they start, a picture not computed
             immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
         result.changed = False
         if computing:
             progress_bar(picture, width, result.progress)
         imgui.pop_style_var()
-        no_cpp = step.needs_cpp and KERNEL is None
+        lack = step_lack(step)
         speedup, speed = card_figures(BENCHMARK, i, look.speed_unit)
-        speedup_line("No C++" if no_cpp else speedup, i, look, alpha)
+        speedup_line(lack.in_short if lack else speedup, i, look, alpha)
         imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
-        imgui.text(KERNEL_ERROR.splitlines()[0] if no_cpp else speed)
+        imgui.text(lack.reason if lack else speed)
         # The play's line keeps its place in the benchmark, empty: the cards do not move when a play starts
-        play_line("" if no_cpp or PLAY is None else play_text(PLAY, i, look), i, look)
+        play_line("" if lack or PLAY is None else play_text(PLAY, i, look), i, look)
         imgui.pop_style_var()
         imgui.pop_text_wrap_pos()
     card_frame(i)
@@ -1231,7 +1268,7 @@ def own_run_box(own: dict[str, Any] | None) -> None:
             imgui.text("Shared. Send again to replace it.")
         else:
             imgui.text("")
-        dimmed_text("What is sent: the six speeds, the line above, and the name. Nothing leaves this machine before "
+        dimmed_text("What is sent: the speeds, the line above, and the name. Nothing leaves this machine before "
                     "your click.")
 
 
@@ -1611,6 +1648,8 @@ def gui() -> None:
     narrow one. The cards and the band always fit in the window."""
     global draw_seconds, scroll_target, over_badge
     over_badge = False
+    if GPU is None and not GPU_ERROR:
+        make_gpu()
     current_race().advance()
     if current_race().running() is not None:
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile

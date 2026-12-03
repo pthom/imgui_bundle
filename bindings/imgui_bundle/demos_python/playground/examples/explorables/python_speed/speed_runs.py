@@ -108,7 +108,7 @@ def processor_name() -> str:
 
 def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
     """What the page can tell of this machine: the columns of a run, but its name and its speeds.
-    threads: those of the step on all the cores. gpu_renderer: what WebGL calls the GPU ("" on the desktop)."""
+    threads: those of the step on all the cores. gpu_renderer: what WebGL, or OpenGL, calls the GPU ("": none)."""
     if __bundle_pyodide__:
         from js import navigator  # type: ignore[import-not-found]
         user_agent = str(navigator.userAgent)
@@ -122,7 +122,7 @@ def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
     system = {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(platform.system(), "other")
     return {"device": "computer", "system": system, "runs_in": "desktop", "browser": "",
             "python": platform.python_version(), "processor": processor_name()[:MAX_PROCESSOR],
-            "cores": os.cpu_count() or 1, "threads": threads, "gpu": ""}
+            "cores": os.cpu_count() or 1, "threads": threads, "gpu": gpu_name(gpu_renderer)}
 
 
 def machine_text(run: dict[str, Any]) -> str:

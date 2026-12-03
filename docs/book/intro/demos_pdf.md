@@ -1075,13 +1075,13 @@ beside its code.
 :::
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on
-all the cores and, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its
+all the cores, on the GPU and, in a browser, in JavaScript. Each card shows how many times faster than Python its
 step is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs
 the steps again, at another limit of iterations.
 
 *Python*
 
-*Uses: ImmVision, ImGuiKit, browser APIs*
+*Uses: ImPlot, ImmVision, ImGuiKit, browser APIs*
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/python_speed/python_speed.py)
 
