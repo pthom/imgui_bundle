@@ -150,6 +150,11 @@ BADGE_REACH_EM = 0.75  # a badge takes the clicks this far around it, in em: a f
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
 RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: nine columns are wide
+RUNS_MACHINE_EM = 10  # the longest name that its Machine column shows, in em of its font: a longer one is cut
+RUNS_FADE_EM = 2.5  # the width of its faded right edge, in em, where it goes on out of view
+SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in em of its font
+SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "GPU"]  # of a shared run's speeds, in the table
+SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "GPU"]  # where the columns are too narrow for them
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 2e12)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
@@ -721,6 +726,9 @@ class RunsLook:
     runs_in: str = ""  # a browser's name, or "Desktop Python" ("": all of them)
     system: str = ""  # "": all of them
     picked_id: int | None = None
+    two_lines: bool = True  # TEMPORARY (Q26): the table's layout, two lines per machine or one, while both are tried
+    sort_step: int | None = None  # the two-line table: the step whose speed sorts it (None: the newest run first)
+    fastest_first: bool = True  # the two-line table: the order of a sort
 
     def shows(self, run: speed_runs.Run) -> bool:
         """This run passes the filters"""
@@ -1285,16 +1293,59 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
             implot.plot_scatter("Others", xs[~np.isnan(ys)], ys[~np.isnan(ys)], dots)
     picked = next((run for run in runs if run.id == LOOK.picked_id), None)
     if picked is not None:
-        run_line(picked.name or f"a {picked.device}", picked.speeds, PICKED)
+        run_line(picked.shown_name(), picked.speeds, PICKED)
     if own is not None:
         run_line("You", [own[speed] for speed in speed_runs.SPEEDS], ACCENT)
     implot.end_plot()
 
 
+def own_as_run(own: dict[str, Any]) -> speed_runs.Run:
+    """This machine's run as a row of the table, where it comes first, shared or not"""
+    return speed_runs.run_from_json(own | {"id": 0, "name": RUNS.name, "created": ""})
+
+
+def fitting(text: str, width: float) -> str:
+    """The text, or its start and "..." where it is wider than `width` in the current font"""
+    if imgui.calc_text_size(text).x <= width:
+        return text
+    kept, dropped = 0, len(text)  # the longest start that fits has `kept` characters or more, and less than `dropped`
+    while dropped - kept > 1:
+        middle = (kept + dropped) // 2
+        if imgui.calc_text_size(text[:middle] + "...").x <= width:
+            kept = middle
+        else:
+            dropped = middle
+    return text[:kept].rstrip() + "..."
+
+
+def faded_right_edge(bars: ImVec2) -> None:
+    """Over the right edge of the table just drawn: the ground's color, more and more opaque, and a chevron on the
+    titles' line. They tell that the table goes on to the right. bars: the widths of the table's two scroll bars
+    (0 for one that does not show), which stay clear."""
+    table_min, table_max = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+    size = ImVec2(em_size(RUNS_FADE_EM), table_max.y - table_min.y)
+    # A window of its own, drawn over the table's, and as tall: the layout goes on under the table, as before it.
+    # The mouse and the finger go through it
+    imgui.set_next_window_pos(ImVec2(table_max.x - bars.x - size.x, table_min.y))
+    imgui.begin_child("##faded edge", size, 0, imgui.WindowFlags_.no_inputs | imgui.WindowFlags_.no_background)
+    corner, opaque = imgui.get_window_pos(), ground(SHEET_CONTRAST)
+    clear_ink = imgui.get_color_u32(ImVec4(opaque.x, opaque.y, opaque.z, 0.0))
+    opaque_ink = imgui.get_color_u32(opaque)
+    draw_list = imgui.get_window_draw_list()
+    draw_list.add_rect_filled_multi_color(corner, corner + ImVec2(size.x, size.y - bars.y), clear_ink, opaque_ink,
+                                          opaque_ink, clear_ink)
+    half = 0.3 * imgui.get_font_size()  # the chevron's half height
+    tip = corner + ImVec2(size.x - half, imgui.get_style().cell_padding.y + 0.5 * imgui.get_text_line_height())
+    draw_list.add_polyline([tip + ImVec2(-half, -half), tip, tip + ImVec2(-half, half)],
+                           imgui.get_color_u32(imgui.Col_.text), thickness=em_size(0.1), flags=0)
+    imgui.end_child()
+
+
 def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
-    """The runs in a table that a click on a title sorts. This machine's run comes first, shared or not. A click on
-    another row picks its run: the plot draws its line."""
-    titles = ["Machine", "System", "Runs in", "Python", "NumPy", "JavaScript", "C++", "Threads", "GPU"]
+    """The runs in a table that a click on a title sorts, one line per machine. This machine's run comes first,
+    shared or not. A click on another row picks its run: the plot draws its line. Where its nine columns do not
+    fit, it scrolls sideways under its Machine column, and its right edge fades."""
+    titles = ["Machine", "System", "Runs in", *SPEED_TITLES]
     flags = (imgui.TableFlags_.sortable | imgui.TableFlags_.sort_tristate | imgui.TableFlags_.row_bg
              | imgui.TableFlags_.borders_inner_h | imgui.TableFlags_.scroll_x | imgui.TableFlags_.scroll_y
              | imgui.TableFlags_.sizing_fixed_fit)
@@ -1310,34 +1361,134 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     specs = imgui.table_get_sort_specs()
     if specs is not None and specs.specs_count > 0:  # else as the server lists them: the newest first
         spec = specs.get_specs(0)
-        texts = (lambda run: (run.name or run.device).lower(), lambda run: run.system,
-                 lambda run: run.browser or run.python)
+        texts = (lambda run: run.shown_name().lower(), lambda run: run.system, lambda run: run.browser or run.python)
         column = spec.column_index
         runs.sort(key=texts[column] if column < len(texts) else lambda run: run.speeds[column - len(texts)] or 0.0,
                   reverse=spec.get_sort_direction() == imgui.SortDirection.descending)
     if own is not None:
-        runs.insert(0, speed_runs.run_from_json(own | {"id": 0, "name": RUNS.name, "created": ""}))
+        runs.insert(0, own_as_run(own))
 
+    longest_name = imgui.get_font_size() * RUNS_MACHINE_EM  # the Machine column stays in view: it leaves room
     clipper = imgui.ListClipper()  # only the rows in view are drawn: the list can hold a thousand
     clipper.begin(len(runs))
     while clipper.step():
         for row in range(clipper.display_start, clipper.display_end):
             run, is_own = runs[row], own is not None and row == 0
-            name = run.name or f"a {run.device}"
             imgui.table_next_row()
             imgui.table_next_column()
             if is_own:
                 tint = mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), 2 * FACTS_TINT)
                 imgui.table_set_bg_color(imgui.TableBgTarget_.row_bg0, imgui.get_color_u32(tint))
-                imgui.text(f"You: {name}")
-            elif imgui.selectable(f"{name}##{run.id}", run.id == LOOK.picked_id,
+                imgui.text(fitting(f"You: {run.shown_name()}", longest_name))
+            elif imgui.selectable(f"{fitting(run.shown_name(), longest_name)}##{run.id}", run.id == LOOK.picked_id,
                                   imgui.SelectableFlags_.span_all_columns)[0]:
                 LOOK.picked_id = None if run.id == LOOK.picked_id else run.id
             cells = [run.system, run.browser or f"Python {run.python}"]
             for cell in cells + [speed_text(speed) if speed else "" for speed in run.speeds]:
                 imgui.table_next_column()
                 imgui.text(cell)
+    bar = imgui.get_style().scrollbar_size
+    goes_on_right = imgui.get_scroll_x() < imgui.get_scroll_max_x() - 1
+    bars = ImVec2(bar if imgui.get_scroll_max_y() > 0 else 0, bar if imgui.get_scroll_max_x() > 0 else 0)
     imgui.end_table()
+    if goes_on_right:
+        faded_right_edge(bars)
+
+
+def two_line_columns(width: float) -> tuple[list[str], list[float]]:
+    """The titles of the two-line table's six columns, and its columns' edges, from the table's left: where each one
+    starts, then where the last one ends. The full titles where they fit, else the short ones. A column gets the
+    room of its title with a sort mark, or of a speed, then its share of what is left."""
+    font_size = imgui.get_font_size()
+    speed_room = imgui.calc_text_size("999 M").x + 0.6 * font_size
+    for titles in (SPEED_TITLES, SPEED_SHORT_TITLES):
+        rooms = [max(imgui.calc_text_size(title).x + SORT_MARK_EM * font_size, speed_room) for title in titles]
+        if sum(rooms) <= width:
+            break
+    edges = [0.0]
+    for room in rooms:
+        edges.append(edges[-1] + room * width / sum(rooms))
+    return titles, edges
+
+
+def sort_titles(titles: list[str], edges: list[float]) -> None:
+    """The titles of the two-line table, one per step. A click on one sorts by its step: the fastest first, then the
+    slowest first, then no more. A triangle after the title tells the order."""
+    left = imgui.get_cursor_pos_x()
+    for step, title in enumerate(titles):
+        if step > 0:
+            imgui.same_line()
+        imgui.set_cursor_pos_x(left + edges[step])
+        corner = imgui.get_cursor_screen_pos()
+        if imgui.selectable(f"{title}##sort", False, 0, ImVec2(edges[step + 1] - edges[step], 0))[0]:
+            if LOOK.sort_step != step:
+                LOOK.sort_step, LOOK.fastest_first = step, True
+            elif LOOK.fastest_first:
+                LOOK.fastest_first = False
+            else:
+                LOOK.sort_step = None
+        if LOOK.sort_step == step:  # the triangle points down when the fastest come first
+            half = 0.22 * imgui.get_font_size()
+            x = corner.x + imgui.calc_text_size(title).x + 0.5 * SORT_MARK_EM * imgui.get_font_size()
+            y = corner.y + 0.5 * imgui.get_text_line_height()
+            points = ([ImVec2(x - half, y - half), ImVec2(x + half, y - half), ImVec2(x, y + half)]
+                      if LOOK.fastest_first else
+                      [ImVec2(x - half, y + half), ImVec2(x, y - half), ImVec2(x + half, y + half)])
+            imgui.get_window_draw_list().add_triangle_filled(points[0], points[1], points[2],
+                                                             imgui.get_color_u32(imgui.Col_.text))
+
+
+def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
+    """The runs, two lines per machine: what it is, then its six speeds under the steps' titles. Nothing scrolls
+    sideways, whatever the window's width. This machine's run comes first, shared or not. A click on another
+    machine picks its run: the plot draws its line."""
+    runs = list(runs)
+    if LOOK.sort_step is not None:  # else as the server lists them: the newest first
+        step = LOOK.sort_step
+        runs.sort(key=lambda run: run.speeds[step] or 0.0, reverse=LOOK.fastest_first)
+    if own is not None:
+        runs.insert(0, own_as_run(own))
+
+    line_height, margin = imgui.get_text_line_height(), 0.25 * imgui.get_font_size()
+    row_height = 2 * line_height + 2 * margin
+    titles_height = imgui.get_text_line_height_with_spacing()
+    height = max(imgui.get_content_region_avail().y - titles_height, em_size(RUNS_TABLE_EM))
+    scroll_bar = imgui.get_style().scrollbar_size if len(runs) * row_height > height else 0.0
+    width = imgui.get_content_region_avail().x - scroll_bar
+    titles, edges = two_line_columns(width)
+    sort_titles(titles, edges)
+
+    text = imgui.get_style_color_vec4(imgui.Col_.text)
+    ink = imgui.get_color_u32(text)
+    faint_ink = imgui.get_color_u32(ImVec4(text.x, text.y, text.z, 0.65 * text.w))  # after the name: still easy to read
+    own_ground = imgui.get_color_u32(mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), 2 * FACTS_TINT))
+    other_ground = imgui.get_color_u32(imgui.Col_.table_row_bg_alt)  # under one machine out of two
+    imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))  # the machines touch each other
+    imgui.begin_child("##shared runs, two lines", ImVec2(0, height))
+    draw_list = imgui.get_window_draw_list()
+    clipper = imgui.ListClipper()  # only the machines in view are drawn: the list can hold a thousand
+    clipper.begin(len(runs), row_height)
+    while clipper.step():
+        for row in range(clipper.display_start, clipper.display_end):
+            run, is_own = runs[row], own is not None and row == 0
+            corner, size = imgui.get_cursor_screen_pos(), ImVec2(width, row_height)
+            if is_own or row % 2 == 1:
+                draw_list.add_rect_filled(corner, corner + size, own_ground if is_own else other_ground)
+            if is_own:
+                imgui.dummy(size)
+            elif imgui.selectable(f"##{run.id}", run.id == LOOK.picked_id, 0, size)[0]:
+                LOOK.picked_id = None if run.id == LOOK.picked_id else run.id
+            # The texts are drawn over the machine's two lines, which are one item to click
+            where = f", {run.system}, {run.browser or f'Python {run.python}'}"
+            name = ("You: " if is_own else "") + run.shown_name()
+            name = fitting(name, width - imgui.calc_text_size(where).x)  # the name gives way: the rest is short
+            draw_list.add_text(corner + ImVec2(0, margin), ink, name)
+            draw_list.add_text(corner + ImVec2(imgui.calc_text_size(name).x, margin), faint_ink, where)
+            for step, speed in enumerate(run.speeds):
+                if speed:
+                    draw_list.add_text(corner + ImVec2(edges[step], margin + line_height), ink, speed_text(speed))
+    imgui.end_child()
+    imgui.pop_style_var()
 
 
 def runs_view() -> None:
@@ -1352,6 +1503,10 @@ def runs_view() -> None:
     others = [run for run in RUNS.runs if run.id != RUNS.own_id]  # this machine's former run: the present one shows
     shown = runs_filters(others)
     runs_plot(own, shown)
+    # TEMPORARY (Q26): a switch between the table's two layouts, while both are tried. One stays, and the switch goes
+    _, layout = imgui_kit.segmented_switch("##table layout", 0 if LOOK.two_lines else 1,
+                                           ["A: two lines", "C: one line"], imgui.get_color_u32(ACCENT))
+    LOOK.two_lines = layout == 0
     imgui.begin_disabled(RUNS.loading is not None)
     if imgui.small_button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT + "##load the runs again"):
         RUNS.load()
@@ -1363,7 +1518,10 @@ def runs_view() -> None:
         dimmed_text(f"{len(shown)} of {len(others)} machines, and you. Speeds in iterations per second. A click on a "
                     "title sorts the table, a click on a row draws its line.")
     imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
-    runs_table(own, shown)
+    if LOOK.two_lines:
+        runs_two_lines(own, shown)
+    else:
+        runs_table(own, shown)
     imgui.pop_font()
 
 

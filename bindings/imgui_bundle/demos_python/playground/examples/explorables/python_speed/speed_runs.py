@@ -134,6 +134,10 @@ class Run:
     speeds: list[float | None]  # in iterations per second, in the order of SPEEDS (None: a step that did not run)
     created: str  # ISO 8601: the date, then the time
 
+    def shown_name(self) -> str:
+        """The name that its sender typed, else what the device is: "a phone" """
+        return self.name or f"a {self.device}"
+
     def runs_in_family(self) -> str:
         """Where it ran, without a version: "Chrome", or "Desktop Python" for a run of the desktop"""
         return (self.browser.rsplit(" ", 1)[0] or "Other") if self.runs_in == "browser" else "Desktop Python"
