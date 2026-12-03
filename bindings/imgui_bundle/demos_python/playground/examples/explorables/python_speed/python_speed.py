@@ -1050,7 +1050,8 @@ def band(width: float) -> None:
             imgui.begin_disabled(BENCHMARK.running() is not None)  # a play starts once the benchmark is done
             play_max_iter = current_race().play_max_iter
             choice = PLAY_MAX_ITERS.index(play_max_iter) if play_max_iter else -1  # -1: no limit is filled
-            changed, choice = imgui_kit.segmented_switch("##iterations", choice, labels)
+            # The current limit in the accent color, as the Benchmark button when it is the choice: one blue item
+            changed, choice = imgui_kit.segmented_switch("##iterations", choice, labels, imgui.get_color_u32(ACCENT))
             if changed:
                 PLAY = Race(PLAY_MAX_ITERS[choice])
             imgui.end_disabled()
