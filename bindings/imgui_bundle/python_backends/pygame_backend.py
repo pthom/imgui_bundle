@@ -30,12 +30,13 @@ class PygameRenderer(ProgrammablePipelineRenderer):
     def _init_clipboard(self) -> None:
         """Connect imgui to the system clipboard, via pygame.scrap (which needs an existing display surface)"""
         if hasattr(pygame.scrap, "put_text"):
-            # pygame-ce >= 2.2: SDL's clipboard, text in UTF-8 on every platform
+            # pygame-ce >= 2.2: SDL's clipboard, text in UTF-8 on every platform.
+            # (type: ignore: these functions are absent from the original pygame's stubs)
             def get_clipboard_text_sdl(_ctx: imgui.internal.Context) -> str:
-                return str(pygame.scrap.get_text())  # str(): pygame may be untyped
+                return str(pygame.scrap.get_text())  # type: ignore[attr-defined]  # str(): pygame may be untyped
 
             def set_clipboard_text_sdl(_ctx: imgui.internal.Context, text: str) -> None:
-                pygame.scrap.put_text(text)
+                pygame.scrap.put_text(text)  # type: ignore[attr-defined]
 
             imgui.get_platform_io().platform_get_clipboard_text_fn = get_clipboard_text_sdl
             imgui.get_platform_io().platform_set_clipboard_text_fn = set_clipboard_text_sdl
