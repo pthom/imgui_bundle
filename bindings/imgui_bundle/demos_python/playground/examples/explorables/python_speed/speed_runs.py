@@ -132,6 +132,10 @@ class Run:
     speeds: list[float | None]  # in iterations per second, in the order of SPEEDS (None: a step that did not run)
     created: str  # ISO 8601: the date, then the time
 
+    def runs_in_family(self) -> str:
+        """Where it ran, without a version: "Chrome", or "Desktop Python" for a run of the desktop"""
+        return (self.browser.rsplit(" ", 1)[0] or "Other") if self.runs_in == "browser" else "Desktop Python"
+
 
 def run_from_json(d: dict[str, Any]) -> Run:
     return Run(d["id"], d["name"], d["device"], d["system"], d["runs_in"], d["browser"], d["python"], d["processor"],
