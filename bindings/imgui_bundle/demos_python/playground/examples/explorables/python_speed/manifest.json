@@ -3,6 +3,7 @@
   "mandel_kernel.cpp",
   "mandel_kernel.wasm",
   "mandel_kernel_standalone.wasm",
+  "mandel_loop.js",
   "mandel_worker.js",
   "speed_web_workers.py",
   "speed_webgl.py"

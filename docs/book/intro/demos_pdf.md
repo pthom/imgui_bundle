@@ -1067,20 +1067,20 @@ beside its code.
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
 
-### How fast can Python be? One Mandelbrot, five ways
+### How fast can Python be? One Mandelbrot, six ways
 
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
-:alt: How fast can Python be? One Mandelbrot, five ways
+:alt: How fast can Python be? One Mandelbrot, six ways
 :width: 400px
 :::
 
-The same picture, computed five times: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores,
-and on the GPU (in a browser). Each card shows how many times faster than Python its step is, and its time. Click
-a card to read how its step works, beside its code.
+The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread, in C++ on all the
+cores and, in a browser, on the GPU and in JavaScript. Each card shows how many times faster than Python its step
+is, and its time. Click a card to read how its step works, beside its code.
 
 *Python*
 
-*Uses: ImmVision, ImGuiKit*
+*Uses: ImmVision, ImGuiKit, browser APIs*
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/python_speed/python_speed.py)
 

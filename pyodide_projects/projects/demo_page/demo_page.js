@@ -10,7 +10,7 @@
 // and holds these elements: #loader (the loading screen), #bar-fill, #percent, #status, #error, and the #canvas.
 
 const DEMO_FILES = '../playground/examples';  // where the playground serves the demos' folders
-let pyodide;  // set by the playground's loader
+var pyodide;  // set by the playground's loader. A var: also window.pyodide, for the console and the test tools
 
 // =====================================================================================================================
 // The progress: the bytes as they arrive (Pyodide fetches its files through fetch() too), against what a first visit

@@ -1,8 +1,8 @@
-"""How fast can Python be? One Mandelbrot, computed five ways
+"""How fast can Python be? One Mandelbrot, computed six ways
 
-The same picture, computed five times: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores,
-and on the GPU (in a browser). Each card shows how many times faster than Python its step is, and its time. Click
-a card to read how its step works, beside its code.
+The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread, in C++ on all the
+cores and, in a browser, on the GPU and in JavaScript. Each card shows how many times faster than Python its step
+is, and its time. Click a card to read how its step works, beside its code.
 
 The C++ (mandel_kernel.cpp) knows nothing of the GUI: it fills two numpy arrays, and Python shows them. So it needs
 nothing from the imgui-bundle wheel: no headers, no matching version, no build against it. Python loads it with
@@ -13,8 +13,8 @@ vswhere.exe, or set VISUAL_STUDIO below). A real project builds it once with CMa
 app's own wheel (or as a nanobind module, for a typed API).
 
 In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and step 4 runs in Web
-Workers (speed_web_workers.py, mandel_worker.js). Step 5 is a WebGL shader (speed_webgl.py): the desktop shows the
-first four.
+Workers (speed_web_workers.py, mandel_worker.js). Step 5 is a WebGL shader (speed_webgl.py), and step 6 a plain
+JavaScript function (mandel_loop.js): the desktop shows the first four.
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
 shown beside the cards, next to the code they explain.
@@ -328,6 +328,37 @@ def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 # ::endcode
 
 
+r"""::md JavaScript
+### 6. JavaScript
+The same two loops, written in plain JavaScript: no WebAssembly, no library. Python calls the function through
+[Pyodide](https://pyodide.org), as it calls the C++ of step 3 through `ctypes`.
+
+> [!NOTE]
+> A browser compiles JavaScript while it runs: its JIT (just-in-time compiler) turns a hot loop into machine
+> code. Python has no such help here: Pyodide interprets it.
+
+*The JavaScript file.* The loops of the C++ file, almost word for word:
+
+![[mandel_loop.js]]
+
+*The call.* The function fills two typed arrays, and Python copies them into its NumPy arrays. The time includes
+that copy.
+
+![[#JavaScript#code]]
+
+*Each browser has its own JIT:* V8 in Chrome, SpiderMonkey in Firefox, JavaScriptCore in Safari.
+::code
+"""
+def javascript_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+    """In a browser: the same loops in plain JavaScript (mandel_loop.js), which fills two typed arrays"""
+    left, top, pixel_size = grid()
+    JS_LOOP(left, top, pixel_size, WIDTH, HEIGHT, max_iter, JS_ITERATIONS, JS_LAST_ABS_Z)
+    JS_ITERATIONS.assign_to(iterations)
+    JS_LAST_ABS_Z.assign_to(last_abs_z)
+    yield 1.0
+# ::endcode
+
+
 # ======================================================================================================================
 #    Loading the C++: compiled at the first run, into the temporary folder. In a browser, compiled beforehand.
 # ======================================================================================================================
@@ -381,10 +412,16 @@ def load_kernel() -> tuple[Any, str]:
 KERNEL, KERNEL_ERROR = load_kernel()
 POOL = ThreadPoolExecutor(NB_THREADS)  # its threads start at the first call (never, in a browser)
 WORKERS: Any = None  # in a browser: the Web Workers
+JS_LOOP: Any = None  # in a browser: the function of mandel_loop.js, and the two arrays it fills
+JS_ITERATIONS: Any = None
+JS_LAST_ABS_Z: Any = None
 if IN_BROWSER:
+    from js import Float32Array, Function, Int32Array  # type: ignore
     from speed_web_workers import WorkerPool
 
     WORKERS = WorkerPool()
+    JS_LOOP = Function.new((HERE / "mandel_loop.js").read_text() + "\nreturn mandelbrot;")()
+    JS_ITERATIONS, JS_LAST_ABS_Z = Int32Array.new(WIDTH * HEIGHT), Float32Array.new(WIDTH * HEIGHT)
 
 
 # ======================================================================================================================
@@ -421,6 +458,7 @@ STEPS = [
 if IN_BROWSER:
     STEPS.append(Step("5. GPU", gpu_step, "GPU", ["speed_webgl.py"], on_gpu=True,
                       own_time=lambda: float(GPU.seconds)))
+    STEPS.append(Step("6. JavaScript", javascript_step, "JavaScript"))  # its text shows mandel_loop.js
 
 
 @dataclass

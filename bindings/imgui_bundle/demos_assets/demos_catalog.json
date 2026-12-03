@@ -1191,15 +1191,16 @@
           "variants": []
         },
         {
-          "label": "How fast can Python be? One Mandelbrot, five ways",
+          "label": "How fast can Python be? One Mandelbrot, six ways",
           "filename": "explorables/python_speed/python_speed.py",
           "stem": "python_speed",
           "where": "both",
-          "text": "The same picture, computed five times: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores,\nand on the GPU (in a browser). Each card shows how many times faster than Python its step is, and its time. Click\na card to read how its step works, beside its code.",
-          "summary": "The same picture, computed five times: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores, and on the GPU (in a browser).",
+          "text": "The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread, in C++ on all the\ncores and, in a browser, on the GPU and in JavaScript. Each card shows how many times faster than Python its step\nis, and its time. Click a card to read how its step works, beside its code.",
+          "summary": "The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores and, in a browser, on the GPU and in JavaScript.",
           "uses": [
             "ImmVision",
-            "ImGuiKit"
+            "ImGuiKit",
+            "browser APIs"
           ],
           "python_file": "bindings/imgui_bundle/demos_python/playground/examples/explorables/python_speed/python_speed.py",
           "cpp_file": null,
