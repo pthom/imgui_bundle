@@ -141,13 +141,20 @@ workflows) do not need updating on a version bump — only on a tag rename.
 
 ## The demos' API (a Worker, deployed apart)
 
-Some demos store data on a server. The Julia map (playground: `explorables/julia_map`) lists the values of c that its users share, and their votes. They live in a Cloudflare Worker with a D1 database (Cloudflare's SQLite):
+Some demos store data on a server:
 
-- The Worker: `imgui-bundle-api`, at <https://imgui-bundle-api.pthomet.workers.dev/julia_points>. Its code: `cloudflare/julia_points/` (`src/index.ts`, its routes are listed at the top; `wrangler.jsonc`).
-- The database: `imgui_bundle_api`. Its tables: `schema.sql`; its first points: `seed.sql`.
-- The demo's side: `julia_points.py`, next to `julia_map.py` (`POINTS_API` is the Worker's address).
+- The Julia map (playground: `explorables/julia_map`) lists the values of c that its users share, and their votes.
+- The speed benchmark (playground: `explorables/python_speed`) lists the runs that its visitors share.
+
+They live in one Cloudflare Worker with a D1 database (Cloudflare's SQLite):
+
+- The Worker: `imgui-bundle-api`, at <https://imgui-bundle-api.pthomet.workers.dev/> (`/julia_points`, `/speed_runs`). Its code: `cloudflare/julia_points/` (`wrangler.jsonc`, and `src/`: `index.ts` sends a request to its demo's file, `julia_points.ts` or `speed_runs.ts`, which lists its routes at its top; `common.ts` holds what they share).
+- The database: `imgui_bundle_api`. Its tables: `schema.sql`; the first Julia points: `seed.sql`.
+- The Julia map's side: `julia_points.py`, next to `julia_map.py` (`POINTS_API` is the Worker's address).
 
 The Worker is deployed on its own, only when it changes: `just demo_julia_points_deploy` (after a type check, `just demo_julia_points_check`). The site's deploy does not touch it, and it does not touch the site.
+
+A deploy that needs a new table: first `just demo_julia_points_schema`, which applies `schema.sql` to the production database. Its statements are `IF NOT EXISTS`: a second run changes nothing.
 
 Local tests: `just demo_julia_points_dev` runs the Worker at <http://localhost:8787/julia_points>, with a local database that holds the seed. Point `POINTS_API` there while testing. The demo on the desktop and the local playground (`pyodide_projects/serve_cors.py`) both reach it.
 
@@ -156,7 +163,9 @@ The admin mode: the Worker's secret `ADMIN_TOKEN` opens the routes that hide a p
 - Set it: `cd cloudflare/julia_points && wrangler secret put ADMIN_TOKEN`. `ADMIN_TOKEN` is the secret's name: the token goes at the prompt. `wrangler secret list` shows the names.
 - Locally: `cloudflare/julia_points/.dev.vars` (ignored by git), with a line `ADMIN_TOKEN=<any value>`.
 
-The database in production: `wrangler d1 execute imgui_bundle_api --remote --command "SELECT ..."`, from `cloudflare/julia_points`. The free tier allows 100 000 requests a day.
+The database in production: `wrangler d1 execute imgui_bundle_api --remote --command "SELECT ..."`, from `cloudflare/julia_points`.
+
+The free tier's limits, per day: 100 000 requests to the Worker, 5 million rows read and 100 000 rows written in the database. A list that reads every row at each visit spends the second one fast: the speed runs' list is kept as one row of JSON, built again at most every 30 seconds (`speed_runs.ts`, `listRuns`).
 
 ## Search engines
 

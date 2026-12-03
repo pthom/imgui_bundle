@@ -620,10 +620,10 @@ site_recrawl +urls:
 
 
 # ==============================================================
-# The points shared by the users of the Julia map demo
+# The demos' API: the points shared by the users of the Julia map, the runs shared from the speed benchmark
 # ==============================================================
 # A Cloudflare Worker (cloudflare/julia_points), deployed on its own: the site's deploy does not touch it.
-# The curation is done in the demo, in admin mode (see the top of julia_points.py).
+# The Julia points' curation is done in the demo, in admin mode (see the top of julia_points.py).
 _JP_DIR := "cloudflare/julia_points"
 _JP_DB := "imgui_bundle_api"
 
@@ -636,6 +636,11 @@ demo_julia_points_check:
 [group('demos')]
 demo_julia_points_dev:
     cd {{_JP_DIR}} && wrangler d1 execute {{_JP_DB}} --local --file=schema.sql && wrangler d1 execute {{_JP_DB}} --local --file=seed.sql && wrangler dev
+
+# Applies schema.sql to the production database: before a deploy that needs a new table (a second run changes nothing)
+[group('demos')]
+demo_julia_points_schema:
+    cd {{_JP_DIR}} && wrangler d1 execute {{_JP_DB}} --remote --file=schema.sql
 
 # Deploys the Worker (only when it changes)
 [group('demos')]
