@@ -315,7 +315,7 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
 
 r"""::md GPU
 ### GPU
-The computation runs in a *fragment shader*, written in GLSL and run through
+The computation runs in a [fragment shader](https://thebookofshaders.com/01/), written in GLSL and run through
 [WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API). A GPU has thousands of small cores: it runs
 the shader once per pixel, on many pixels at once.
 
