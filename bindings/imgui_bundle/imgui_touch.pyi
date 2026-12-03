@@ -203,6 +203,9 @@ class Config:
     # A finger still for this long hands its press to the widget under it, which then gets the drag (iOS: 150 ms).
     # Zero: the widget gets the press at once, and a swipe scrolls only from where no widget is.
     hold_seconds: float = 0.15
+    # bool HoldShowsRipple = true;    /* original C++ signature */
+    # A ring that grows and fades around the finger when the hold hands it the press: the drag can start
+    hold_shows_ripple: bool = True
     # On a touch screen (never with a mouse): a finger still for LongPressSeconds, then lifted, is a right click (the
     # context menus); a ring around the finger shows when the lift will right click. The release reaches no widget:
     # a long press on a button is not a click. A move after the ring cancels it: the widget keeps its press.
@@ -251,6 +254,7 @@ class Config:
         self,
         scroll_mode: Optional[ScrollMode] = None,
         hold_seconds: float = 0.15,
+        hold_shows_ripple: bool = True,
         long_press_is_right_click: bool = True,
         long_press_seconds: float = 0.5,
         thin_scrollbars: bool = True,

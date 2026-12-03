@@ -99,7 +99,7 @@ void py_init_module_imgui_touch(nb::module_& m)
     auto pyClassImGuiTouchConfig =
         nb::class_<ImGuiTouchConfig>
             (m, "Config", "The settings, read at each frame: change them through ImGuiTouch::GetConfig()")
-        .def("__init__", [](ImGuiTouchConfig * self, const std::optional<const ImGuiTouchScrollMode> & ScrollMode = std::nullopt, float HoldSeconds = 0.15f, bool LongPressIsRightClick = true, float LongPressSeconds = 0.5f, bool ThinScrollbars = true, bool PinchScalesFont = true, float PinchFontScaleMin = 0.5f, float PinchFontScaleMax = 5.0f, bool SimulateTouch = false)
+        .def("__init__", [](ImGuiTouchConfig * self, const std::optional<const ImGuiTouchScrollMode> & ScrollMode = std::nullopt, float HoldSeconds = 0.15f, bool HoldShowsRipple = true, bool LongPressIsRightClick = true, float LongPressSeconds = 0.5f, bool ThinScrollbars = true, bool PinchScalesFont = true, float PinchFontScaleMin = 0.5f, float PinchFontScaleMax = 5.0f, bool SimulateTouch = false)
         {
             new (self) ImGuiTouchConfig();  // placement new
             auto r_ctor_ = self;
@@ -108,6 +108,7 @@ void py_init_module_imgui_touch(nb::module_& m)
             else
                 r_ctor_->ScrollMode = ImGuiTouchScrollMode_Auto;
             r_ctor_->HoldSeconds = HoldSeconds;
+            r_ctor_->HoldShowsRipple = HoldShowsRipple;
             r_ctor_->LongPressIsRightClick = LongPressIsRightClick;
             r_ctor_->LongPressSeconds = LongPressSeconds;
             r_ctor_->ThinScrollbars = ThinScrollbars;
@@ -116,10 +117,11 @@ void py_init_module_imgui_touch(nb::module_& m)
             r_ctor_->PinchFontScaleMax = PinchFontScaleMax;
             r_ctor_->SimulateTouch = SimulateTouch;
         },
-        nb::arg("scroll_mode").none() = nb::none(), nb::arg("hold_seconds") = 0.15f, nb::arg("long_press_is_right_click") = true, nb::arg("long_press_seconds") = 0.5f, nb::arg("thin_scrollbars") = true, nb::arg("pinch_scales_font") = true, nb::arg("pinch_font_scale_min") = 0.5f, nb::arg("pinch_font_scale_max") = 5.0f, nb::arg("simulate_touch") = false
+        nb::arg("scroll_mode").none() = nb::none(), nb::arg("hold_seconds") = 0.15f, nb::arg("hold_shows_ripple") = true, nb::arg("long_press_is_right_click") = true, nb::arg("long_press_seconds") = 0.5f, nb::arg("thin_scrollbars") = true, nb::arg("pinch_scales_font") = true, nb::arg("pinch_font_scale_min") = 0.5f, nb::arg("pinch_font_scale_max") = 5.0f, nb::arg("simulate_touch") = false
         )
         .def_rw("scroll_mode", &ImGuiTouchConfig::ScrollMode, " The swipe: a finger that drags a window's content scrolls it, with inertia, even from a button: a tap still\n clicks it (when the finger lifts), and a short hold then a drag goes to the widget (a slider, a text selection).")
         .def_rw("hold_seconds", &ImGuiTouchConfig::HoldSeconds, " A finger still for this long hands its press to the widget under it, which then gets the drag (iOS: 150 ms).\n Zero: the widget gets the press at once, and a swipe scrolls only from where no widget is.")
+        .def_rw("hold_shows_ripple", &ImGuiTouchConfig::HoldShowsRipple, "A ring that grows and fades around the finger when the hold hands it the press: the drag can start")
         .def_rw("long_press_is_right_click", &ImGuiTouchConfig::LongPressIsRightClick, "")
         .def_rw("long_press_seconds", &ImGuiTouchConfig::LongPressSeconds, "iOS: about 500 ms")
         .def_rw("thin_scrollbars", &ImGuiTouchConfig::ThinScrollbars, " On a touch screen (ImGuiConfigFlags_IsTouchScreen): thin scroll bars (0.3 em, rounded), indicators rather than\n controls, since a swipe scrolls anywhere. Applied at each frame (after a theme, a pinch). A hold on a bar hands\n its thumb over, drawn wider while held (as on iOS). While the pointer in use is a mouse (io.MouseSource: a touch\n laptop driven by its mouse), the theme's bars; thin again at the next finger. False keeps the theme's bars:\n turned off (or when the input stops being a touch screen), the layer puts back the style's ScrollbarSize and\n ScrollbarRounding.")
