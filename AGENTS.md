@@ -142,6 +142,12 @@ Skills (procedures for agents, in the SKILL.md format) are in `.claude/skills/`:
 
 * C++ APIs: a function with several results (a status and a message, a value and an error) returns a small struct, e.g. `RenderResult { bool drawn; std::string error; }`. No output parameters: they bind badly to Python. This also holds for internal functions, which often become public later.
 
+* Names:
+  * A name answers the question the reader has where it is used. How the value is computed goes in the comment. E.g. a flag read before a paste: `can_paste_as_text`, not `clipboard_has_nodes_when_menu_opened`.
+  * A container is named as a container, never as what it holds: `_RunningFunctionPerThread(threading.local)`, not `_RUNNING_FUNCTION = threading.local()`.
+  * A construct that makes the reader stop gets a better name, a small class, or a docstring that answers the reader's question. A small class with a typed default reads better than `getattr(obj, name, None)`.
+  * A public function reads as plain English at the call site: `fl.stop_requested()`, not `invoke_async_shall_stop`.
+
 * C++ code:
   * A long condition gets named variables, one per line (`isPanning`, `isReleased`, `wasDragged`), so a human reads it at a glance.
   * A member whose role is not obvious gets a comment where it is declared.
