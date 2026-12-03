@@ -343,7 +343,7 @@ The library's own examples, on stock Dear ImGui (C++): a tour of every feature, 
 Dear ImGui Bundle uses a [fork](https://github.com/pthom/ImGuiColorTextEdit/tree/imgui_bundle) with a few additions for Python bindings.
 
 **Features:**
-- Syntax highlighting for C, C++, Python, GLSL, HLSL, Lua, SQL, AngelScript, C#, JSON, Markdown
+- Syntax highlighting for C, C++, Python, GLSL, HLSL, Lua, SQL, AngelScript, C#, JSON, Markdown, JavaScript, Shell
 - Multiple color palettes (dark, light)
 - Find/replace UI with keyboard shortcuts
 - Text markers (colored line highlights with tooltips)

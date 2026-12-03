@@ -620,8 +620,12 @@ class snippets:  # Proxy class that introduces typings for the *submodule* snipp
         python = enum.auto()  # (= 7)
         # Markdown,    /* original C++ signature */
         markdown = enum.auto()  # (= 8)
+        # JavaScript,    /* original C++ signature */
+        java_script = enum.auto()  # (= 9)
+        # Shell,    /* original C++ signature */
+        shell = enum.auto()  # (= 10)
         # PlainText       /* original C++ signature */
-        plain_text = enum.auto()  # (= 9)  # no highlighting
+        plain_text = enum.auto()  # (= 11)  # no highlighting
 
     # enum class SnippetTheme    /* original C++ signature */
     class SnippetTheme(enum.IntEnum):

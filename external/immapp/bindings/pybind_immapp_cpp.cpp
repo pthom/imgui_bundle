@@ -407,6 +407,8 @@ void py_init_module_immapp_cpp(nb::module_& m)
                 .value("lua", Snippets::SnippetLanguage::Lua, "")
                 .value("python", Snippets::SnippetLanguage::Python, "")
                 .value("markdown", Snippets::SnippetLanguage::Markdown, "")
+                .value("java_script", Snippets::SnippetLanguage::JavaScript, "")
+                .value("shell", Snippets::SnippetLanguage::Shell, "")
                 .value("plain_text", Snippets::SnippetLanguage::PlainText, "no highlighting");
 
 
