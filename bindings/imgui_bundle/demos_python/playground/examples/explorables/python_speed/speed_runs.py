@@ -38,7 +38,23 @@ def browser_name(user_agent: str) -> str:
     for name, mark in marks:
         found = re.search(re.escape(mark) + r"(\d+)", user_agent)
         if found:
+            if name == "Safari" and "Linux" in user_agent and "Android" not in user_agent:
+                # Safari does not exist there: a browser built on WebKitGTK copies its user agent
+                name = "GNOME Web" if "Epiphany" in user_agent else "WebKitGTK"
             return f"{name} {found.group(1)}"
+    return ""
+
+
+def brand_name(brands: list[tuple[str, str]]) -> str:
+    """A Chrome cousin's own name and version, from the brands that it publishes beside its user agent, each with
+    its version: "Brave 158". Its user agent is Chrome's, word for word. "" for Chrome itself, and for a browser
+    that publishes no brand (Firefox, Safari).
+    The list also holds the engine ("Chromium"), and a made-up brand that changes ("Not A;Brand")."""
+    shorter = {"Microsoft Edge": "Edge"}  # as browser_name() calls it
+    for brand, version in brands:
+        is_made_up = re.search(r"not.*brand", brand, re.IGNORECASE) is not None
+        if brand not in ("Chromium", "Google Chrome") and not is_made_up:
+            return f"{shorter.get(brand, brand)} {version}"
     return ""
 
 
@@ -97,7 +113,10 @@ def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
         from js import navigator  # type: ignore[import-not-found]
         user_agent = str(navigator.userAgent)
         system, device = system_and_device(user_agent, int(navigator.maxTouchPoints or 0))
-        return {"device": device, "system": system, "runs_in": "browser", "browser": browser_name(user_agent),
+        brands_holder = getattr(navigator, "userAgentData", None)  # only Chrome and its cousins have one
+        brands = [(str(b.brand), str(b.version)) for b in brands_holder.brands] if brands_holder else []
+        browser = brand_name(brands) or browser_name(user_agent)
+        return {"device": device, "system": system, "runs_in": "browser", "browser": browser,
                 "python": platform.python_version(), "processor": "",  # a browser hides the processor
                 "cores": int(navigator.hardwareConcurrency or 1), "threads": threads, "gpu": gpu_name(gpu_renderer)}
     system = {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(platform.system(), "other")
