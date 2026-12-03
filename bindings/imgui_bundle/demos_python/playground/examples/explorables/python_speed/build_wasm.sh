@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Compiles mandel_kernel.cpp to WebAssembly, for python_speed.py in a browser. Run it after a change to the C++,
 # and keep the two .wasm files beside the demo:
-#   mandel_kernel.wasm             a side module, loaded by ctypes in Pyodide (step 3)
-#   mandel_kernel_standalone.wasm  a standalone module, for the Web Workers (step 4, mandel_worker.js)
+#   mandel_kernel.wasm             a side module, loaded by ctypes in Pyodide (the C++ step)
+#   mandel_kernel_standalone.wasm  a standalone module, for the Web Workers (the C++ on all the cores, mandel_worker.js)
 # Needs Emscripten (emsdk 5.0.4 for Pyodide 314), in $EMSDK or ~/emsdk.
 set -euo pipefail
 cd "$(dirname "$0")"

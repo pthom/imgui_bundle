@@ -1281,12 +1281,12 @@ The Sun King plays when the page opens: zoom and drag to explore on your own, or
 
 ::::{card}
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
-:alt: How fast can Python be? One Mandelbrot, six ways
+:alt: How fast can Python and your computer be? An impromptu benchmark
 :::
 
-### How fast can Python be? One Mandelbrot, six ways
+### How fast can Python and your computer be? An impromptu benchmark
 
-The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread, in C++ on all the cores and, in a browser, on the GPU and in JavaScript.
+The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores and, in a browser, in JavaScript and on the GPU.
 
 :::{dropdown} More
 Each card shows how many times faster than Python its step is, and its time. Click a card to read how its step works, beside its code.

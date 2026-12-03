@@ -136,7 +136,7 @@
             ]
         },
         {
-            "label": "How fast can Python be? One Mandelbrot, six ways",
+            "label": "How fast can Python and your computer be? An impromptu benchmark",
             "filename": "explorables/python_speed/python_speed.py",
             "category": "Interactive science",
             "hides_code": true,

@@ -1,8 +1,11 @@
-"""How fast can Python be? One Mandelbrot, computed six ways
+"""How fast can Python and your computer be? An impromptu benchmark
 
-The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread, in C++ on all the
-cores and, in a browser, on the GPU and in JavaScript. Each card shows how many times faster than Python its step
-is, and its time. Click a card to read how its step works, beside its code.
+The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores
+and, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its step is, and
+its time. Click a card to read how its step works, beside its code.
+
+One Python program runs everything: it draws the interface, starts each step and times it. Only the loop over the
+pixels changes hands.
 
 The C++ (mandel_kernel.cpp) knows nothing of the GUI: it fills two numpy arrays, and Python shows them. So it needs
 nothing from the imgui-bundle wheel: no headers, no matching version, no build against it. Python loads it with
@@ -12,23 +15,31 @@ This demo compiles the C++ at its first run: with `c++` on Linux and macOS, with
 vswhere.exe, or set VISUAL_STUDIO below). A real project builds it once with CMake, and ships the library in the
 app's own wheel (or as a nanobind module, for a typed API).
 
-In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and step 4 runs in Web
-Workers (speed_web_workers.py, mandel_worker.js). Step 5 is a WebGL shader (speed_webgl.py), and step 6 a plain
-JavaScript function (mandel_loop.js): the desktop shows the first four.
+In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and it runs on all the cores
+in Web Workers (speed_web_workers.py, mandel_worker.js). Two more steps run there only: a plain JavaScript function
+(mandel_loop.js), and a WebGL shader (speed_webgl.py).
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
 shown beside the cards, next to the code they explain.
 """
 
-r"""::md About
+r"""::md Intro
 ### What is this page?
 Each card computes the same picture of the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), with a
 different strategy. The large number on a card tells how many times faster than plain Python its step is.
 
-**Click a card** to read how its step works, with its code.
+**Everything here is one Python program.** It draws the interface, starts each step and times it. Only the loop
+over the pixels changes hands.
 
-The page is a Python program. In a browser, it runs on [Pyodide](https://pyodide.org), which is Python compiled
-to WebAssembly. Its interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle).
+In a browser, the program runs on [Pyodide](https://pyodide.org), which is Python compiled to WebAssembly. Its
+interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can edit it and run it in the
+[playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed).
+
+**Click a card** to read how its step works, with its code.
+"""
+
+r"""::md About
+![[#Intro]]
 
 ### How are the times measured?
 * *The same work.* Every step computes the same pixels, with the same limit of iterations per pixel. The band
@@ -54,19 +65,19 @@ In a browser, [Emscripten](https://emscripten.org) compiles the same file to Web
 
 ### And numba, Cython, mypyc?
 [numba](https://numba.pydata.org), [Cython](https://cython.org) and [mypyc](https://mypyc.readthedocs.io) turn
-Python-like code into machine code. On a loop like this one, numba and Cython can reach the speed of step 3.
+Python-like code into machine code. On a loop like this one, numba and Cython can reach the speed of the C++ step.
 
 They are not on this page:
 * numba compiles when the code runs, and it does not run in a browser.
 * Cython and mypyc compile when their package is built. In a browser, they would need a build for WebAssembly
-  beforehand, as the C++ of steps 3 and 4 had.
+  beforehand, as the C++ of this page had.
 
 ### Would the whole app be faster in C++?
 Very little. The heavy loop is already C++. What Python adds is the glue: the calls to the interface, and the
 calls to the C++.
 
 This holds while the heavy work stays in arrays, in NumPy or in C++. A Python loop over the pixels at each frame
-would be slow: step 1 shows how slow.
+would be slow: the Plain Python step shows how slow.
 """
 
 # ruff: noqa: E402  # the story comes first
@@ -100,7 +111,9 @@ VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find
 SCROLL_SECONDS = 0.3  # on a narrow window, the page glides to a step's text, and back, in about this long
 WIDE_EM = 56  # a window at least this wide, in em, shows the panel beside the cards. A narrower one: under them
 CARDS_SHARE = 0.56  # the cards' share of a wide window's width
-TITLE_FONT = 2.0  # the title's size, in multiples of the text's (less when the window is narrower than the title)
+TITLE_FONT = 2.0  # the title's size, in multiples of the text's
+NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
+HELP_WIDTH_EM = 28  # the width of the help beside the subtitle, in em (less on a narrower screen)
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
 CARD_GAP_EM = 1.2  # between two cards, in em
 CARD_PAD_EM = 0.4  # between a card and its frame, in em
@@ -127,7 +140,7 @@ def grid() -> tuple[float, float, float]:
 #    escapes), and |z| at the last one (which smooths the colors).
 # ======================================================================================================================
 r"""::md Python
-### 1. Plain Python
+### Plain Python
 Two Python loops compute the pixel values:
 - one over the pixels
 - one over the iterations of each pixel
@@ -162,7 +175,7 @@ def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -
 
 
 r"""::md NumPy
-### 2. NumPy
+### NumPy
 With [NumPy](https://numpy.org), the computation is written as operations on whole arrays. Each operation is
 [vectorized](https://numpy.org/doc/stable/user/whatisnumpy.html#why-is-numpy-fast): it runs over all the elements
 of an array, in optimized C code.
@@ -172,7 +185,7 @@ escaped leave the arrays, so the later iterations work on fewer and fewer pixels
 
 > [!NOTE]
 > Its cost: each line makes whole new arrays in memory. A compiled loop keeps the numbers of a pixel in the
-> processor instead: step 3.
+> processor instead: the C++ step.
 
 ![[#NumPy#code]]
 ::code
@@ -197,7 +210,7 @@ def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) ->
 
 
 r"""::md Cpp
-### 3. C++
+### C++
 A small C++ function is compiled into a library, and made available to Python with
 [ctypes](https://docs.python.org/3/library/ctypes.html), from Python's standard library. Python then calls it as
 any function.
@@ -207,7 +220,7 @@ In a browser, the same function is compiled to [WebAssembly](https://webassembly
 > [!TIP]
 > The C++ stays small: a few dozen lines, no library, no interface. It fills two arrays, and Python does the rest.
 
-*The C++ file.* The same two loops as step 1:
+*The C++ file.* The same two loops as in plain Python:
 
 ![[mandel_kernel.cpp]]
 
@@ -217,7 +230,7 @@ In a browser, the same function is compiled to [WebAssembly](https://webassembly
 
 *Why is it only a few times faster than NumPy?* The C++ computes one pixel at a time, and each iteration needs
 the result of the one before: the core waits for each multiplication. NumPy works on many independent pixels at
-once, and the core overlaps them. The C++ takes the lead on all the cores: step 4.
+once, and the core overlaps them. The C++ takes the lead on all the cores: the next step.
 
 *The compilation.* At its first run, the demo compiles the file with `c++`, or with MSVC on Windows. In a
 browser, `build_wasm.sh` compiled it beforehand.
@@ -235,8 +248,9 @@ def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 
 
 r"""::md Threads
-### 4. C++ on all the cores
-The C++ function of step 3 fills a *band* of pixel rows. Several threads fill different bands at the same time.
+### C++ on all the cores
+The C++ function of the previous step fills a *band* of pixel rows. Several threads fill different bands at the same
+time.
 
 > [!NOTE]
 > Threads do not speed up plain Python. In the standard build of Python, only one thread at a time runs Python
@@ -266,8 +280,9 @@ def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
 
 
 r"""::md Web Workers
-### 4. C++ on all the cores
-The C++ function of step 3 fills a *band* of pixel rows. Several workers fill different bands at the same time.
+### C++ on all the cores
+The C++ function of the previous step fills a *band* of pixel rows. Several workers fill different bands at the same
+time.
 
 > [!NOTE]
 > In a browser, Python has one thread. The parallel work runs in
@@ -296,7 +311,7 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
 
 
 r"""::md GPU
-### 5. GPU
+### GPU
 The computation runs in a *fragment shader*, written in GLSL and run through
 [WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API). A GPU has thousands of small cores: it runs
 the shader once per pixel, on many pixels at once.
@@ -329,15 +344,15 @@ def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 
 
 r"""::md JavaScript
-### 6. JavaScript
+### JavaScript
 The same two loops, written in plain JavaScript: no WebAssembly, no library. Python calls the function through
-[Pyodide](https://pyodide.org), as it calls the C++ of step 3 through `ctypes`.
+[Pyodide](https://pyodide.org).
 
 > [!NOTE]
 > A browser compiles JavaScript while it runs: its JIT (just-in-time compiler) turns a hot loop into machine
 > code. Python has no such help here: Pyodide interprets it.
 
-*The JavaScript file.* The loops of the C++ file, almost word for word:
+*The JavaScript file.* The same two loops as in plain Python:
 
 ![[mandel_loop.js]]
 
@@ -441,24 +456,23 @@ class Step:
 
 
 def parallel_step() -> Step:
-    """Step 4, the C++ on all the cores: Web Workers in a browser, threads on the desktop"""
+    """The C++ on all the cores: Web Workers in a browser, threads on the desktop"""
     if IN_BROWSER:
-        return Step(f"4. C++ {WORKERS.size} threads", workers_step, "Web Workers",
+        return Step(f"C++ {WORKERS.size} threads", workers_step, "Web Workers",
                     ["speed_web_workers.py", "mandel_worker.js"], needs_cpp=True,
                     own_time=lambda: float(WORKERS.job.seconds()))
-    return Step(f"4. C++ {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
+    return Step(f"C++ {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
 
 
-STEPS = [
-    Step("1. Plain Python", python_step, "Python"),
-    Step("2. NumPy", numpy_step, "NumPy"),
-    Step("3. C++", cpp_step, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
+STEPS = [  # from the slowest to the fastest
+    Step("Plain Python", python_step, "Python"),
+    Step("NumPy", numpy_step, "NumPy"),
+    Step("C++", cpp_step, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
     parallel_step(),
 ]
-if IN_BROWSER:
-    STEPS.append(Step("5. GPU", gpu_step, "GPU", ["speed_webgl.py"], on_gpu=True,
-                      own_time=lambda: float(GPU.seconds)))
-    STEPS.append(Step("6. JavaScript", javascript_step, "JavaScript"))  # its text shows mandel_loop.js
+if IN_BROWSER:  # two more steps, each at its place
+    STEPS.insert(2, Step("JavaScript", javascript_step, "JavaScript"))  # its text shows mandel_loop.js
+    STEPS.append(Step("GPU", gpu_step, "GPU", ["speed_webgl.py"], on_gpu=True, own_time=lambda: float(GPU.seconds)))
 
 
 @dataclass
@@ -547,7 +561,7 @@ def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.
     return rgb.astype(np.uint8)
 
 
-GPU: Any = None  # in a browser: the shader of step 5 and its texture (speed_webgl.py)
+GPU: Any = None  # in a browser: the shader of the GPU step and its texture (speed_webgl.py)
 if IN_BROWSER:
     from speed_webgl import FRAGMENT_SHADER, GpuPicture
 
@@ -559,8 +573,9 @@ RACE = Race()
 # ======================================================================================================================
 #    The GUI: a title, the steps as cards, a band of controls, and a panel with the text of the selected card
 # ======================================================================================================================
-TITLE = "How fast can Python be?"
-SUBTITLE = f"Optimize speed with {len(STEPS)} different strategies"
+TITLE_LINES = ["How fast can Python", "and your computer be?"]  # the title, as a narrow window shows it
+TITLE = " ".join(TITLE_LINES)
+SUBTITLE = "An impromptu benchmark"
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
               "examples/explorables/python_speed")
@@ -611,12 +626,23 @@ def accent_button(label: str) -> bool:
 
 
 def title() -> None:
-    """The title, as large as the window's width allows, and the subtitle"""
-    fit = imgui.get_content_region_avail().x / imgui.calc_text_size(TITLE).x  # the scale that fills the width
-    imgui.push_font(None, imgui.get_font_size() * min(TITLE_FONT, fit))
-    imgui.text(TITLE)
+    """The title and the subtitle, whose (i) tells what the page is. A window too narrow for the title in a large
+    font shows it on two lines."""
+    def fit(text: str) -> float:  # the font that fills the width with this text, in multiples of the text's font
+        return imgui.get_content_region_avail().x / imgui.calc_text_size(text).x
+
+    on_one_line = fit(TITLE) >= NARROW_TITLE_FONT
+    lines = [TITLE] if on_one_line else TITLE_LINES
+    largest = TITLE_FONT if on_one_line else NARROW_TITLE_FONT
+    imgui.push_font(None, imgui.get_font_size() * min([largest] + [fit(line) for line in lines]))
+    for line in lines:
+        imgui.text(line)
     imgui.pop_font()
     dimmed_text(SUBTITLE)
+    imgui.same_line()
+    with imgui_kit.help_marker_ctx("##what is this page", HELP_WIDTH_EM) as shown:
+        if shown:
+            rich_md.render_this_file("Intro")
     imgui.spacing()
 
 

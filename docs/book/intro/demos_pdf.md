@@ -1067,16 +1067,16 @@ beside its code.
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
 
-### How fast can Python be? One Mandelbrot, six ways
+### How fast can Python and your computer be? An impromptu benchmark
 
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
-:alt: How fast can Python be? One Mandelbrot, six ways
+:alt: How fast can Python and your computer be? An impromptu benchmark
 :width: 400px
 :::
 
-The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread, in C++ on all the
-cores and, in a browser, on the GPU and in JavaScript. Each card shows how many times faster than Python its step
-is, and its time. Click a card to read how its step works, beside its code.
+The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores
+and, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its step is, and
+its time. Click a card to read how its step works, beside its code.
 
 *Python*
 
