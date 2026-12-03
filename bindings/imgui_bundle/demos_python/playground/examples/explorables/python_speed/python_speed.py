@@ -115,6 +115,7 @@ import sysconfig
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -139,7 +140,10 @@ WIDE_EM = 56  # a window at least this wide, in em, shows the panel beside the c
 CARDS_SHARE = 0.56  # the cards' share of a wide window's width
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
-HELP_WIDTH_EM = 28  # the width of the help beside the subtitle, in em (less on a narrower screen)
+HELP_WIDTH_EM = 28  # the width of the note that an (i) badge shows, in em (less on a narrower screen)
+BADGE_EM = 1.25  # the diameter of an (i) badge, in em
+BADGE_REACH_EM = 0.75  # a badge takes the clicks this far around it, in em: a finger is wider than a pointer
+FACTS_TINT = 0.2  # the box of a step's best run: the window's background, this far towards the accent color
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
 SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that fits under its picture
 CARD_GAP_EM = 1.2  # between two cards, in em
@@ -167,7 +171,6 @@ def grid() -> tuple[float, float, float]:
 #    escapes), and |z| at the last one (which smooths the colors).
 # ======================================================================================================================
 r"""::md Python
-### Plain Python
 Two Python loops compute the pixel values:
 - one over the pixels
 - one over the iterations of each pixel
@@ -209,7 +212,6 @@ r"""::md Python in short
 
 
 r"""::md NumPy
-### NumPy
 With [NumPy](https://numpy.org), the computation is written as operations on whole arrays. Each operation is
 [vectorized](https://numpy.org/doc/stable/user/whatisnumpy.html#why-is-numpy-fast): it runs over all the elements
 of an array, in optimized C code.
@@ -250,7 +252,6 @@ r"""::md NumPy in short
 
 
 r"""::md Cpp
-### C++
 A small C++ function is compiled into a library, and made available to Python with
 [ctypes](https://docs.python.org/3/library/ctypes.html), from Python's standard library. Python then calls it as
 any function.
@@ -308,7 +309,6 @@ r"""::md Cpp in short
 
 
 r"""::md Threads
-### C++ on all the cores
 The C++ function of the previous step fills a *band* of pixel rows. Several threads fill different bands at the same
 time.
 
@@ -345,7 +345,6 @@ r"""::md Threads in short
 
 
 r"""::md Web Workers
-### C++ on all the cores
 The C++ function of the previous step fills a *band* of pixel rows. Several workers fill different bands at the same
 time.
 
@@ -384,7 +383,6 @@ r"""::md Web Workers in short
 
 
 r"""::md GPU
-### GPU
 The computation runs in a [fragment shader](https://thebookofshaders.com/01/), written in GLSL and run through
 [WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API). A GPU has thousands of small cores: it runs
 the shader once per pixel, on many pixels at once.
@@ -426,7 +424,6 @@ r"""::md GPU in short
 
 
 r"""::md JavaScript
-### JavaScript
 The same two loops, written in plain JavaScript: no WebAssembly, no library. Python calls the function through
 [Pyodide](https://pyodide.org).
 
@@ -724,6 +721,7 @@ PANEL = Panel()
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
 band_height = 0.0  # the band's height at the last frame: the cards get the rest
 scroll_target: float | None = None  # on a narrow window: where the page glides to (None: it stays)
+over_badge = False  # at this frame, the pointer is near an (i) badge: its click is the badge's, not the card's
 
 
 def seconds_text(seconds: float) -> str:
@@ -759,6 +757,49 @@ def dimmed_text(text: str) -> None:
     imgui.pop_style_color()
 
 
+@contextmanager
+def info_badge(str_id: str) -> Iterator[bool]:
+    """An (i) on a disc, which shows a note: `with info_badge(str_id) as shown:`, then draw the note when `shown`
+    is true. With a mouse, the note shows while the pointer is near the disc, and a click pins it. On a touch
+    screen, a tap opens it. The disc takes the clicks around it too: a finger is wider than a pointer."""
+    global over_badge
+    diameter, reach = em_size(BADGE_EM), ImVec2(em_size(BADGE_REACH_EM), em_size(BADGE_REACH_EM))
+    imgui.dummy(ImVec2(diameter, diameter))
+    top_left, bottom_right = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+    near = imgui.is_window_hovered() and imgui.is_mouse_hovering_rect(top_left - reach, bottom_right + reach)
+    over_badge = over_badge or near
+    imgui.push_id(str_id)
+    dragged = imgui.get_mouse_drag_delta(0)  # on a phone, a swipe that starts on a badge scrolls the page
+    if near and imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0:
+        imgui.open_popup("##note")
+    pinned = imgui.is_popup_open("##note")
+
+    draw, center = imgui.get_window_draw_list(), (top_left + bottom_right) * 0.5
+    disc, white = (*ACCENT[:3], 1.0 if near or pinned else 0.8), imgui.get_color_u32((1.0, 1.0, 1.0, 1.0))
+    draw.add_circle_filled(center, diameter / 2, imgui.get_color_u32(disc))
+    draw.add_circle_filled((center.x, center.y - 0.24 * diameter), 0.085 * diameter, white)  # the dot of the i
+    draw.add_rect_filled((center.x - 0.075 * diameter, center.y - 0.08 * diameter),
+                         (center.x + 0.075 * diameter, center.y + 0.3 * diameter), white, 0.075 * diameter)
+
+    # The note's window: opaque, HELP_WIDTH_EM wide (less on a narrow screen). A long note scrolls in its popup
+    screen, background = imgui.get_main_viewport().size, imgui.get_style_color_vec4(imgui.Col_.popup_bg)
+    width = min(em_size(HELP_WIDTH_EM), screen.x - em_size(2))
+    imgui.push_style_color(imgui.Col_.popup_bg, ImVec4(background.x, background.y, background.z, 1.0))
+    with_mouse = imgui.get_io().mouse_source == imgui.MouseSource.mouse  # a finger has no hover: only its tap
+    shown, end = False, imgui.end_popup
+    if pinned or (near and with_mouse):
+        imgui.set_next_window_size_constraints(ImVec2(width, 0), ImVec2(width, 0.6 * screen.y))
+        shown = imgui.begin_popup("##note") if pinned else imgui.begin_tooltip()
+        end = imgui.end_popup if pinned else imgui.end_tooltip
+    try:
+        yield shown
+    finally:
+        if shown:
+            end()
+        imgui.pop_style_color()
+        imgui.pop_id()
+
+
 def accent_button(label: str) -> bool:
     """A button in the accent color, with white text"""
     for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
@@ -784,7 +825,7 @@ def title() -> None:
     imgui.pop_font()
     dimmed_text(SUBTITLE)
     imgui.same_line()
-    with imgui_kit.help_marker_ctx("##what is this page", HELP_WIDTH_EM) as shown:
+    with info_badge("what is this page") as shown:
         if shown:
             rich_md.render_this_file("Intro")
     imgui.spacing()
@@ -837,28 +878,43 @@ def play_text(play: Race, i: int, look: CardLook) -> str:
     return f"at {play.play_max_iter}: {speedup}" + (f", {speed}" if with_speed else "")
 
 
-def last_line(text: str, i: int, look: CardLook, alpha: float) -> None:
-    """A card's last line, ended by an (i): the step in short (its "... in short" section). The line is drawn
-    smaller where it is wider than the picture."""
-    line_width = imgui.calc_text_size(text).x + imgui_kit.help_marker_width()
-    line_height = imgui.get_text_line_height()  # the same on every card, whatever its font: the cards stay level
-    with imgui_ctx.begin_horizontal(f"last line {i}", ImVec2(0, line_height), 0.5):
-        imgui.push_font(None, em_size(min(1.0, look.width / line_width)))
+def speedup_line(text: str, i: int, look: CardLook, alpha: float) -> None:
+    """A card's speedup, in a large font, the story of the demo. At its right end, the card's (i): the step in
+    short (its "... in short" section). The speedup is drawn smaller where the two are wider than the picture."""
+    font = em_size(float(speedup_font(look.width)))
+    imgui.push_font(None, font)
+    text_width = imgui.calc_text_size(text).x
+    imgui.pop_font()
+    room = look.width - imgui.get_style().item_spacing.x - em_size(BADGE_EM)
+    with imgui_ctx.begin_horizontal(f"speedup {i}", ImVec2(look.width, font), 0.5):  # as wide as the picture
+        imgui.push_font(None, font * min(1.0, 0.98 * room / text_width))
         imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
+        imgui.push_text_wrap_pos(-1.0)  # on one line: its font makes it fit
         imgui.text(text)
-        imgui.pop_style_var()  # the (i) and its note stay opaque on a card that waits
-        with imgui_kit.help_marker_ctx(f"##in short {i}", HELP_WIDTH_EM) as shown:
+        imgui.pop_text_wrap_pos()
+        imgui.pop_style_var()  # the (i) stays bright on a card that waits
+        imgui.pop_font()
+        imgui.spring(1)
+        with info_badge(f"in short {i}") as shown:
             if shown:
-                imgui.push_font(None, em_size())  # the note keeps the text's size
                 rich_md.render_this_file(f"{STEPS[i].section} in short")
-                imgui.pop_font()
+
+
+def play_line(text: str, i: int, look: CardLook) -> None:
+    """A card's line during a play, drawn smaller where it is wider than the picture. Its place keeps the same size
+    on every card, whatever its text: the cards stay level, and as wide as their pictures."""
+    with imgui_ctx.begin_horizontal(f"play {i}", ImVec2(look.width, imgui.get_text_line_height()), 0.5):
+        imgui.push_font(None, em_size(min(1.0, 0.98 * look.width / max(imgui.calc_text_size(text).x, 1.0))))
+        imgui.push_text_wrap_pos(-1.0)  # on one line: its font makes it fit
+        imgui.text(text)
+        imgui.pop_text_wrap_pos()
         imgui.pop_font()
 
 
 def card(i: int, look: CardLook) -> None:
-    """A step's card: its name, its picture, then the benchmark's figures: its speedup and its speed. During a
-    play, one more line gives the play's. Its last line ends with an (i). The card is a button: the panel shows the
-    text of the selected one."""
+    """A step's card: its name, its picture, then the benchmark's figures: its speedup, with the card's (i), and
+    its speed. During a play, one more line gives the play's. The card is a button: the panel shows the text of
+    the selected one."""
     step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
     result, width = shown.results[i], look.width
     computing = shown.running() == i and result.best is None
@@ -878,21 +934,15 @@ def card(i: int, look: CardLook) -> None:
         result.changed = False
         if computing:
             progress_bar(picture, width, result.progress)
+        imgui.pop_style_var()
         no_cpp = step.needs_cpp and KERNEL is None
         speedup, speed = card_figures(BENCHMARK, i, look.speed_unit)
-        imgui.push_font(None, em_size(float(speedup_font(width))))  # the speedup, the story of the demo
-        imgui.text("No C++" if no_cpp else speedup)
-        imgui.pop_font()
-        if no_cpp:  # no (i): the card says why its step did not run
-            imgui.text(KERNEL_ERROR.splitlines()[0])
-            if PLAY is not None:
-                imgui.text("")  # the cards stay level
-            imgui.pop_style_var()
-        else:
-            if PLAY is not None:
-                imgui.text(speed)
-            imgui.pop_style_var()
-            last_line(speed if PLAY is None else play_text(PLAY, i, look), i, look, alpha)
+        speedup_line("No C++" if no_cpp else speedup, i, look, alpha)
+        imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
+        imgui.text(KERNEL_ERROR.splitlines()[0] if no_cpp else speed)
+        if PLAY is not None:
+            play_line("" if no_cpp else play_text(PLAY, i, look), i, look)
+        imgui.pop_style_var()
         imgui.pop_text_wrap_pos()
     card_frame(i)
 
@@ -903,7 +953,7 @@ def card_frame(i: int) -> None:
     pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
     top_left, bottom_right = imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad
     hovered = imgui.is_window_hovered() and imgui.is_mouse_hovering_rect(top_left, bottom_right)
-    if hovered and not imgui.is_any_item_hovered():  # not over an (i) of the card: its click is its own
+    if hovered and not over_badge:  # not near the card's (i): that click is the badge's
         imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
         dragged = imgui.get_mouse_drag_delta(0)  # on a phone, a swipe that starts on a card scrolls the page
         if imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0:
@@ -938,8 +988,8 @@ def cards(width: float, height: float) -> None:
     # The names keep to one line: all smaller together, when the longest is wider than a picture
     name_font = min(1.0, 0.95 * picture_width / max(imgui.calc_text_size(step.name).x for step in STEPS))
 
-    def fits(text: str) -> bool:  # on one line under a picture, before the (i) that ends a card's last line
-        return imgui.calc_text_size(text).x <= picture_width - imgui_kit.help_marker_width()
+    def fits(text: str) -> bool:  # on one line, under a picture
+        return imgui.calc_text_size(text).x <= picture_width
 
     speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
     play_units = (unit for unit in SPEED_UNITS if fits(f"at {max(PLAY_MAX_ITERS)}: ~88,888x, 888 M {unit}"))
@@ -1041,6 +1091,28 @@ def files_view() -> None:
     rich_md.render_file(str(HERE / PANEL.file))
 
 
+def best_run(i: int) -> None:
+    """Under a step's title, on a tint of the accent color: its best run in the race that the cards show, worked
+    out from the pixels to the speed. Nothing until that run is done."""
+    race = current_race()
+    max_iter, best, speed = race.max_iter(i), race.results[i].best, race.speed(i)
+    if not best or not speed:
+        return
+    window = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+    window_rgb = (window.x, window.y, window.z)
+    tint = [w + FACTS_TINT * (accent - w) for w, accent in zip(window_rgb, ACCENT[:3], strict=True)]
+    imgui.push_style_color(imgui.Col_.child_bg, ImVec4(tint[0], tint[1], tint[2], 1.0))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
+    if imgui.begin_child("best run", ImVec2(0, 0), flags):
+        rich_md.render(f"*Its best run.* The picture has {WIDTH * HEIGHT:,} pixels. Each one is iterated until it "
+                       f"escapes, {max_iter} times at most. That makes **{WORK[max_iter]:,} iterations**, done in "
+                       f"**{seconds_text(best)}**: {speed_text(speed)} iterations per second.")
+    imgui.end_child()
+    imgui.pop_style_var()
+    imgui.pop_style_color()
+
+
 def panel() -> None:
     """The text of the selected card's step, with its code. Without a selected card: About, or one of the files."""
     if PANEL.file:
@@ -1050,11 +1122,9 @@ def panel() -> None:
         rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear ImGui "
                        "together. A frame lasts 16.7 ms at 60 frames per second.")
     else:
-        step, shown = STEPS[PANEL.step], current_race()
-        max_iter, best = shown.max_iter(PANEL.step), shown.results[PANEL.step].best
-        if best and max_iter in WORK:  # what its run was
-            dimmed_text(f"Its best run: {WORK[max_iter]:,} iterations in {seconds_text(best)}. "
-                        f"The limit was {max_iter} iterations per pixel.")
+        step = STEPS[PANEL.step]
+        rich_md.render(f"### {step.name}")
+        best_run(PANEL.step)
         rich_md.render_this_file(step.section)
         if step.on_gpu:
             rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
@@ -1108,7 +1178,8 @@ def back_button() -> None:
 def gui() -> None:
     """The title, the cards with their band, and the panel: beside the cards on a wide window, under them on a
     narrow one. The cards and the band always fit in the window."""
-    global draw_seconds, scroll_target
+    global draw_seconds, scroll_target, over_badge
+    over_badge = False
     current_race().advance()
     if current_race().running() is not None:
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
