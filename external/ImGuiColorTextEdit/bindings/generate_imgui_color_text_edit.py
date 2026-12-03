@@ -73,12 +73,54 @@ def _strip_language_internals(code: str) -> str:
     return code[:body_start] + "\n\t\t// name of the language\n\t\tstd::string name;" + code[end:]
 
 
+def _expand_tabs_in_comments(code: str) -> str:
+    """Upstream indents some comment lines with tabs: the stub's docstrings may not mix them with spaces (ruff E101)"""
+    lines = []
+    for line in code.split("\n"):
+        comment_start = line.find("//")
+        if comment_start >= 0:
+            line = line[:comment_start] + line[comment_start:].replace("\t", "    ")
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def preprocess(code: str) -> str:
     # srcML cannot parse a brace-initialized default value in a function with a body (srcML#1833)
     code = code.replace("labels={}", "labels=std::vector<std::string>()")
     code = _replace_color_count(code)
     code = _strip_language_internals(code)
+    code = _expand_tabs_in_comments(code)
     return code
+
+
+def _add_sequence_protocol(options: litgen.LitgenOptions, cpp_class: str, cpp_item: str, py_item: str) -> None:
+    """len(), [] and iteration for a class that derives from std::vector (litgen binds it without its base)"""
+    options.custom_bindings.add_custom_bindings_to_class(
+        qualified_class=cpp_class,
+        stub_code=f'''
+        def __len__(self) -> int:
+            ...
+        def __getitem__(self, index: int) -> {py_item}:
+            ...
+        def __iter__(self) -> Iterator[{py_item}]:
+            ...
+    ''',
+        pydef_code=f"""
+        LG_CLASS.def("__len__", [](const {cpp_class}& self) {{ return self.size(); }});
+        LG_CLASS.def("__getitem__",
+            [](const {cpp_class}& self, size_t index) -> const {cpp_item}& {{
+                if (index >= self.size())
+                    throw nb::index_error();
+                return self[index];
+            }},
+            nb::arg("index"), nb::rv_policy::reference_internal);
+        LG_CLASS.def("__iter__",
+            [](const {cpp_class}& self) {{
+                return nb::make_iterator(nb::type<{cpp_class}>(), "iterator", self.begin(), self.end());
+            }},
+            nb::keep_alive<0, 1>());
+    """,
+    )
 
 
 def main() -> None:
@@ -152,6 +194,10 @@ def main() -> None:
     options.fn_return_pointer_optional__regex = r"^GetLanguage$|^LookupLanguage$|^LookupLanguageByExtension$"
 
     options.srcmlcpp_options.code_preprocess_function = preprocess
+
+    # The changes of a transaction, and the key mappings, are lists in Python
+    _add_sequence_protocol(options, "TextEditor::Changes", "TextEditor::Change", "TextEditor.Change")
+    _add_sequence_protocol(options, "TextEditor::KeyMappings", "TextEditor::KeyMapping", "TextEditor.KeyMapping")
 
     generator = litgen.LitgenGenerator(options)
     generator.process_cpp_file(MAIN_DIR + "/ImGuiColorTextEdit/TextEditor.h")

@@ -49,7 +49,7 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             nb::class_<TextEditor::DocPos>
                 (pyClassTextEditor, "DocPos", "")
             .def(nb::init<>(),
-                "represents the logical position of a glyph in a document expressed as a line number and glyph index (both zero-based)")
+                " represents the logical position of a glyph in a document expressed as a line number and glyph index (both zero-based)\n many API calls use these document positions and the user must ensure they are correct\n to avid problems caused by invalid positions, they are normalized (brought into range) before use\n this avoids crashes but most certainly does not have the desired effect")
             .def(nb::init<size_t, size_t>(),
                 nb::arg("line"), nb::arg("index"))
             .def("__eq__",
@@ -107,6 +107,53 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             .def_rw("row", &TextEditor::VisPos::row, "")
             .def_rw("column", &TextEditor::VisPos::column, "")
             ;
+        auto pyClassTextEditor_ClassChange =
+            nb::class_<TextEditor::Change>
+                (pyClassTextEditor, "Change", " change description for:\n    a) requesting multiple document changes in a single transaction\n        the insert flag determines if the change is an insert (True) or a delete (False)\n        the start parameter refers to the insert point or the start of the delete\n        the end parameters refer to the end of the deleted text or the end of the inserted text\n        the text parameter contains the inserted text (UTF-8 encoded) (has no meaning for deletes)\n    b) receiving change reports through the notification callback\n        the insert flag determines if the change was an insert (True) or a delete (False)\n        the start parameters refer to the insert point or the start of the delete\n        the end parameters refer to the end of the deleted text or the end of the inserted text\n        the text parameter contains the inserted or deleted text (UTF-8 encoded)")
+            .def(nb::init<>(),
+                "constructors")
+            .def(nb::init<TextEditor::DocPos, const std::string_view &>(),
+                nb::arg("pos"), nb::arg("text"))
+            .def(nb::init<TextEditor::DocPos, TextEditor::DocPos>(),
+                nb::arg("start"), nb::arg("end"))
+            .def_rw("insert", &TextEditor::Change::insert, "")
+            .def_rw("start", &TextEditor::Change::start, "")
+            .def_rw("end", &TextEditor::Change::end, "")
+            .def_rw("text", &TextEditor::Change::text, "")
+            ;
+        auto pyClassTextEditor_ClassChanges =
+            nb::class_<TextEditor::Changes>
+                (pyClassTextEditor, "Changes", "list of changes to be applied by ApplyChanges or reported through the SetTransactionCallback")
+            .def(nb::init<>()) // implicit default constructor
+            .def("insert_text",
+                &TextEditor::Changes::insertText, nb::arg("pos"), nb::arg("text"))
+            .def("delete_text",
+                &TextEditor::Changes::deleteText, nb::arg("start"), nb::arg("end"))
+            .def("validate_and_order",
+                &TextEditor::Changes::validateAndOrder,
+                nb::arg("editor"),
+                " validate list of changes and sort changes bottom to top so coordinates are not effected by previous changes\n returns a new list on success or std::nullopt if coordinates are not valid or ranges are overlapping")
+            .def("apply_changes_to_position",
+                &TextEditor::Changes::applyChangesToPosition,
+                nb::arg("editor"), nb::arg("pos"),
+                "apply list of changes to specified document position and return new position after all changes are applied")
+            ;
+
+        pyClassTextEditor_ClassChanges.def("__len__", [](const TextEditor::Changes& self) { return self.size(); });
+        pyClassTextEditor_ClassChanges.def("__getitem__",
+            [](const TextEditor::Changes& self, size_t index) -> const TextEditor::Change& {
+                if (index >= self.size())
+                    throw nb::index_error();
+                return self[index];
+            },
+            nb::arg("index"), nb::rv_policy::reference_internal);
+        pyClassTextEditor_ClassChanges.def("__iter__",
+            [](const TextEditor::Changes& self) {
+                return nb::make_iterator(nb::type<TextEditor::Changes>(), "iterator", self.begin(), self.end());
+            },
+            nb::keep_alive<0, 1>());
+
+
         auto pyEnumScroll =
             nb::enum_<TextEditor::Scroll>(pyClassTextEditor, "Scroll", nb::is_arithmetic(), "scrolling support")
                 .value("align_top", TextEditor::Scroll::alignTop, "")
@@ -116,31 +163,6 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             nb::enum_<TextEditor::SquiggleStyle>(pyClassTextEditor, "SquiggleStyle", nb::is_arithmetic(), " access squiggly underlines\n squiggles are attached to glyphs and are not effected  by inserts or deletes before that glyph\n if a glyph with a squiggle is deleted, undo doesn't restore it\n a squiggle is drawn as a wavy underline or as a background behind the text (e.g. to highlight search results)\n tooltips must be UTF-8 encoded")
                 .value("wave", TextEditor::SquiggleStyle::wave, "")
                 .value("background", TextEditor::SquiggleStyle::background, "");
-        auto pyClassTextEditor_ClassChange =
-            nb::class_<TextEditor::Change>
-                (pyClassTextEditor, "Change", " detailed change report passed to callback below\n this callback is different from the one above as it reports every change (not just a summary) and is very detailed\n the insert flag states whether the change was an insert (True) or a delete (False)\n in case of an overwrite, there will be two actions (first a delete and then an insert)\n the start parameters refer to the insert point or the start of the delete\n the end parameters refer to the end of the inserted text or the end of the deleted text\n the text parameter contains the inserted or deleted text (UTF-8 encoded)\n line and index values are zero-based")
-            .def("__init__", [](TextEditor::Change * self, bool insert = bool(), const std::optional<const TextEditor::DocPos> & start = std::nullopt, const std::optional<const TextEditor::DocPos> & end = std::nullopt, std::string text = std::string())
-            {
-                new (self) TextEditor::Change();  // placement new
-                auto r_ctor_ = self;
-                r_ctor_->insert = insert;
-                if (start.has_value())
-                    r_ctor_->start = start.value();
-                else
-                    r_ctor_->start = TextEditor::DocPos();
-                if (end.has_value())
-                    r_ctor_->end = end.value();
-                else
-                    r_ctor_->end = TextEditor::DocPos();
-                r_ctor_->text = text;
-            },
-            nb::arg("insert") = bool(), nb::arg("start").none() = nb::none(), nb::arg("end").none() = nb::none(), nb::arg("text") = std::string()
-            )
-            .def_rw("insert", &TextEditor::Change::insert, "")
-            .def_rw("start", &TextEditor::Change::start, "")
-            .def_rw("end", &TextEditor::Change::end, "")
-            .def_rw("text", &TextEditor::Change::text, "")
-            ;
         auto pyClassTextEditor_ClassDecorator =
             nb::class_<TextEditor::Decorator>
                 (pyClassTextEditor, "Decorator", "line-based decoration")
@@ -243,6 +265,103 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             )
             .def_rw("pos", &TextEditor::PopupData::pos, "")
             ;
+        auto pyEnumFunction =
+            nb::enum_<TextEditor::Function>(pyClassTextEditor, "Function", nb::is_arithmetic(), "key mapping support")
+                .value("move_up", TextEditor::Function::moveUp, "")
+                .value("move_up_and_select", TextEditor::Function::moveUpAndSelect, "")
+                .value("move_down", TextEditor::Function::moveDown, "")
+                .value("move_down_and_select", TextEditor::Function::moveDownAndSelect, "")
+                .value("shrink_selections", TextEditor::Function::shrinkSelections, "")
+                .value("grow_selections", TextEditor::Function::growSelections, "")
+                .value("move_left", TextEditor::Function::moveLeft, "")
+                .value("move_left_and_select", TextEditor::Function::moveLeftAndSelect, "")
+                .value("move_left_fast", TextEditor::Function::moveLeftFast, "")
+                .value("move_left_fast_and_select", TextEditor::Function::moveLeftFastAndSelect, "")
+                .value("move_right", TextEditor::Function::moveRight, "")
+                .value("move_right_and_select", TextEditor::Function::moveRightAndSelect, "")
+                .value("move_right_fast", TextEditor::Function::moveRightFast, "")
+                .value("move_right_fast_and_select", TextEditor::Function::moveRightFastAndSelect, "")
+                .value("move_page_up", TextEditor::Function::movePageUp, "")
+                .value("move_page_up_and_select", TextEditor::Function::movePageUpAndSelect, "")
+                .value("move_page_down", TextEditor::Function::movePageDown, "")
+                .value("move_page_down_and_select", TextEditor::Function::movePageDownAndSelect, "")
+                .value("move_to_top", TextEditor::Function::moveToTop, "")
+                .value("move_to_top_and_select", TextEditor::Function::moveToTopAndSelect, "")
+                .value("move_to_bottom", TextEditor::Function::moveToBottom, "")
+                .value("move_to_bottom_and_select", TextEditor::Function::moveToBottomAndSelect, "")
+                .value("move_to_start_of_line", TextEditor::Function::moveToStartOfLine, "")
+                .value("move_to_start_of_line_and_select", TextEditor::Function::moveToStartOfLineAndSelect, "")
+                .value("move_to_end_of_line", TextEditor::Function::moveToEndOfLine, "")
+                .value("move_to_end_of_line_and_select", TextEditor::Function::moveToEndOfLineAndSelect, "")
+                .value("select_all", TextEditor::Function::selectAll, "")
+                .value("add_next_occurrence", TextEditor::Function::addNextOccurrence, "")
+                .value("add_next_whole_word_occurrence", TextEditor::Function::addNextWholeWordOccurrence, "")
+                .value("select_all_occurrence", TextEditor::Function::selectAllOccurrence, "")
+                .value("select_all_whole_word_occurrence", TextEditor::Function::selectAllWholeWordOccurrence, "")
+                .value("cut", TextEditor::Function::cut, "")
+                .value("copy", TextEditor::Function::copy, "")
+                .value("paste", TextEditor::Function::paste, "")
+                .value("undo", TextEditor::Function::undo, "")
+                .value("redo", TextEditor::Function::redo, "")
+                .value("handle_delete", TextEditor::Function::handleDelete, "")
+                .value("handle_delete_whole_word", TextEditor::Function::handleDeleteWholeWord, "")
+                .value("handle_backspace", TextEditor::Function::handleBackspace, "")
+                .value("handle_backspace_whole_word", TextEditor::Function::handleBackspaceWholeWord, "")
+                .value("trigger_auto_complete", TextEditor::Function::triggerAutoComplete, "")
+                .value("remove_selected_lines", TextEditor::Function::removeSelectedLines, "")
+                .value("deindent_lines", TextEditor::Function::deindentLines, "")
+                .value("indent_lines", TextEditor::Function::indentLines, "")
+                .value("move_up_lines", TextEditor::Function::moveUpLines, "")
+                .value("move_down_lines", TextEditor::Function::moveDownLines, "")
+                .value("toggle_comments", TextEditor::Function::toggleComments, "")
+                .value("open_find_replace", TextEditor::Function::openFindReplace, "")
+                .value("find_all", TextEditor::Function::findAll, "")
+                .value("find_next", TextEditor::Function::findNext, "")
+                .value("toggle_insert_mode", TextEditor::Function::toggleInsertMode, "")
+                .value("handle_enter", TextEditor::Function::handleEnter, "")
+                .value("insert_line_below", TextEditor::Function::insertLineBelow, "")
+                .value("insert_line_above", TextEditor::Function::insertLineAbove, "")
+                .value("handle_tab", TextEditor::Function::handleTab, "")
+                .value("handle_escape", TextEditor::Function::handleEscape, "")
+                .value("custom", TextEditor::Function::custom, "");
+        auto pyClassTextEditor_ClassKeyMapping =
+            nb::class_<TextEditor::KeyMapping>
+                (pyClassTextEditor, "KeyMapping", "")
+            .def(nb::init<>(),
+                "constructors")
+            .def(nb::init<ImGuiKeyChord, ImGuiInputFlags, TextEditor::Function>(),
+                nb::arg("keychord"), nb::arg("flags"), nb::arg("function"))
+            .def_rw("keychord", &TextEditor::KeyMapping::keychord, "")
+            .def_rw("flags", &TextEditor::KeyMapping::flags, "")
+            .def_rw("function", &TextEditor::KeyMapping::function, "")
+            ;
+        auto pyClassTextEditor_ClassKeyMappings =
+            nb::class_<TextEditor::KeyMappings>
+                (pyClassTextEditor, "KeyMappings", "")
+            .def(nb::init<>()) // implicit default constructor
+            .def("set_defaults",
+                &TextEditor::KeyMappings::setDefaults, "set default key mappings")
+            .def("insert_mapping",
+                &TextEditor::KeyMappings::insertMapping, nb::arg("keychord"), nb::arg("repeat"), nb::arg("function"))
+            .def("delete_mapping",
+                &TextEditor::KeyMappings::deleteMapping, nb::arg("keychord"))
+            ;
+
+        pyClassTextEditor_ClassKeyMappings.def("__len__", [](const TextEditor::KeyMappings& self) { return self.size(); });
+        pyClassTextEditor_ClassKeyMappings.def("__getitem__",
+            [](const TextEditor::KeyMappings& self, size_t index) -> const TextEditor::KeyMapping& {
+                if (index >= self.size())
+                    throw nb::index_error();
+                return self[index];
+            },
+            nb::arg("index"), nb::rv_policy::reference_internal);
+        pyClassTextEditor_ClassKeyMappings.def("__iter__",
+            [](const TextEditor::KeyMappings& self) {
+                return nb::make_iterator(nb::type<TextEditor::KeyMappings>(), "iterator", self.begin(), self.end());
+            },
+            nb::keep_alive<0, 1>());
+
+
         auto pyEnumColor =
             nb::enum_<TextEditor::Color>(pyClassTextEditor, "Color", nb::is_arithmetic(), "color palette support")
                 .value("text", TextEditor::Color::text, "")
@@ -424,10 +543,6 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             &TextEditor::SetReadOnlyEnabled, nb::arg("value"))
         .def("is_read_only_enabled",
             &TextEditor::IsReadOnlyEnabled)
-        .def("set_find_replace_enabled",
-            &TextEditor::SetFindReplaceEnabled, nb::arg("value"))
-        .def("is_find_replace_enabled",
-            &TextEditor::IsFindReplaceEnabled)
         .def("set_carets_visible",
             &TextEditor::SetCaretsVisible, nb::arg("value"))
         .def("is_carets_visible",
@@ -544,6 +659,10 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             nb::overload_cast<const TextEditor::DocSelection &, const std::string_view &>(&TextEditor::ReplaceSectionText), nb::arg("selection"), nb::arg("text"))
         .def("insert_section_text",
             &TextEditor::InsertSectionText, nb::arg("pos"), nb::arg("text"))
+        .def("apply_changes",
+            &TextEditor::ApplyChanges,
+            nb::arg("changes"), nb::arg("cursor").none() = nb::none(),
+            " apply list of changes to the document as a single undoable transaction\n changes are executed in order and caller must insure that document coordinates are valid\n best strategy is to provide changes from bottom to top so coordinates are not effected by previous changes\n if you like to express changes in any order, use the validateAndOrder helper in the Changes struct\n document coordinates are normalized before applying each change (ensuring there is no crash caused by out-of-range positions)\n if there is a mistake, the outcome will not be as expected just like all other postion related API calls\n the optional cursor parameters sets the cursor at the end of the transaction\n if optional cursor is not specified, the cursor will be placed at the end of the last change\n in both cases, the cursor is made visible\n note: configured callbacks are executed")
         .def("clear_text",
             &TextEditor::ClearText, "clear the editor")
         .def("is_empty",
@@ -551,9 +670,9 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
         .def("get_line_count",
             &TextEditor::GetLineCount)
         .def("render",
-            [](TextEditor & self, const char * title, const std::optional<const ImVec2> & size = std::nullopt, ImGuiChildFlags childFlags = 0, const std::optional<const ImGuiWindowFlags> & windowFlags = std::nullopt) -> bool
+            [](TextEditor & self, const char * title, const std::optional<const ImVec2> & size = std::nullopt, const std::optional<const ImGuiChildFlags> & childFlags = std::nullopt, const std::optional<const ImGuiWindowFlags> & windowFlags = std::nullopt) -> bool
             {
-                auto Render_adapt_mutable_param_with_default_value = [&self](const char * title, const std::optional<const ImVec2> & size = std::nullopt, ImGuiChildFlags childFlags = 0, const std::optional<const ImGuiWindowFlags> & windowFlags = std::nullopt) -> bool
+                auto Render_adapt_mutable_param_with_default_value = [&self](const char * title, const std::optional<const ImVec2> & size = std::nullopt, const std::optional<const ImGuiChildFlags> & childFlags = std::nullopt, const std::optional<const ImGuiWindowFlags> & windowFlags = std::nullopt) -> bool
                 {
 
                     const ImVec2& size_or_default = [&]() -> const ImVec2 {
@@ -563,6 +682,13 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
                             return ImVec2();
                     }();
 
+                    const ImGuiChildFlags& childFlags_or_default = [&]() -> const ImGuiChildFlags {
+                        if (childFlags.has_value())
+                            return childFlags.value();
+                        else
+                            return ImGuiChildFlags_None;
+                    }();
+
                     const ImGuiWindowFlags& windowFlags_or_default = [&]() -> const ImGuiWindowFlags {
                         if (windowFlags.has_value())
                             return windowFlags.value();
@@ -570,14 +696,14 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
                             return ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar;
                     }();
 
-                    auto lambda_result = self.Render(title, size_or_default, childFlags, windowFlags_or_default);
+                    auto lambda_result = self.Render(title, size_or_default, childFlags_or_default, windowFlags_or_default);
                     return lambda_result;
                 };
 
                 return Render_adapt_mutable_param_with_default_value(title, size, childFlags, windowFlags);
             },
-            nb::arg("title"), nb::arg("size").none() = nb::none(), nb::arg("child_flags") = 0, nb::arg("window_flags").none() = nb::none(),
-            " render the text editor in a Dear ImGui context\n note: if you overwrite windowFlags to for instance add ImGuiWindowFlags_NoSavedSettings\n ensure you keep the default as they are required for the editor\n - ImGuiWindowFlags_NoMove to ensure mouse drag event are passed to the editor\n - ImGuiWindowFlags_HorizontalScrollbar to ensure a horizontal scrollbar is rendered when required\n\nPython bindings defaults:\n    If any of the params below is None, then its default value below will be used:\n        * size: ImVec2()\n        * windowFlags: ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar")
+            nb::arg("title"), nb::arg("size").none() = nb::none(), nb::arg("child_flags").none() = nb::none(), nb::arg("window_flags").none() = nb::none(),
+            " render the text editor in a Dear ImGui context and handle keyboard and mouse interactions\n note: if you overwrite windowFlags to for instance add ImGuiWindowFlags_NoSavedSettings\n ensure you keep the defaults as they are required by the editor\n - ImGuiWindowFlags_NoMove to ensure mouse drag event are passed to the editor\n - ImGuiWindowFlags_HorizontalScrollbar to ensure a horizontal scrollbar is rendered when required\n\nPython bindings defaults:\n    If any of the params below is None, then its default value below will be used:\n        * size: ImVec2()\n        * childFlags: ImGuiChildFlags_None\n        * windowFlags: ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar")
         .def("set_focus",
             &TextEditor::SetFocus, "programmatically set focus on the editor")
         .def("cut",
@@ -704,6 +830,14 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             &TextEditor::GetLineHeight)
         .def("get_glyph_width",
             &TextEditor::GetGlyphWidth)
+        .def("normalize_pos",
+            nb::overload_cast<TextEditor::DocPos>(&TextEditor::NormalizePos, nb::const_), nb::arg("pos"))
+        .def("normalize_pos",
+            nb::overload_cast<TextEditor::VisPos>(&TextEditor::NormalizePos, nb::const_), nb::arg("pos"))
+        .def("is_valid_pos",
+            nb::overload_cast<TextEditor::DocPos>(&TextEditor::IsValidPos, nb::const_), nb::arg("pos"))
+        .def("is_valid_pos",
+            nb::overload_cast<TextEditor::VisPos>(&TextEditor::IsValidPos, nb::const_), nb::arg("pos"))
         .def("doc_pos2_vis_pos",
             &TextEditor::DocPos2VisPos, nb::arg("pos"))
         .def("vis_pos2_doc_pos",
@@ -866,6 +1000,14 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             &TextEditor::TabsToSpaces)
         .def("spaces_to_tabs",
             &TextEditor::SpacesToTabs)
+        .def("set_key_mappings",
+            &TextEditor::SetKeyMappings, nb::arg("mapping"))
+        .def("reset_key_mappings",
+            &TextEditor::ResetKeyMappings)
+        .def("get_key_mappings",
+            &TextEditor::GetKeyMappings, nb::rv_policy::reference)
+        .def("set_custom_function_callback",
+            &TextEditor::SetCustomFunctionCallback, nb::arg("callback"))
         .def("set_palette",
             &TextEditor::SetPalette, nb::arg("new_palette"))
         .def("get_palette",
