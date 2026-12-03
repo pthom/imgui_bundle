@@ -43,8 +43,8 @@ In a browser, the program runs on [Pyodide](https://pyodide.org), which is Pytho
 interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can edit it and run it in the
 [playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed).
 
-**Click a card** to read how its step works, with its code. **Play with the band** under the cards: it runs all
-the steps again, at another limit of iterations.
+**Click a card** to read how its step works, with its code. Its (i) says it in short. **Play with the band** under
+the cards: it runs all the steps again, at another limit of iterations.
 """
 
 r"""::md About
@@ -71,7 +71,8 @@ run. The benchmark's figures stay above it.
 * *The same picture for all.* In a play, Python computes as many iterations as the GPU. At 4096, it takes a while.
 * *No wait for the speedups.* Until Python finishes a play, the speedups compare with Python's speed in the
   benchmark, and start with "~".
-* *Try 64.* The GPU's speed drops: its fixed costs take most of its time.
+* *Try 64.* The GPU's speed drops: its fixed costs take most of its time. The C++ gets faster: its card's text
+  tells why.
 
 ### C++ computes, Python shows
 * The C++ fills two NumPy arrays. It knows nothing of the interface.
@@ -200,6 +201,13 @@ def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -
 # ::endcode
 
 
+r"""::md Python in short
+* *Slow on a hot loop.* The interpreter handles each iteration step by step, with no JIT compiler.
+* *Fast as the glue.* A few expressive lines that hand the heavy work to native code. The other cards do just
+  that.
+"""
+
+
 r"""::md NumPy
 ### NumPy
 With [NumPy](https://numpy.org), the computation is written as operations on whole arrays. Each operation is
@@ -235,6 +243,12 @@ def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) ->
 # ::endcode
 
 
+r"""::md NumPy in short
+* *The easiest gain.* No compiler, no other language: the loop over the pixels runs inside NumPy, in C.
+* *Its limits.* Each line builds whole new arrays, and it uses one core.
+"""
+
+
 r"""::md Cpp
 ### C++
 A small C++ function is compiled into a library, and made available to Python with
@@ -258,6 +272,19 @@ In a browser, the same function is compiled to [WebAssembly](https://webassembly
 the result of the one before: the core waits for each multiplication. NumPy works on many independent pixels at
 once, and the core overlaps them. The C++ takes the lead on all the cores: the next step.
 
+*Try 64 in the band: the C++ gets faster.*
+* *A pixel is a chain.* Each iteration needs the result of the one before: a loop-carried dependency. The core does
+  them one at a time, though it could run several operations per clock tick.
+* *A core runs ahead.* It looks at the next few hundred instructions, and runs those that are ready:
+  [out-of-order execution](https://en.wikipedia.org/wiki/Out-of-order_execution). To look past the end of a pixel,
+  it guesses how the loop's test will turn out:
+  [branch prediction](https://en.wikipedia.org/wiki/Branch_predictor).
+* *Two pixels are independent.* With 64 iterations per pixel, the core reaches the next pixel while this one still
+  computes: two chains advance at once. With 4096, it finds only the same pixel ahead, and it waits.
+
+This is [instruction-level parallelism](https://en.wikipedia.org/wiki/Instruction-level_parallelism). NumPy, the
+threads and the GPU feed on the same thing: independent pixels.
+
 *The compilation.* At its first run, the demo compiles the file with `c++`, or with MSVC on Windows. In a
 browser, `build_wasm.sh` compiled it beforehand.
 
@@ -271,6 +298,13 @@ def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
                       iterations.ctypes.data, last_abs_z.ctypes.data)
     yield 1.0
 # ::endcode
+
+
+r"""::md Cpp in short
+* *Fast, on one core.* A compiled loop. It uses one thread, unless you write more.
+* *In a browser, it is WebAssembly*, close to its desktop speed on a loop like this one.
+* *It still waits.* Each iteration needs the one before. Try 64 in the band.
+"""
 
 
 r"""::md Threads
@@ -305,6 +339,11 @@ def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
 # ::endcode
 
 
+r"""::md Threads in short
+![[#Web Workers in short]]
+"""
+
+
 r"""::md Web Workers
 ### C++ on all the cores
 The C++ function of the previous step fills a *band* of pixel rows. Several workers fill different bands at the same
@@ -334,6 +373,14 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
     while job.waiting:
         yield 1 - job.waiting / job.total
 # ::endcode
+
+
+r"""::md Web Workers in short
+* *The gain follows the cores*, a little under their number. Cores are not all equal, and sharing the work has a
+  cost.
+* *In a browser: Web Workers.* Each one is a thread with its own memory and its own copy of the C++. They answer
+  by messages.
+"""
 
 
 r"""::md GPU
@@ -371,11 +418,10 @@ def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 # ::endcode
 
 
-r"""::md GPU with little work
-With fewer iterations, your GPU looks slower. A picture has a fixed cost: the call must reach the GPU, and the page
-waits for its answer. With little work, that cost takes most of the time.
-
-GPUs excel at large computations.
+r"""::md GPU in short
+* *Thousands of small cores.* The shader runs once per pixel, on many pixels at once.
+* *It needs large work.* A picture has a fixed cost: the call, and the wait for the answer. With few iterations,
+  that cost takes most of the time.
 """
 
 
@@ -408,6 +454,13 @@ def javascript_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: in
     JS_LAST_ABS_Z.assign_to(last_abs_z)
     yield 1.0
 # ::endcode
+
+
+r"""::md JavaScript in short
+* *As fast as the C++, here.* The browser's JIT compiles a hot loop to machine code while it runs.
+* *Years of work.* Browsers have raced on JavaScript's speed since 2008. asm.js, then WebAssembly, came out of
+  that race.
+"""
 
 
 # ======================================================================================================================
@@ -784,34 +837,35 @@ def play_text(play: Race, i: int, look: CardLook) -> str:
     return f"at {play.play_max_iter}: {speedup}" + (f", {speed}" if with_speed else "")
 
 
-def play_line(play: Race, i: int, look: CardLook) -> None:
-    """A card's line during a play. On the GPU's card, an (i) tells why a lower limit makes it slower. The line is
-    drawn smaller where it is wider than the picture."""
-    text, step = play_text(play, i, look), STEPS[i]
-    with_note = step.on_gpu and play.max_iter(i) < step.benchmark_max_iter
-    line_width = imgui.calc_text_size(text).x + (imgui_kit.help_marker_width() if with_note else 0)
+def last_line(text: str, i: int, look: CardLook, alpha: float) -> None:
+    """A card's last line, ended by an (i): the step in short (its "... in short" section). The line is drawn
+    smaller where it is wider than the picture."""
+    line_width = imgui.calc_text_size(text).x + imgui_kit.help_marker_width()
     line_height = imgui.get_text_line_height()  # the same on every card, whatever its font: the cards stay level
-    with imgui_ctx.begin_horizontal(f"play {i}", ImVec2(0, line_height), 0.5):
+    with imgui_ctx.begin_horizontal(f"last line {i}", ImVec2(0, line_height), 0.5):
         imgui.push_font(None, em_size(min(1.0, look.width / line_width)))
+        imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
         imgui.text(text)
-        if with_note:
-            with imgui_kit.help_marker_ctx("##gpu with little work", HELP_WIDTH_EM) as shown:
-                if shown:
-                    imgui.push_font(None, em_size())  # the note keeps the text's size
-                    rich_md.render_this_file("GPU with little work")
-                    imgui.pop_font()
+        imgui.pop_style_var()  # the (i) and its note stay opaque on a card that waits
+        with imgui_kit.help_marker_ctx(f"##in short {i}", HELP_WIDTH_EM) as shown:
+            if shown:
+                imgui.push_font(None, em_size())  # the note keeps the text's size
+                rich_md.render_this_file(f"{STEPS[i].section} in short")
+                imgui.pop_font()
         imgui.pop_font()
 
 
 def card(i: int, look: CardLook) -> None:
     """A step's card: its name, its picture, then the benchmark's figures: its speedup and its speed. During a
-    play, one more line gives the play's. The card is a button: the panel shows the text of the selected one."""
+    play, one more line gives the play's. Its last line ends with an (i). The card is a button: the panel shows the
+    text of the selected one."""
     step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
     result, width = shown.results[i], look.width
     computing = shown.running() == i and result.best is None
     waiting = result.best is None and not computing
+    alpha = imgui.get_style().alpha * (0.45 if waiting else 1.0)
     with imgui_ctx.begin_vertical(f"card {i}"):
-        imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * (0.45 if waiting else 1.0))
+        imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
         imgui.push_font(None, em_size(look.name_font))
         imgui.text(step.name)
         imgui.pop_font()
@@ -829,13 +883,17 @@ def card(i: int, look: CardLook) -> None:
         imgui.push_font(None, em_size(float(speedup_font(width))))  # the speedup, the story of the demo
         imgui.text("No C++" if no_cpp else speedup)
         imgui.pop_font()
-        imgui.text(KERNEL_ERROR.splitlines()[0] if no_cpp else speed)
-        if PLAY is not None and no_cpp:
-            imgui.text("")  # the cards stay level
-        elif PLAY is not None:
-            play_line(PLAY, i, look)
+        if no_cpp:  # no (i): the card says why its step did not run
+            imgui.text(KERNEL_ERROR.splitlines()[0])
+            if PLAY is not None:
+                imgui.text("")  # the cards stay level
+            imgui.pop_style_var()
+        else:
+            if PLAY is not None:
+                imgui.text(speed)
+            imgui.pop_style_var()
+            last_line(speed if PLAY is None else play_text(PLAY, i, look), i, look, alpha)
         imgui.pop_text_wrap_pos()
-        imgui.pop_style_var()
     card_frame(i)
 
 
@@ -866,7 +924,7 @@ def cards_fit(width: float, height: float) -> tuple[int, float]:
     per_rows = -(-len(STEPS) // rows)  # the cards per row, rounded up
     widths = by_width = (width - 2 * pad - gap * (per_rows - 1)) / per_rows
     card_heights = (height - 2 * pad - gap * (rows - 1)) / rows
-    lines = 3 if PLAY else 2  # of text, beside the speedup: its name, its speed, and the play's line
+    lines = 3  # of text, beside the speedup: its name, its speed, a play's line (the cards stay put when one starts)
     for _ in range(3):  # a card's texts depend a little on its width, through the speedup's font: it settles fast
         texts = em_size() * (lines + speedup_font(widths)) + (lines + 1) * spacing
         widths = np.minimum(by_width, (card_heights - texts) * WIDTH / HEIGHT)
@@ -880,8 +938,8 @@ def cards(width: float, height: float) -> None:
     # The names keep to one line: all smaller together, when the longest is wider than a picture
     name_font = min(1.0, 0.95 * picture_width / max(imgui.calc_text_size(step.name).x for step in STEPS))
 
-    def fits(text: str) -> bool:  # on one line, under a picture
-        return imgui.calc_text_size(text).x <= picture_width
+    def fits(text: str) -> bool:  # on one line under a picture, before the (i) that ends a card's last line
+        return imgui.calc_text_size(text).x <= picture_width - imgui_kit.help_marker_width()
 
     speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
     play_units = (unit for unit in SPEED_UNITS if fits(f"at {max(PLAY_MAX_ITERS)}: ~88,888x, 888 M {unit}"))
