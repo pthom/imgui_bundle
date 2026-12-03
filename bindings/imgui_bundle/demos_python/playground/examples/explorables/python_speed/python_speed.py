@@ -155,6 +155,8 @@ RUNS_FADE_EM = 2.5  # the width of its faded right edge, in em, where it goes on
 SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in em of its font
 SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "GPU"]  # of a shared run's speeds, in the table
 SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "GPU"]  # where the columns are too narrow for them
+# TEMPORARY (Q26): the table's layouts to try. Two lines per machine, one line, or one line under slanted titles
+TABLE_LAYOUTS = ["A: two lines", "C: one line", "C: angled"]
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 2e12)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
@@ -726,7 +728,7 @@ class RunsLook:
     runs_in: str = ""  # a browser's name, or "Desktop Python" ("": all of them)
     system: str = ""  # "": all of them
     picked_id: int | None = None
-    two_lines: bool = True  # TEMPORARY (Q26): the table's layout, two lines per machine or one, while both are tried
+    layout: int = 0  # TEMPORARY (Q26): the table's layout, in TABLE_LAYOUTS, while they are tried
     sort_step: int | None = None  # the two-line table: the step whose speed sorts it (None: the newest run first)
     fastest_first: bool = True  # the two-line table: the order of a sort
 
@@ -1341,10 +1343,11 @@ def faded_right_edge(bars: ImVec2) -> None:
     imgui.end_child()
 
 
-def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
+def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run], angled_titles: bool) -> None:
     """The runs in a table that a click on a title sorts, one line per machine. This machine's run comes first,
     shared or not. A click on another row picks its run: the plot draws its line. Where its nine columns do not
-    fit, it scrolls sideways under its Machine column, and its right edge fades."""
+    fit, it scrolls sideways under its Machine column, and its right edge fades.
+    angled_titles: the speeds' titles are slanted, over columns as narrow as a speed. A click under one sorts."""
     titles = ["Machine", "System", "Runs in", *SPEED_TITLES]
     flags = (imgui.TableFlags_.sortable | imgui.TableFlags_.sort_tristate | imgui.TableFlags_.row_bg
              | imgui.TableFlags_.borders_inner_h | imgui.TableFlags_.scroll_x | imgui.TableFlags_.scroll_y
@@ -1352,9 +1355,12 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     height = max(imgui.get_content_region_avail().y, em_size(RUNS_TABLE_EM))
     if not imgui.begin_table("##shared runs", len(titles), flags, ImVec2(0, height)):
         return
-    imgui.table_setup_scroll_freeze(1, 1)  # the machines and the titles stay in view
+    imgui.table_setup_scroll_freeze(1, 2 if angled_titles else 1)  # the machines and the titles stay in view
     for title in titles:
-        imgui.table_setup_column(title)
+        is_angled = angled_titles and title in SPEED_TITLES
+        imgui.table_setup_column(title, imgui.TableColumnFlags_.angled_header if is_angled else 0)
+    if angled_titles:
+        imgui.table_angled_headers_row()
     imgui.table_headers_row()
 
     runs = list(runs)
@@ -1504,9 +1510,8 @@ def runs_view() -> None:
     shown = runs_filters(others)
     runs_plot(own, shown)
     # TEMPORARY (Q26): a switch between the table's two layouts, while both are tried. One stays, and the switch goes
-    _, layout = imgui_kit.segmented_switch("##table layout", 0 if LOOK.two_lines else 1,
-                                           ["A: two lines", "C: one line"], imgui.get_color_u32(ACCENT))
-    LOOK.two_lines = layout == 0
+    _, LOOK.layout = imgui_kit.segmented_switch("##table layout", LOOK.layout, TABLE_LAYOUTS,
+                                                imgui.get_color_u32(ACCENT))
     imgui.begin_disabled(RUNS.loading is not None)
     if imgui.small_button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT + "##load the runs again"):
         RUNS.load()
@@ -1518,10 +1523,10 @@ def runs_view() -> None:
         dimmed_text(f"{len(shown)} of {len(others)} machines, and you. Speeds in iterations per second. A click on a "
                     "title sorts the table, a click on a row draws its line.")
     imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
-    if LOOK.two_lines:
+    if TABLE_LAYOUTS[LOOK.layout] == "A: two lines":
         runs_two_lines(own, shown)
     else:
-        runs_table(own, shown)
+        runs_table(own, shown, angled_titles=TABLE_LAYOUTS[LOOK.layout] == "C: angled")
     imgui.pop_font()
 
 
