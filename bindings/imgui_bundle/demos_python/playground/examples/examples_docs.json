@@ -100,8 +100,8 @@
   },
   "explorables/python_speed/python_speed.py": {
     "title": "How fast can Python and your computer be? An impromptu benchmark",
-    "text": "The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores\nand, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its step is, and\nits time. Click a card to read how its step works, beside its code.",
-    "summary": "The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores and, in a browser, in JavaScript and on the GPU.",
+    "text": "A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on\nall the cores and, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its\nstep is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs\nthe steps again, at another limit of iterations.",
+    "summary": "A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores and, in a browser, in JavaScript and on the GPU.",
     "uses": [
       "ImmVision",
       "ImGuiKit",

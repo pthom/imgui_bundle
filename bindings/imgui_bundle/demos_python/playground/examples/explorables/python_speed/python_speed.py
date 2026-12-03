@@ -1,8 +1,9 @@
 """How fast can Python and your computer be? An impromptu benchmark
 
-The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores
-and, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its step is, and
-its time. Click a card to read how its step works, beside its code.
+A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on
+all the cores and, in a browser, in JavaScript and on the GPU. Each card shows how many times faster than Python its
+step is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs
+the steps again, at another limit of iterations.
 
 One Python program runs everything: it draws the interface, starts each step and times it. Only the loop over the
 pixels changes hands.
@@ -25,11 +26,15 @@ shown beside the cards, next to the code they explain.
 
 r"""::md Intro
 ### What is this page?
-Each card computes the same picture of the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), with a
+Each card computes a picture of the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), with a
 different strategy. The large number on a card tells how many times faster than plain Python its step is.
 
-The picture has 480 x 320 pixels. Each pixel repeats `z = z*z + c` until z escapes, 256 times at most at the start.
-That makes about 9 million iterations, of some ten additions and multiplications each: about 90 million operations.
+The picture has 480 x 320 pixels. Each pixel repeats `z = z*z + c` until z escapes: at most 256 times for Python
+and NumPy, 4096 times for the faster steps. So a card shows a speed, in iterations per second, and the large
+number compares the speeds.
+
+One iteration takes about ten operations: additions, multiplications and tests. A processor's clock ticks a few
+billion times a second. The C++ step does about one operation per tick, and plain Python one every few dozen ticks.
 
 **Everything here is one Python program.** It draws the interface, starts each step and times it. Only the loop
 over the pixels changes hands.
@@ -38,19 +43,35 @@ In a browser, the program runs on [Pyodide](https://pyodide.org), which is Pytho
 interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can edit it and run it in the
 [playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed).
 
-**Click a card** to read how its step works, with its code.
+**Click a card** to read how its step works, with its code. **Play with the band** under the cards: it runs all
+the steps again, at another limit of iterations.
 """
 
 r"""::md About
 ![[#Intro]]
 
-### How are the times measured?
-* *The same work.* Every step computes the same pixels, with the same limit of iterations per pixel. The band
-  under the cards sets that limit.
+### How are the speeds measured?
+* *The same pixels.* Every step computes the same 480 x 320 pixels.
+* *Two limits.* Python and NumPy repeat a pixel's iteration 256 times at most: about 9 million iterations in all.
+  The faster steps go up to 4096: about 124 million. At 256, the GPU would finish in a fraction of a millisecond,
+  too little to time well.
+* *A speed.* It is the iterations of a step's picture, divided by its time. Plain Python has about the same speed
+  at both limits, so the faster steps can be compared with it.
 * *One step at a time.* The steps run in turn, never at once: they would share the cores. The fastest runs
   first, Python last.
 * *The computation only.* A time does not count the frames drawn meanwhile.
-* *The best of several runs.* A fast step runs again and again for half a second, and keeps its best time.
+* *The best of several runs.* Every step but plain Python runs twice at least, and again until half a second has
+  passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
+  while it runs.
+
+### What does the band under the cards do?
+It runs all the steps again, at one limit of your choice: a *play*. Each card then shows a second line, for that
+run. The benchmark's figures stay above it.
+
+* *The same picture for all.* In a play, Python computes as many iterations as the GPU. At 4096, it takes a while.
+* *No wait for the speedups.* Until Python finishes a play, the speedups compare with Python's speed in the
+  benchmark, and start with "~".
+* *Try 64.* The GPU's speed drops: its fixed costs take most of its time.
 
 ### C++ computes, Python shows
 * The C++ fills two NumPy arrays. It knows nothing of the interface.
@@ -103,11 +124,12 @@ from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesom
 
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
-MAX_ITER = 256  # the iterations per pixel at start
-ITERATION_CHOICES = [64, 256, 1024, 4096]  # the iterations per pixel that the band under the cards offers
+SLOW_MAX_ITER = 256  # the benchmark's iterations per pixel, at most, for the two slow steps: Python and NumPy
+FAST_MAX_ITER = 4096  # and for the faster ones: at 256, the GPU would finish in a fraction of a millisecond
+PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the steps at the same one
 ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress bar: it reads in dark and light themes
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
-REPEAT_SECONDS = 0.5  # a fast step runs again for this long, and keeps its best time
+REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
@@ -118,6 +140,7 @@ TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
 HELP_WIDTH_EM = 28  # the width of the help beside the subtitle, in em (less on a narrower screen)
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
+SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that fits under its picture
 CARD_GAP_EM = 1.2  # between two cards, in em
 CARD_PAD_EM = 0.4  # between a card and its frame, in em
 BAND_CONTRAST = 0.1  # the band's background: the window's, this far towards the text's color
@@ -332,7 +355,9 @@ interface shows that texture: the picture never comes back to Python.
 * One picture can take less than a millisecond, and a browser's clock may tick only every millisecond. So the
   step computes the picture again and again (`GPU_TIMING_SECONDS`), and divides.
 
-Raise the iterations: the GPU's lead grows.
+*Why 4096 iterations in the benchmark?* A picture has fixed costs: the call, and the wait for the pixel. At 256
+iterations they take most of the time, and two GPUs look alike. Try it with the band under the cards: at a lower
+limit, the GPU's speed drops.
 
 ![[#GPU#code]]
 ::code
@@ -456,6 +481,7 @@ class Step:
     # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
     # it waits do not count. The GPU gives the time of one picture out of many.
     own_time: Callable[[], float] | None = None
+    benchmark_max_iter: int = FAST_MAX_ITER  # its iterations per pixel, at most, in the benchmark
 
 
 def parallel_step() -> Step:
@@ -468,14 +494,15 @@ def parallel_step() -> Step:
 
 
 STEPS = [  # from the slowest to the fastest
-    Step("Plain Python", python_step, "Python"),
-    Step("NumPy", numpy_step, "NumPy"),
+    Step("Plain Python", python_step, "Python", benchmark_max_iter=SLOW_MAX_ITER),
+    Step("NumPy", numpy_step, "NumPy", benchmark_max_iter=SLOW_MAX_ITER),
     Step("C++", cpp_step, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
     parallel_step(),
 ]
 if IN_BROWSER:  # two more steps, each at its place
     STEPS.insert(2, Step("JavaScript", javascript_step, "JavaScript"))  # its text shows mandel_loop.js
     STEPS.append(Step("GPU", gpu_step, "GPU", ["speed_webgl.py"], on_gpu=True, own_time=lambda: float(GPU.seconds)))
+PYTHON = 0  # plain Python's place in STEPS: the speedups compare with its speed
 
 
 @dataclass
@@ -486,43 +513,56 @@ class Result:
     rgb: np.ndarray = field(default_factory=lambda: np.full((HEIGHT, WIDTH, 3), NOT_YET, np.uint8))
     progress: float = 0.0
     best: float | None = None  # its best time, in seconds
+    runs: int = 0  # how many times it ran
     changed: bool = True  # its picture must be shown again
+
+
+WORK: dict[int, int] = {}  # the iterations that the picture takes, for each limit: counted by the first step done
 
 
 class Race:
     """Runs the steps in turn, never at once: they would share the cores. A time counts the computation only,
-    not the frames drawn meanwhile."""
+    not the frames drawn meanwhile.
 
-    def __init__(self) -> None:
-        self.max_iter = MAX_ITER
+    The benchmark runs each step at its own limit of iterations. A play runs them all at the same one."""
+
+    # Python's speed in the last benchmark that finished it. Until a race's own Python is done, its speedups compare
+    # with this one: Python's speed barely depends on the limit.
+    benchmark_python_speed: float | None = None
+
+    def __init__(self, play_max_iter: int | None = None) -> None:
+        self.play_max_iter = play_max_iter  # a play: the limit of all its steps. None: the benchmark
         self.start()
+
+    def max_iter(self, i: int) -> int:
+        """A step's iterations per pixel, at most"""
+        return STEPS[i].benchmark_max_iter if self.play_max_iter is None else self.play_max_iter
 
     def start(self) -> None:
         self.results = [Result() for _ in STEPS]
         self.waiting = list(reversed(range(len(STEPS))))  # the steps still to run, the fastest first: the first runs
         self.run: Progress | None = None
         self.run_seconds = 0.0  # the time of this run, so far
-        self.step_start = time.perf_counter()  # when the first run of this step started
+        self.step_start = 0.0  # when the first run of the running step started
 
     def running(self) -> int | None:
         """The step that runs, or None once all are done"""
         return self.waiting[0] if self.waiting else None
 
-    def next_step(self) -> None:
-        self.waiting.pop(0)
-        self.step_start = time.perf_counter()
-
     def advance(self) -> None:
         """Computes for SLICE_SECONDS at most: called at each frame"""
         slice_end = time.perf_counter() + SLICE_SECONDS
-        filling: Result | None = None  # the result of a step in its first run: its picture shows it as it fills
+        filling: int | None = None  # a step in its first run: its picture shows it as it fills
         while self.waiting and time.perf_counter() < slice_end:
-            step, result = STEPS[self.waiting[0]], self.results[self.waiting[0]]
+            i = self.waiting[0]
+            step, result = STEPS[i], self.results[i]
             if step.needs_cpp and KERNEL is None:
-                self.next_step()
+                self.waiting.pop(0)
                 continue
             if self.run is None:
-                self.run = step.compute(result.iterations, result.last_abs_z, self.max_iter)
+                if result.best is None:
+                    self.step_start = time.perf_counter()
+                self.run = step.compute(result.iterations, result.last_abs_z, self.max_iter(i))
                 self.run_seconds = 0.0
             start = time.perf_counter()
             progress = next(self.run, None)
@@ -532,25 +572,41 @@ class Race:
                 continue
             result.progress = progress
             if result.best is None:
-                filling = result
+                filling = i
             if step.own_time is not None:
                 break  # its results arrive between two frames
-        if filling is not None and filling.best is None:
+        if filling is not None and self.results[filling].best is None:
             self.picture(filling)
 
-    def picture(self, result: Result) -> None:
+    def picture(self, i: int) -> None:
         """The picture of what a step computed so far"""
-        result.rgb, result.changed = colors(result.iterations, result.last_abs_z, self.max_iter), True
+        result = self.results[i]
+        result.rgb, result.changed = colors(result.iterations, result.last_abs_z, self.max_iter(i)), True
 
     def finish(self, seconds: float) -> None:
-        """A run is done. A fast step runs again, for REPEAT_SECONDS: its best time is less noisy."""
-        result = self.results[self.waiting[0]]
+        """A run is done. A step runs again until REPEAT_SECONDS have passed, and keeps its best time."""
+        i = self.waiting[0]
+        result = self.results[i]
         if result.best is None:
-            self.picture(result)  # the picture is the first run's: the next ones only time it
+            self.picture(i)  # the picture is the first run's: the next ones only time it
+            if not STEPS[i].on_gpu:
+                WORK.setdefault(self.max_iter(i), int(result.iterations.sum()))
         result.best = seconds if result.best is None else min(result.best, seconds)
+        result.runs += 1
+        if i == PYTHON and self.play_max_iter is None:
+            Race.benchmark_python_speed = self.speed(PYTHON)
         self.run = None
-        if seconds > 0.1 or time.perf_counter() - self.step_start > REPEAT_SECONDS:
-            self.next_step()
+        # Twice at least: a browser optimizes compiled code while it runs, and the first run can take twice the time
+        # of the next ones. Plain Python is interpreted: once is enough when it is long.
+        ran_enough = i == PYTHON or result.runs >= 2
+        if ran_enough and time.perf_counter() - self.step_start > REPEAT_SECONDS:
+            self.waiting.pop(0)
+
+    def speed(self, i: int) -> float | None:
+        """A step's speed, in iterations per second: the iterations of its picture, over its best time. None until
+        both are known. The GPU fills no array: its picture is the one that the other steps count, at the same limit."""
+        work, best = WORK.get(self.max_iter(i)), self.results[i].best
+        return work / best if work and best else None
 
 
 def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.ndarray:
@@ -570,7 +626,13 @@ if IN_BROWSER:
 
     GPU = GpuPicture(WIDTH, HEIGHT, PALETTE, ESCAPE_RADIUS, NOT_YET)
 
-RACE = Race()
+BENCHMARK = Race()  # it runs at the start, and its figures stay on the cards
+PLAY: Race | None = None  # a play: all the steps at the limit chosen in the band. None: the band is on "Benchmark"
+
+
+def current_race() -> Race:
+    """The race that runs, and whose pictures the cards show: the play, or the benchmark"""
+    return PLAY or BENCHMARK
 
 
 # ======================================================================================================================
@@ -609,6 +671,24 @@ def seconds_text(seconds: float) -> str:
         return f"{seconds:.2f} s"
     ms = seconds * 1000
     return f"{ms:.0f} ms" if ms >= 100 else f"{ms:.1f} ms" if ms >= 10 else f"{ms:.2f} ms"
+
+
+def speed_text(speed: float) -> str:
+    """Two or three digits, in thousands (k), millions (M) or billions (G): 7.9 M, 126 M, 4.2 G"""
+    unit, size = next(((u, s) for u, s in (("G", 1e9), ("M", 1e6)) if speed >= s), ("k", 1e3))
+    value = speed / size
+    return f"{value:.1f} {unit}" if round(value, 1) < 10 else f"{value:,.0f} {unit}"
+
+
+def speedup_text(race: Race, i: int) -> str:
+    """How many times faster than plain Python a step is, in a race: "15,000x". While that race's own Python still
+    runs, the step compares with Python's speed in the last benchmark, and the text starts with "~". Not known
+    yet: ""."""
+    speed, python_speed = race.speed(i), race.speed(PYTHON)
+    reference = python_speed or Race.benchmark_python_speed
+    if not speed or not reference:
+        return ""
+    return f"{'' if python_speed else '~'}{speed / reference:,.0f}x"
 
 
 def dimmed_text(text: str) -> None:
@@ -665,15 +745,48 @@ def speedup_font(width: Any) -> Any:
     return np.clip(width / em_size(4.5), 1.3, SPEEDUP_FONT)
 
 
-def card(i: int, width: float, name_font: float) -> None:
-    """A step's card: its name, its picture, its speedup and its time. The card is a button: the panel shows the
-    text of the selected one."""
-    step, result, python = STEPS[i], RACE.results[i], RACE.results[0]
-    computing = RACE.running() == i and result.best is None  # its first run: the next ones only time it
+@dataclass
+class CardLook:
+    """What the cards share: the size of their pictures, and the wordings that fit under one"""
+    width: float  # of a picture
+    name_font: float  # the names' font, in em: smaller when the longest name is wider than a picture
+    speed_unit: str  # after a speed: the first of SPEED_UNITS that fits
+    play_speed: bool  # during a play, its line has room for the speed, after the speedup
+    play_font: float  # that line's font, in em: smaller when its speedup alone is wider than a picture
+
+
+def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
+    """The two texts of a step in a race: its speedup, and its speed. Until its first run is done: how far it is."""
+    result, speed = race.results[i], race.speed(i)
+    if speed:
+        return speedup_text(race, i) or "...", f"{speed_text(speed)} {speed_unit}"
+    if result.best == 0:
+        # A browser may tick its clock every millisecond only (a page without cross-origin isolation), or less
+        # often: a step faster than one tick takes 0 ms
+        return "Too fast", "to time"
+    if result.best is not None:
+        return "...", ""  # the GPU, done before any step counted the iterations of its picture
+    computing = race.running() == i
+    return (f"{result.progress:.0%}", "Computing") if computing else ("...", "Waiting")
+
+
+def play_text(play: Race, i: int, look: CardLook) -> str:
+    """A card's line during a play: at the play's limit, the step's speedup, and its speed where the card has room"""
+    speedup, speed = card_figures(play, i, look.speed_unit)
+    with_speed = look.play_speed and play.speed(i)
+    return f"at {play.play_max_iter}: {speedup}" + (f", {speed}" if with_speed else "")
+
+
+def card(i: int, look: CardLook) -> None:
+    """A step's card: its name, its picture, then the benchmark's figures: its speedup and its speed. During a
+    play, one more line gives the play's. The card is a button: the panel shows the text of the selected one."""
+    step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
+    result, width = shown.results[i], look.width
+    computing = shown.running() == i and result.best is None
     waiting = result.best is None and not computing
     with imgui_ctx.begin_vertical(f"card {i}"):
         imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * (0.45 if waiting else 1.0))
-        imgui.push_font(None, em_size(name_font))
+        imgui.push_font(None, em_size(look.name_font))
         imgui.text(step.name)
         imgui.pop_font()
         imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)  # a long text under the picture wraps
@@ -685,22 +798,16 @@ def card(i: int, width: float, name_font: float) -> None:
         result.changed = False
         if computing:
             progress_bar(picture, width, result.progress)
+        no_cpp = step.needs_cpp and KERNEL is None
+        speedup, speed = card_figures(BENCHMARK, i, look.speed_unit)
         imgui.push_font(None, em_size(float(speedup_font(width))))  # the speedup, the story of the demo
-        if step.needs_cpp and KERNEL is None:
-            imgui.text("No C++")
-        elif result.best is not None and python.best is not None:
-            # A browser may tick its clock every millisecond only (a page without cross-origin isolation): a step
-            # faster than one tick takes 0 ms
-            imgui.text(f"{python.best / result.best:,.0f}x" if result.best > 0 else "Too fast to time")
-        else:
-            imgui.text(f"{result.progress:.0%}" if computing else "...")
+        imgui.text("No C++" if no_cpp else speedup)
         imgui.pop_font()
-        if step.needs_cpp and KERNEL is None:
-            imgui.text(KERNEL_ERROR.splitlines()[0])
-        elif result.best is not None:
-            imgui.text(seconds_text(result.best))
-        else:
-            imgui.text("Computing" if computing else "Waiting")
+        imgui.text(KERNEL_ERROR.splitlines()[0] if no_cpp else speed)
+        if PLAY is not None:
+            imgui.push_font(None, em_size(look.play_font))
+            imgui.text("" if no_cpp else play_text(PLAY, i, look))
+            imgui.pop_font()
         imgui.pop_text_wrap_pos()
         imgui.pop_style_var()
     card_frame(i)
@@ -733,8 +840,9 @@ def cards_fit(width: float, height: float) -> tuple[int, float]:
     per_rows = -(-len(STEPS) // rows)  # the cards per row, rounded up
     widths = by_width = (width - 2 * pad - gap * (per_rows - 1)) / per_rows
     card_heights = (height - 2 * pad - gap * (rows - 1)) / rows
+    lines = 3 if PLAY else 2  # of text, beside the speedup: its name, its speed, and the play's line
     for _ in range(3):  # a card's texts depend a little on its width, through the speedup's font: it settles fast
-        texts = em_size() * (2 + speedup_font(widths)) + 3 * spacing  # its name, its speedup, its time
+        texts = em_size() * (lines + speedup_font(widths)) + (lines + 1) * spacing
         widths = np.minimum(by_width, (card_heights - texts) * WIDTH / HEIGHT)
     best = int(widths.argmax())
     return int(per_rows[best]), max(float(widths[best]), em_size(2))
@@ -745,6 +853,14 @@ def cards(width: float, height: float) -> None:
     per_row, picture_width = cards_fit(width, height)
     # The names keep to one line: all smaller together, when the longest is wider than a picture
     name_font = min(1.0, 0.95 * picture_width / max(imgui.calc_text_size(step.name).x for step in STEPS))
+
+    def fits(text: str) -> bool:  # on one line, under a picture
+        return imgui.calc_text_size(text).x <= picture_width
+
+    speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
+    longest_play = f"at {max(PLAY_MAX_ITERS)}: ~888,888x"  # a play's line, at its longest
+    look = CardLook(picture_width, name_font, speed_unit, play_speed=fits(f"{longest_play}, 888 M {speed_unit}"),
+                    play_font=min(1.0, picture_width / imgui.calc_text_size(longest_play).x))
     for first in range(0, len(STEPS), per_row):
         imgui.spring(0, em_size(CARD_GAP_EM if first else CARD_PAD_EM))  # between two rows, or above the first
         with imgui_ctx.begin_horizontal(f"row {first}", ImVec2(width, 0)):
@@ -752,12 +868,14 @@ def cards(width: float, height: float) -> None:
             for i in range(first, min(first + per_row, len(STEPS))):
                 if i > first:
                     imgui.spring(0, em_size(CARD_GAP_EM))
-                card(i, picture_width, name_font)
+                card(i, look)
             imgui.spring(1, 0)
 
 
 def band(width: float) -> None:
-    """The band under the cards: the iterations per pixel, and Run again. At its right: About, and the files."""
+    """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again. At its
+    right: About, and the files."""
+    global PLAY
     # Its background: the window's, a little towards the text's color (lighter in a dark theme, darker in a light one)
     window, text = imgui.get_style_color_vec4(imgui.Col_.window_bg), imgui.get_style_color_vec4(imgui.Col_.text)
     mixed = [w + BAND_CONTRAST * (t - w) for w, t in ((window.x, text.x), (window.y, text.y), (window.z, text.z))]
@@ -766,20 +884,40 @@ def band(width: float) -> None:
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
     if imgui.begin_child("band", ImVec2(width, 0), flags):
         with imgui_kit.flow("band"):
-            imgui_kit.flow_next()
+            style, labels = imgui.get_style(), [str(max_iter) for max_iter in PLAY_MAX_ITERS]
+            # "Iterations" before the limits, where it fits on the band's first line
+            first_line = (imgui.calc_text_size("Benchmark").x + 2 * style.frame_padding.x + style.item_spacing.x
+                          + imgui.calc_text_size("Iterations").x + style.item_spacing.x
+                          + imgui_kit.segmented_switch_width(labels))
+            with_label = first_line <= imgui.get_content_region_avail().x
+
+            imgui_kit.flow_next()  # the benchmark: in the accent color while the cards show it alone
+            if PLAY is None:
+                accent_button("Benchmark")
+            elif imgui.button("Benchmark"):
+                PLAY = None
+                if GPU is not None:  # the GPU keeps one picture: the benchmark's is computed again
+                    GPU.draw(*grid(), FAST_MAX_ITER)
+
+            imgui_kit.flow_next()  # or a play: all the steps at one of these limits
             imgui.begin_group()
-            imgui.align_text_to_frame_padding()
-            imgui.text("Iterations")
-            imgui.same_line()
-            changed, choice = imgui_kit.segmented_switch(
-                "##iterations", ITERATION_CHOICES.index(RACE.max_iter), [str(n) for n in ITERATION_CHOICES])
+            if with_label:
+                imgui.align_text_to_frame_padding()
+                imgui.text("Iterations")
+                imgui.same_line()
+            imgui.begin_disabled(BENCHMARK.running() is not None)  # a play starts once the benchmark is done
+            play_max_iter = current_race().play_max_iter
+            choice = PLAY_MAX_ITERS.index(play_max_iter) if play_max_iter else -1  # -1: no limit is filled
+            changed, choice = imgui_kit.segmented_switch("##iterations", choice, labels)
+            if changed:
+                PLAY = Race(PLAY_MAX_ITERS[choice])
+            imgui.end_disabled()
             imgui.end_group()
+
             imgui_kit.flow_next()
-            run_again = imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT)
+            if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT):
+                current_race().start()
             imgui.set_item_tooltip("Run again")
-            if changed or run_again:
-                RACE.max_iter = ITERATION_CHOICES[choice]
-                RACE.start()
             imgui_kit.flow_next()
             with imgui_kit.aligned_group("links", 1.0):  # at the right of its line
                 if imgui.button("About"):
@@ -829,7 +967,11 @@ def panel() -> None:
         rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear ImGui "
                        "together. A frame lasts 16.7 ms at 60 frames per second.")
     else:
-        step = STEPS[PANEL.step]
+        step, shown = STEPS[PANEL.step], current_race()
+        max_iter, best = shown.max_iter(PANEL.step), shown.results[PANEL.step].best
+        if best and max_iter in WORK:  # what its run was
+            dimmed_text(f"Its best run: {WORK[max_iter]:,} iterations in {seconds_text(best)} "
+                        f"({max_iter} per pixel at most).")
         rich_md.render_this_file(step.section)
         if step.on_gpu:
             rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
@@ -884,8 +1026,8 @@ def gui() -> None:
     """The title, the cards with their band, and the panel: beside the cards on a wide window, under them on a
     narrow one. The cards and the band always fit in the window."""
     global draw_seconds, scroll_target
-    RACE.advance()
-    if RACE.running() is not None:
+    current_race().advance()
+    if current_race().running() is not None:
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
     start = time.perf_counter()
     title()

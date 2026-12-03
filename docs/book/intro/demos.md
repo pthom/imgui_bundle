@@ -1286,10 +1286,10 @@ The Sun King plays when the page opens: zoom and drag to explore on your own, or
 
 ### How fast can Python and your computer be? An impromptu benchmark
 
-The same picture, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores and, in a browser, in JavaScript and on the GPU.
+A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores and, in a browser, in JavaScript and on the GPU.
 
 :::{dropdown} More
-Each card shows how many times faster than Python its step is, and its time. Click a card to read how its step works, beside its code.
+Each card shows how many times faster than Python its step is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs the steps again, at another limit of iterations.
 :::
 
 *Uses: ImmVision, ImGuiKit, browser APIs*
