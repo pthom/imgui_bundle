@@ -149,6 +149,7 @@ SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that
 CARD_GAP_EM = 1.2  # between two cards, in em
 CARD_PAD_EM = 0.4  # between a card and its frame, in em
 BAND_CONTRAST = 0.1  # the band's background: the window's, this far towards the text's color
+SHEET_CONTRAST = 0.05  # the sheet under the panel's texts: the same, a little: it sets them apart from the cards
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16 (2 would do, 16 gives smoother colors)
 PALETTE = [(0.0, (0, 7, 100)), (0.16, (32, 107, 203)), (0.42, (237, 255, 255)), (0.64, (255, 170, 0)),
            (0.86, (0, 2, 0)), (1.0, (0, 7, 100))]  # the colors of the pixels that escape: a cycle, from 0 to 1
@@ -750,6 +751,17 @@ def speedup_text(race: Race, i: int) -> str:
     return f"{'' if python_speed else '~'}{speed / reference:,.0f}x"
 
 
+def mix(color: ImVec4, other: ImVec4, share: float) -> ImVec4:
+    """A color, this far towards another one, opaque"""
+    return ImVec4(color.x + share * (other.x - color.x), color.y + share * (other.y - color.y),
+                  color.z + share * (other.z - color.z), 1.0)
+
+
+def ground(contrast: float) -> ImVec4:
+    """The window's background, this far towards the text's color: lighter in a dark theme, darker in a light one"""
+    return mix(imgui.get_style_color_vec4(imgui.Col_.window_bg), imgui.get_style_color_vec4(imgui.Col_.text), contrast)
+
+
 def dimmed_text(text: str) -> None:
     """A wrapped text, in the color of disabled text"""
     imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
@@ -940,8 +952,8 @@ def card(i: int, look: CardLook) -> None:
         speedup_line("No C++" if no_cpp else speedup, i, look, alpha)
         imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
         imgui.text(KERNEL_ERROR.splitlines()[0] if no_cpp else speed)
-        if PLAY is not None:
-            play_line("" if no_cpp else play_text(PLAY, i, look), i, look)
+        # The play's line keeps its place in the benchmark, empty: the cards do not move when a play starts
+        play_line("" if no_cpp or PLAY is None else play_text(PLAY, i, look), i, look)
         imgui.pop_style_var()
         imgui.pop_text_wrap_pos()
     card_frame(i)
@@ -1009,10 +1021,7 @@ def band(width: float) -> None:
     """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again. At its
     right: About, and the files."""
     global PLAY
-    # Its background: the window's, a little towards the text's color (lighter in a dark theme, darker in a light one)
-    window, text = imgui.get_style_color_vec4(imgui.Col_.window_bg), imgui.get_style_color_vec4(imgui.Col_.text)
-    mixed = [w + BAND_CONTRAST * (t - w) for w, t in ((window.x, text.x), (window.y, text.y), (window.z, text.z))]
-    imgui.push_style_color(imgui.Col_.child_bg, ImVec4(mixed[0], mixed[1], mixed[2], 1.0))
+    imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
     if imgui.begin_child("band", ImVec2(width, 0), flags):
@@ -1098,10 +1107,7 @@ def best_run(i: int) -> None:
     max_iter, best, speed = race.max_iter(i), race.results[i].best, race.speed(i)
     if not best or not speed:
         return
-    window = imgui.get_style_color_vec4(imgui.Col_.window_bg)
-    window_rgb = (window.x, window.y, window.z)
-    tint = [w + FACTS_TINT * (accent - w) for w, accent in zip(window_rgb, ACCENT[:3], strict=True)]
-    imgui.push_style_color(imgui.Col_.child_bg, ImVec4(tint[0], tint[1], tint[2], 1.0))
+    imgui.push_style_color(imgui.Col_.child_bg, mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), FACTS_TINT))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
     if imgui.begin_child("best run", ImVec2(0, 0), flags):
@@ -1192,13 +1198,24 @@ def gui() -> None:
         imgui.same_line()
         if PANEL.moved:
             imgui.set_next_window_scroll((0, 0))
-        imgui.begin_child("panel", ImVec2(0, 0), imgui.ChildFlags_.always_use_window_padding)
+        # The panel is a sheet: a ground of its own, with a frame
+        imgui.push_style_color(imgui.Col_.child_bg, ground(SHEET_CONTRAST))
+        imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+        flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.borders
+        imgui.begin_child("panel", ImVec2(0, 0), flags)
+        imgui.pop_style_var()
+        imgui.pop_style_color()
         panel()
         imgui.end_child()
     else:
         imgui.dummy(ImVec2(0, imgui.get_style().window_padding.y))  # the panel starts under the window's bottom
         if PANEL.moved:
             scroll_target = imgui.get_cursor_pos_y()  # a tap on a card: the page glides to its text
+        # The sheet: from here to the bottom of the window, across its whole width. The panel ends the page.
+        sheet_top, corner = imgui.get_cursor_screen_pos().y, imgui.get_window_pos() + imgui.get_window_size()
+        imgui.get_window_draw_list().add_rect_filled((imgui.get_window_pos().x, sheet_top), corner,
+                                                     imgui.get_color_u32(ground(SHEET_CONTRAST)))
+        imgui.spacing()
         panel()
         glide()
         back_button()
