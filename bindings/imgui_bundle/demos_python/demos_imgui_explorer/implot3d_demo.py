@@ -1869,8 +1869,6 @@ def show_all_demos():
 
         imgui.end_tab_bar()
 
-    IMGUI_DEMO_MARKER("end")
-
 
 def show_demo_window():
     show_demo_window_maybe_docked(create_window=True)
