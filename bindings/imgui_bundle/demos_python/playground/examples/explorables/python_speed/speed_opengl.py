@@ -20,25 +20,27 @@ import OpenGL.GL as GL  # noqa: E402
 from speed_shader import FRAGMENT_SHADER, OPENGL_HEADER, VERTEX_SHADER  # noqa: E402
 
 
+TILES = 8  # the timing draws up to TILES x TILES pictures side by side, into one large texture, then waits once
+
+
 class GpuPicture:
     """A texture of width x height pixels, which the shader fills, and its ImGui id. To make inside a frame: the
-    app's OpenGL context exists only once the app runs."""
+    app's OpenGL context exists only once the app runs.
+
+    The timing has a texture of its own, of TILES x TILES pictures. Waiting for the GPU costs about as much as one
+    picture on a fast card: so the timing draws many pictures, each beside the others, and waits once."""
 
     def __init__(self, width: int, height: int, palette: list[tuple[float, tuple[int, int, int]]],
                  escape_radius: float, not_yet: tuple[int, int, int]) -> None:
         self.width, self.height = width, height
-        self.texture = GL.glGenTextures(1)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, self.texture)
-        GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, width, height, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, None)
-        for parameter in (GL.GL_TEXTURE_MIN_FILTER, GL.GL_TEXTURE_MAG_FILTER):
-            GL.glTexParameteri(GL.GL_TEXTURE_2D, parameter, GL.GL_LINEAR)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
+        self.texture, self.framebuffer = self.new_target(width, height)  # the picture that ImGui shows
         self.texture_id = int(self.texture)  # with OpenGL, ImGui names a texture by OpenGL's own number
-        self.framebuffer = GL.glGenFramebuffers(1)  # draws into the texture
-        with self.into_texture():
-            GL.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_COLOR_ATTACHMENT0, GL.GL_TEXTURE_2D, self.texture, 0)
+        with self.into(self.framebuffer):
             GL.glClearColor(*(channel / 255 for channel in not_yet), 1.0)  # the color of a picture not computed yet
             GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        self.tiles = min(TILES, int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE)) // width)  # per side
+        _, self.timing_framebuffer = self.new_target(self.tiles * width, self.tiles * height)
+        self.pictures = 1  # how many pictures the timing draws before it waits: it grows while they take too little
         self.vertex_array = GL.glGenVertexArrays(1)  # empty: the shader needs no vertex data
 
         self.program = GL.glCreateProgram()
@@ -60,11 +62,25 @@ class GpuPicture:
         GL.glUseProgram(0)
         self.seconds = 0.0  # the time of one picture, at the last draw_timed()
 
+    def new_target(self, width: int, height: int) -> tuple[int, int]:
+        """A texture of this size, and the framebuffer that draws into it"""
+        texture = GL.glGenTextures(1)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, texture)
+        GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, width, height, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, None)
+        for parameter in (GL.GL_TEXTURE_MIN_FILTER, GL.GL_TEXTURE_MAG_FILTER):
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, parameter, GL.GL_LINEAR)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
+        framebuffer = GL.glGenFramebuffers(1)
+        with self.into(framebuffer):
+            GL.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_COLOR_ATTACHMENT0, GL.GL_TEXTURE_2D, texture, 0)
+        return int(texture), int(framebuffer)
+
     @contextmanager
-    def into_texture(self) -> Iterator[None]:
-        """Meanwhile, OpenGL draws into the texture. Then the app gets its own target back, and its viewport."""
+    def into(self, framebuffer: int) -> Iterator[None]:
+        """Meanwhile, OpenGL draws into this framebuffer's texture. Then the app gets its own target back, and its
+        viewport."""
         app_framebuffer, app_viewport = GL.glGetIntegerv(GL.GL_FRAMEBUFFER_BINDING), GL.glGetIntegerv(GL.GL_VIEWPORT)
-        GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self.framebuffer)
+        GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, framebuffer)
         GL.glViewport(0, 0, self.width, self.height)
         try:
             yield
@@ -80,27 +96,45 @@ class GpuPicture:
         return str(GL.glGetString(GL.GL_RENDERER).decode())
 
     def draw(self, left: float, top: float, pixel_size: float, max_iter: int) -> None:
-        """Computes the picture into the texture, and waits until the GPU is done"""
-        with self.into_texture():
+        """Computes the picture into the texture that ImGui shows, and waits until the GPU is done"""
+        self.draw_pictures(self.framebuffer, 1, left, top, pixel_size, max_iter)
+
+    def draw_pictures(self, framebuffer: int, pictures: int, left: float, top: float, pixel_size: float,
+                      max_iter: int) -> None:
+        """Computes the same picture `pictures` times, side by side in the framebuffer's texture, then waits once
+        until the GPU is done"""
+        with self.into(framebuffer):
             GL.glDisable(GL.GL_SCISSOR_TEST)
             GL.glDisable(GL.GL_BLEND)
             GL.glUseProgram(self.program)
-            GL.glUniform1f(self.uniform("u_left"), left)
-            GL.glUniform1f(self.uniform("u_top"), top)
             GL.glUniform1f(self.uniform("u_pixel_size"), pixel_size)
             GL.glUniform1i(self.uniform("u_max_iter"), max_iter)
             GL.glBindVertexArray(self.vertex_array)
-            GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
-            # OpenGL only queues the drawing. Reading a pixel back waits for it: the time then counts the computation
+            for k in range(pictures):
+                x, y = (k % self.tiles) * self.width, (k // self.tiles) * self.height  # its corner in the texture
+                GL.glViewport(x, y, self.width, self.height)
+                # The shader places a pixel from its place in the texture: the plane's corner moves back as much
+                GL.glUniform1f(self.uniform("u_left"), left - x * pixel_size)
+                GL.glUniform1f(self.uniform("u_top"), top + y * pixel_size)
+                GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
+            # OpenGL only queues the drawings. Reading a pixel back waits for them: the time then counts the
+            # computation
             GL.glReadPixels(0, 0, 1, 1, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)
             GL.glBindVertexArray(0)
             GL.glUseProgram(0)
 
     def draw_timed(self, left: float, top: float, pixel_size: float, max_iter: int, min_seconds: float) -> None:
         """Computes the picture again and again, for min_seconds at least, and keeps the time of one in
-        self.seconds. One picture can take less than a millisecond."""
-        start, count = time.perf_counter(), 0
-        while time.perf_counter() - start < min_seconds:
-            self.draw(left, top, pixel_size, max_iter)
-            count += 1
-        self.seconds = (time.perf_counter() - start) / count
+        self.seconds. The pictures go by batches, with one wait per batch: a batch that lasts too little for its
+        wait to be small makes the next one twice as large."""
+        self.draw(left, top, pixel_size, max_iter)  # the picture that the card shows
+        start = time.perf_counter()
+        while True:
+            batch_start = time.perf_counter()
+            self.draw_pictures(self.timing_framebuffer, self.pictures, left, top, pixel_size, max_iter)
+            now = time.perf_counter()
+            self.seconds = (now - batch_start) / self.pictures
+            if now - batch_start < min_seconds:
+                self.pictures = min(2 * self.pictures, self.tiles * self.tiles)
+            if now - start >= min_seconds:
+                break

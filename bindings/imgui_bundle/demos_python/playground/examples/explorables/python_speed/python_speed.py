@@ -68,6 +68,8 @@ r"""::md About
   while it runs.
 * *A GPU that warms up.* A graphics card that was idle speeds up under load. So the GPU step goes on until half a
   second brings no better time, for 3 seconds at most.
+* *A GPU kept busy.* The GPU computes the same pixels as the others, many times side by side before each wait:
+  one small picture would time the wait, not the card.
 
 ### What does the band under the cards do?
 It runs all the steps again, at one limit of your choice: a *play*. Each card then shows a second line, for that
@@ -136,7 +138,7 @@ CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its cen
 SLOW_MAX_ITER = 256  # the benchmark's iterations per pixel, at most, for the two slow steps: Python and NumPy
 FAST_MAX_ITER = 4096  # and for the faster ones: at 256, the GPU would finish in a fraction of a millisecond
 PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the steps at the same one
-BENCHMARK_VERSION = 1  # of what the benchmark measures (the picture, the limits, the timing): a shared run compares
+BENCHMARK_VERSION = 2  # of what the benchmark measures (the picture, the limits, the timing): a shared run compares
 #                        with the runs of its version
 ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress bar: it reads in dark and light themes
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
@@ -420,8 +422,9 @@ interface shows that texture: the picture never comes back to Python.
 *How is it timed?*
 * A drawing call only queues the work, and returns at once. So the step reads one pixel back, which waits until the GPU
   is done. The time includes that wait.
-* One picture can take less than a millisecond, and a browser's clock may tick only every millisecond. So the
-  step computes the picture again and again (`GPU_TIMING_SECONDS`), and divides.
+* Waiting costs about as much as one picture on a fast card, and one small picture leaves most of a GPU idle.
+  So the step draws many pictures side by side into one large texture, up to 64, then waits once, and divides.
+  Side by side, not one over the other: some GPUs skip a picture that the next one covers.
 * A graphics card that was idle speeds up under load: its first pictures can take twice as long as the next ones.
   So the step goes on until half a second brings no better time (`GPU_MAX_SECONDS` at most), and keeps the best.
 
