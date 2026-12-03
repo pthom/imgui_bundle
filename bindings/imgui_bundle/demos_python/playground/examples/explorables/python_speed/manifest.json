@@ -5,6 +5,7 @@
   "mandel_kernel_standalone.wasm",
   "mandel_loop.js",
   "mandel_worker.js",
+  "speed_runs.py",
   "speed_web_workers.py",
   "speed_webgl.py"
 ]

@@ -124,11 +124,15 @@ import numpy as np
 from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_ctx, imgui_kit,
                           immapp, immvision, rich_md)
 
+import speed_runs
+
 WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
 SLOW_MAX_ITER = 256  # the benchmark's iterations per pixel, at most, for the two slow steps: Python and NumPy
 FAST_MAX_ITER = 4096  # and for the faster ones: at 256, the GPU would finish in a fraction of a millisecond
 PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the steps at the same one
+BENCHMARK_VERSION = 1  # of what the benchmark measures (the picture, the limits, the timing): a shared run compares
+#                        with the runs of its version
 ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress bar: it reads in dark and light themes
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
@@ -143,7 +147,8 @@ NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on
 HELP_WIDTH_EM = 28  # the width of the note that an (i) badge shows, in em (less on a narrower screen)
 BADGE_EM = 1.25  # the diameter of an (i) badge, in em
 BADGE_REACH_EM = 0.75  # a badge takes the clicks this far around it, in em: a finger is wider than a pointer
-FACTS_TINT = 0.2  # the box of a step's best run: the window's background, this far towards the accent color
+FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
+RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
 SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that fits under its picture
 CARD_GAP_EM = 1.2  # between two cards, in em
@@ -694,6 +699,25 @@ def current_race() -> Race:
     return PLAY or BENCHMARK
 
 
+RUNS = speed_runs.SharedRuns(BENCHMARK_VERSION)  # the runs that visitors shared, and the way to share this machine's
+MACHINE: dict[str, Any] = {}  # what the page can tell of this machine (speed_runs.machine): found once
+# A step's speed in a shared run, by the step's section
+SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": "javascript_speed",
+                "Cpp": "cpp_speed", "Threads": "threads_speed", "Web Workers": "threads_speed", "GPU": "gpu_speed"}
+
+
+def own_run() -> dict[str, Any] | None:
+    """This machine's run of the benchmark, as it is shared: what the machine is, and each step's speed (None for
+    a step that did not run here). None until the benchmark is done."""
+    if BENCHMARK.running() is not None or BENCHMARK.speed(PYTHON) is None:
+        return None
+    if not MACHINE:
+        threads = WORKERS.size if IN_BROWSER else NB_THREADS
+        MACHINE.update(speed_runs.machine(threads, GPU.renderer() if GPU is not None else ""))
+    speeds = {SHARED_SPEED[step.section]: BENCHMARK.speed(i) for i, step in enumerate(STEPS)}
+    return MACHINE | {speed: speeds.get(speed) for speed in speed_runs.SPEEDS}
+
+
 # ======================================================================================================================
 #    The GUI: a title, the steps as cards, a band of controls, and a panel with the text of the selected card
 # ======================================================================================================================
@@ -709,13 +733,16 @@ SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py",
 
 @dataclass
 class Panel:
-    """What the panel shows: About, the text of the selected card's step, or one of the demo's files"""
-    step: int | None = None  # the step of the selected card (None: About, or a file)
+    """What the panel shows: the shared runs (at the start), About, the text of the selected card's step, or one of
+    the demo's files"""
+    step: int | None = None  # the step of the selected card (None: another view)
     file: str = ""  # the file shown ("": none)
+    about: bool = False
     moved: bool = False  # it changed since the last frame: it shows from its top
 
-    def show(self, step: int | None = None, file: str = "") -> None:
-        self.step, self.file, self.moved = step, file, True
+    def show(self, step: int | None = None, file: str = "", about: bool = False) -> None:
+        """Without an argument: the shared runs"""
+        self.step, self.file, self.about, self.moved = step, file, about, True
 
 
 PANEL = Panel()
@@ -1019,7 +1046,7 @@ def cards(width: float, height: float) -> None:
 
 def band(width: float) -> None:
     """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again. At its
-    right: About, and the files."""
+    right, what the panel shows: the shared runs, About, or the files."""
     global PLAY
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
@@ -1063,8 +1090,11 @@ def band(width: float) -> None:
             imgui.set_item_tooltip("Run again")
             imgui_kit.flow_next()
             with imgui_kit.aligned_group("links", 1.0):  # at the right of its line
-                if imgui.button("About"):
+                if imgui.button("Compare"):
                     PANEL.show()
+                imgui.same_line()
+                if imgui.button("About"):
+                    PANEL.show(about=True)
                 imgui.same_line()
                 if imgui.button(f"{icons_fontawesome_6.ICON_FA_CODE}  Code"):
                     PANEL.show(file=SOURCES[0])
@@ -1101,29 +1131,133 @@ def files_view() -> None:
     rich_md.render_file(str(HERE / PANEL.file))
 
 
+@contextmanager
+def tinted_box(str_id: str) -> Iterator[None]:
+    """A box as wide as the panel and as tall as what is drawn in it, on a tint of the accent color"""
+    imgui.push_style_color(imgui.Col_.child_bg, mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), FACTS_TINT))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
+    imgui.begin_child(str_id, ImVec2(0, 0), flags)
+    imgui.pop_style_var()
+    imgui.pop_style_color()
+    try:
+        yield
+    finally:
+        imgui.end_child()
+
+
 def best_run(i: int) -> None:
-    """Under a step's title, on a tint of the accent color: its best run in the race that the cards show, worked
-    out from the pixels to the speed. Nothing until that run is done."""
+    """Under a step's title: its best run in the race that the cards show, worked out from the pixels to the speed.
+    Nothing until that run is done."""
     race = current_race()
     max_iter, best, speed = race.max_iter(i), race.results[i].best, race.speed(i)
     if not best or not speed:
         return
-    imgui.push_style_color(imgui.Col_.child_bg, mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), FACTS_TINT))
-    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
-    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
-    if imgui.begin_child("best run", ImVec2(0, 0), flags):
+    with tinted_box("best run"):
         rich_md.render(f"*Its best run.* The picture has {WIDTH * HEIGHT:,} pixels. Each one is iterated until it "
                        f"escapes, {max_iter} times at most. That makes **{WORK[max_iter]:,} iterations**, done in "
                        f"**{seconds_text(best)}**: {speed_text(speed)} iterations per second.")
-    imgui.end_child()
-    imgui.pop_style_var()
-    imgui.pop_style_color()
+
+
+def own_run_box(own: dict[str, Any] | None) -> None:
+    """This machine's run: what the page tells of the machine, a name for it, and the button that shares it"""
+    with tinted_box("own run"):
+        if own is None:
+            rich_md.render("*Your run.* The benchmark is still running.")
+            return
+        rich_md.render(f"*Your run.* {speed_runs.machine_text(own)}")
+        imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(24)))
+        _, name = imgui.input_text_with_hint("##name", "a name for this machine (optional)", RUNS.name)
+        RUNS.name = name[:speed_runs.MAX_NAME]
+        imgui.begin_disabled(RUNS.sending is not None)
+        if accent_button("Send my results"):
+            RUNS.send(own)
+        imgui.end_disabled()
+        imgui.same_line()
+        if RUNS.sending is not None:
+            imgui.text("Sending...")
+        elif RUNS.send_error:
+            imgui.text_colored(ImVec4(1.0, 0.4, 0.4, 1.0), f"Not sent: {RUNS.send_error}")
+        elif RUNS.own_id is not None:
+            imgui.text("Shared. Send again to replace it.")
+        else:
+            imgui.text("")
+        dimmed_text("What is sent: the six speeds, the line above, and the name. Nothing leaves this machine before "
+                    "your click.")
+
+
+def runs_table(own: dict[str, Any] | None) -> None:
+    """The runs that were shared, in a table that a click on a title sorts. This machine's run comes first, shared
+    or not."""
+    titles = ["Machine", "System", "Runs in", "Python", "NumPy", "JavaScript", "C++", "Threads", "GPU"]
+    flags = (imgui.TableFlags_.sortable | imgui.TableFlags_.sort_tristate | imgui.TableFlags_.row_bg
+             | imgui.TableFlags_.borders_inner_h | imgui.TableFlags_.scroll_x | imgui.TableFlags_.scroll_y
+             | imgui.TableFlags_.sizing_fixed_fit)
+    height = max(imgui.get_content_region_avail().y, em_size(RUNS_TABLE_EM))
+    if not imgui.begin_table("##shared runs", len(titles), flags, ImVec2(0, height)):
+        return
+    imgui.table_setup_scroll_freeze(1, 1)  # the machines and the titles stay in view
+    for title in titles:
+        imgui.table_setup_column(title)
+    imgui.table_headers_row()
+
+    runs = [run for run in RUNS.runs if run.id != RUNS.own_id]  # this machine's former run: replaced by the present one
+    specs = imgui.table_get_sort_specs()
+    if specs is not None and specs.specs_count > 0:  # else as the server lists them: the newest first
+        spec = specs.get_specs(0)
+        texts = (lambda run: (run.name or run.device).lower(), lambda run: run.system,
+                 lambda run: run.browser or run.python)
+        column = spec.column_index
+        runs.sort(key=texts[column] if column < len(texts) else lambda run: run.speeds[column - len(texts)] or 0.0,
+                  reverse=spec.get_sort_direction() == imgui.SortDirection.descending)
+    if own is not None:
+        runs.insert(0, speed_runs.run_from_json(own | {"id": 0, "name": RUNS.name, "created": ""}))
+
+    clipper = imgui.ListClipper()  # only the rows in view are drawn: the list can hold a thousand
+    clipper.begin(len(runs))
+    while clipper.step():
+        for row in range(clipper.display_start, clipper.display_end):
+            run, is_own = runs[row], own is not None and row == 0
+            imgui.table_next_row()
+            if is_own:
+                tint = mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), 2 * FACTS_TINT)
+                imgui.table_set_bg_color(imgui.TableBgTarget_.row_bg0, imgui.get_color_u32(tint))
+            name = run.name or f"a {run.device}"
+            cells = [f"You: {name}" if is_own else name, run.system, run.browser or f"Python {run.python}"]
+            cells += [speed_text(speed) if speed else "" for speed in run.speeds]
+            for cell in cells:
+                imgui.table_next_column()
+                imgui.text(cell)
+    imgui.end_table()
+
+
+def runs_view() -> None:
+    """The panel at the start: this machine's run, which a button shares, and the runs that others shared"""
+    if not RUNS.owner:
+        RUNS.start()
+    RUNS.poll()
+    rich_md.render("### Compare with other machines")
+    own = own_run()
+    own_run_box(own)
+    imgui.begin_disabled(RUNS.loading is not None)
+    if imgui.small_button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT + "##load the runs again"):
+        RUNS.load()
+    imgui.end_disabled()
+    imgui.same_line()
+    if RUNS.load_error:
+        dimmed_text(f"The shared runs are not available for now ({RUNS.load_error}).")
+    else:
+        dimmed_text("Speeds in iterations per second. A click on a title sorts the table.")
+    runs_table(own)
 
 
 def panel() -> None:
-    """The text of the selected card's step, with its code. Without a selected card: About, or one of the files."""
+    """The text of the selected card's step, with its code. Without a selected card: the shared runs, About, or
+    one of the files."""
     if PANEL.file:
         files_view()
+    elif PANEL.step is None and not PANEL.about:
+        runs_view()
     elif PANEL.step is None:
         rich_md.render_this_file("About")
         rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear ImGui "

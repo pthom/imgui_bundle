@@ -1,0 +1,214 @@
+"""The runs that visitors share from the speed benchmark: what a run holds, how it is sent, how the runs are listed
+
+They live on a server: a Cloudflare Worker with a database (cloudflare/julia_points in the repository of Dear ImGui
+Bundle: src/speed_runs.ts). Its requests run in the background (immapp.start_download): the GUI looks at their
+answers at each frame.
+
+A run is the benchmark's speeds, and what the page can tell of the machine. Nothing else is sent, and nothing
+before the visitor asks for it.
+"""
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from imgui_bundle import __bundle_pyodide__, hello_imgui, immapp
+
+# The server. For local tests (just demo_julia_points_dev): http://localhost:8787/speed_runs
+RUNS_API = "https://imgui-bundle-api.pthomet.workers.dev/speed_runs"
+SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "gpu_speed"]  # of a run
+MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in characters
+
+
+# ======================================================================================================================
+#    What the page can tell of the machine
+# ======================================================================================================================
+def browser_name(user_agent: str) -> str:
+    """A browser's name and version, from its user agent: "Chrome 143". The order matters: Edge also says "Chrome",
+    and all but Firefox say "Safari"."""
+    marks = (("Edge", "Edg/"), ("Edge", "EdgiOS/"), ("Opera", "OPR/"), ("Samsung Internet", "SamsungBrowser/"),
+             ("Firefox", "Firefox/"), ("Firefox", "FxiOS/"), ("Chrome", "CriOS/"), ("Chrome", "Chrome/"),
+             ("Safari", "Version/"))
+    for name, mark in marks:
+        found = re.search(re.escape(mark) + r"(\d+)", user_agent)
+        if found:
+            return f"{name} {found.group(1)}"
+    return ""
+
+
+def system_and_device(user_agent: str, touch_points: int) -> tuple[str, str]:
+    """The system, and the kind of device (phone, tablet or computer), from a browser's user agent. An iPad says it
+    is a Mac: its touch screen tells it apart."""
+    if "iPhone" in user_agent or "iPod" in user_agent:
+        return "iOS", "phone"
+    if "iPad" in user_agent or ("Macintosh" in user_agent and touch_points > 1):
+        return "iOS", "tablet"
+    if "Android" in user_agent:
+        return "Android", "phone" if "Mobile" in user_agent else "tablet"
+    if "Windows" in user_agent:
+        return "Windows", "computer"
+    if "Macintosh" in user_agent:
+        return "macOS", "computer"
+    if "Linux" in user_agent or "X11" in user_agent:
+        return "Linux", "computer"
+    return "other", "computer"
+
+
+def gpu_name(renderer: str) -> str:
+    """A GPU's name, from what WebGL calls its renderer. Chrome wraps it, with the maker before and the driver
+    after: "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)" is "Apple M4 Max"."""
+    wrapped = re.match(r"ANGLE \([^,]*, (.*?)(?:, [^,()]*)?\)$", renderer)  # the driver is not always there
+    name = wrapped.group(1) if wrapped else renderer
+    name = re.sub(r"^ANGLE Metal Renderer: ", "", name)
+    name = re.sub(r" \(0x[0-9A-Fa-f]+\)| Direct3D.*$|, or similar$", "", name)  # a device's id, a driver's version
+    return name.strip()[:MAX_GPU]
+
+
+def processor_name() -> str:
+    """The processor's name, on the desktop: each system keeps it in its own place"""
+    try:
+        if sys.platform == "darwin":
+            command = ["sysctl", "-n", "machdep.cpu.brand_string"]
+            return subprocess.run(command, capture_output=True, text=True).stdout.strip()
+        if sys.platform == "win32":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                return str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).strip()
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor()
+
+
+def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
+    """What the page can tell of this machine: the columns of a run, but its name and its speeds.
+    threads: those of the step on all the cores. gpu_renderer: what WebGL calls the GPU ("" on the desktop)."""
+    if __bundle_pyodide__:
+        from js import navigator  # type: ignore[import-not-found]
+        user_agent = str(navigator.userAgent)
+        system, device = system_and_device(user_agent, int(navigator.maxTouchPoints or 0))
+        return {"device": device, "system": system, "runs_in": "browser", "browser": browser_name(user_agent),
+                "python": platform.python_version(), "processor": "",  # a browser hides the processor
+                "cores": int(navigator.hardwareConcurrency or 1), "threads": threads, "gpu": gpu_name(gpu_renderer)}
+    system = {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(platform.system(), "other")
+    return {"device": "computer", "system": system, "runs_in": "desktop", "browser": "",
+            "python": platform.python_version(), "processor": processor_name()[:MAX_PROCESSOR],
+            "cores": os.cpu_count() or 1, "threads": threads, "gpu": ""}
+
+
+def machine_text(run: dict[str, Any]) -> str:
+    """A machine in a sentence: "macOS, Chrome 143, a computer with 14 cores. GPU: Apple M4 Max." """
+    where = run["browser"] or f"Python {run['python']}"
+    text = f"{run['system']}, {where}, a {run['device']} with {run['cores']} cores."
+    return text + "".join(f" {label}: {run[field]}." for label, field in (("Processor", "processor"), ("GPU", "gpu"))
+                          if run[field])
+
+
+# ======================================================================================================================
+#    The shared runs: this machine's, sent on request, and the list of all
+# ======================================================================================================================
+@dataclass
+class Run:
+    """A run of the list, as the server tells it"""
+    id: int
+    name: str
+    device: str
+    system: str
+    runs_in: str
+    browser: str
+    python: str
+    processor: str
+    cores: int
+    threads: int
+    gpu: str
+    speeds: list[float | None]  # in iterations per second, in the order of SPEEDS (None: a step that did not run)
+    created: str  # ISO 8601: the date, then the time
+
+
+def run_from_json(d: dict[str, Any]) -> Run:
+    return Run(d["id"], d["name"], d["device"], d["system"], d["runs_in"], d["browser"], d["python"], d["processor"],
+               d["cores"], d["threads"], d["gpu"], [d[speed] for speed in SPEEDS], d["created"])
+
+
+def error_text(download: immapp.Download) -> str:
+    """The server's explanation ({"error": ...}), else the failure of the request"""
+    try:
+        return str(json.loads(download.data)["error"])
+    except (ValueError, KeyError, TypeError):
+        return download.error
+
+
+def load_pref(key: str) -> str:
+    """A value that this page keeps across runs: in the browser's storage, or in the ini file of the app"""
+    if __bundle_pyodide__:
+        from js import localStorage  # type: ignore[import-not-found]
+        return str(localStorage.getItem(key) or "")
+    return hello_imgui.load_user_pref(key).strip()  # it comes back from the ini file with a newline
+
+
+def save_pref(key: str, value: str) -> None:
+    if __bundle_pyodide__:
+        from js import localStorage  # type: ignore[import-not-found]
+        localStorage.setItem(key, value)
+    else:
+        hello_imgui.save_user_pref(key, value)
+
+
+class SharedRuns:
+    """The runs that were shared, for one version of the benchmark, and this machine's own: sent on request. A browser
+    has one run in the list: its next one replaces it."""
+
+    def __init__(self, version: int) -> None:
+        self.version = version
+        self.owner = ""  # a random key that tells this browser's run apart, kept across runs. Loaded by start()
+        self.own_id: int | None = None  # this browser's run in the list, once sent
+        self.name = ""  # a name for this machine, typed by the visitor: optional
+        self.runs: list[Run] = []
+        self.loading: immapp.Download | None = None
+        self.load_error = ""
+        self.sending: immapp.Download | None = None
+        self.send_error = ""
+
+    def start(self) -> None:
+        """At the first display (the ini file is known once the app runs): this browser's key, and the list"""
+        self.owner = load_pref("speed_runs_owner")
+        if not self.owner:
+            self.owner = str(uuid.uuid4())
+            save_pref("speed_runs_owner", self.owner)
+        own_id = load_pref(f"speed_runs_id_{self.version}")
+        self.own_id = int(own_id) if own_id.isdigit() else None
+        self.name = load_pref("speed_runs_name")
+        self.load()
+
+    def load(self) -> None:
+        self.loading, self.load_error = immapp.start_download(f"{RUNS_API}?version={self.version}"), ""
+
+    def send(self, run: dict[str, Any]) -> None:
+        """Sends this machine's run: what machine() tells and the speeds, with the name that was typed"""
+        save_pref("speed_runs_name", self.name)
+        body = run | {"name": self.name.strip(), "version": self.version, "owner": self.owner}
+        self.sending, self.send_error = immapp.start_download(RUNS_API, "POST", body), ""
+
+    def poll(self) -> None:
+        """At each frame: the answers that arrived"""
+        if self.loading is not None and self.loading.done:
+            if self.loading.error:
+                self.load_error = error_text(self.loading)
+            else:
+                self.runs = [run_from_json(d) for d in json.loads(self.loading.data)]
+            self.loading = None
+        if self.sending is not None and self.sending.done:
+            if self.sending.error:
+                self.send_error = error_text(self.sending)
+            else:
+                self.own_id = json.loads(self.sending.data)["id"]
+                save_pref(f"speed_runs_id_{self.version}", str(self.own_id))
+            self.sending = None

@@ -99,6 +99,12 @@ class GpuPicture:
     def uniform(self, name: str) -> object:
         return self.gl.getUniformLocation(self.program, name)
 
+    def renderer(self) -> str:
+        """What WebGL calls the GPU: its name, more or less wrapped (a browser may also hide it behind a family)"""
+        gl = self.gl
+        unmasked = gl.getExtension("WEBGL_debug_renderer_info")
+        return str(gl.getParameter(unmasked.UNMASKED_RENDERER_WEBGL if unmasked else gl.RENDERER) or "")
+
     def draw(self, left: float, top: float, pixel_size: float, max_iter: int) -> None:
         """Computes the picture into the texture, and waits until the GPU is done"""
         gl = self.gl
