@@ -45,6 +45,7 @@ HELLOIMGUI_TEST_HIDDEN_WINDOWS=1 pytest tests/tests_python_gui/
 HELLOIMGUI_TEST_HIDDEN_WINDOWS=1 ./ci_node_editor_tests --auto
 ```
 
+- `just test_pytest` sets it on macOS. `HELLOIMGUI_TEST_HIDDEN_WINDOWS=0 just test_pytest` shows the windows.
 - Use it for local runs: the GUI tests, the test apps of `.github/ci_automation_tests` (`ci_node_editor_tests --auto`, `ci_wheel_claims_tests`), the screenshots of `immapp.testing`.
 - Checked on macOS. On Windows and Linux, a hidden OpenGL window may render nothing: the CI keeps a visible window (Xvfb on Linux).
 - On macOS, the hidden windows also work while the display sleeps: macOS then reports no monitor, and Hello ImGui uses a default work area. Not with viewports (`--viewports`): Dear ImGui needs a monitor for them. Run `caffeinate -u -d -t 240 &` first.

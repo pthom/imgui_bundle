@@ -647,9 +647,11 @@ demo_julia_points_deploy: demo_julia_points_check
 # Tests
 # ==============================================================
 
-# Run pytest
+# Run pytest. On macOS, the GUI tests' windows stay hidden (HELLOIMGUI_TEST_HIDDEN_WINDOWS=0 shows them)
 [group('test')]
 test_pytest:
+    #!/usr/bin/env bash
+    if [ "$(uname)" = "Darwin" ]; then export HELLOIMGUI_TEST_HIDDEN_WINDOWS="${HELLOIMGUI_TEST_HIDDEN_WINDOWS:-1}"; fi
     pytest
 
 
