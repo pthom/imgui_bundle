@@ -5,13 +5,15 @@
 // browser clipboard). With GLFW (pongasoft/emscripten-glfw), clipboard already
 // works via its own event listeners, so this code is SDL2-only.
 //
-// On Mac, SDL2/Emscripten doesn't forward the Meta (Cmd) key to ImGui properly.
-// We detect Cmd+C/X/V/A in a JS keydown listener and translate them to Ctrl+key
-// for ImGui via AddKeyEvent (called in PreNewFrame so ImGui sees them in the
-// current frame's NewFrame).
+// Copy: ImGui's text goes to the browser with navigator.clipboard.writeText.
 //
-// For paste from external (browser clipboard), we listen for the browser 'paste'
-// event and update Module._clipboardText. ImGui reads it via GetClipboardText.
+// Paste: the browser pastes, and its 'paste' event stores the text in Module._clipboardText, which ImGui reads via
+// GetClipboardText. The next frame sends ImGui its paste shortcut, so the active widget pastes once, as on the
+// desktop. SDL cancels the keydown of every Ctrl+key, which would stop the browser's paste: Ctrl+V and Cmd+V never
+// reach SDL.
+//
+// Cmd+key in Safari: Safari sends no keyup for a key pressed with Cmd held. SDL would keep the key down, and ImGui
+// would repeat its shortcut (a paste, an undo) until Cmd is released: each such keydown is followed by a keyup.
 
 #include "imgui.h"
 #include "js_clipboard_tricks.h"
@@ -62,14 +64,45 @@ void JsClipboard_Install()
 {
     EM_ASM({
         Module._clipboardText = '';
-        Module._clipboardPasteRequest = '';
+        Module._clipboardPasteRequested = false;
 
-        // Paste: browser clipboard -> Module._clipboardText + flag for injection
+        // A field of the page (imgui_touch's hidden field, on a phone) handles its own keys and pastes
+        function isEditable(element) {
+            return element instanceof Element && element.closest('input, textarea, [contenteditable]') !== null;
+        }
+
+        // A capture listener on window: it runs before SDL's listeners
+        window.addEventListener('keydown', function(event) {
+            if (!event.isTrusted)
+                return;
+            var isShortcut = (event.ctrlKey || event.metaKey) && !event.altKey;
+            var isPaste = isShortcut && event.key.toLowerCase() === 'v';
+            if (isPaste) {
+                if (!isEditable(event.target))
+                    event.stopImmediatePropagation();  // SDL would cancel it, and the browser would not paste
+                return;
+            }
+            var isModifier = ['Meta', 'Control', 'Shift', 'Alt', 'AltGraph', 'CapsLock'].includes(event.key);
+            if (event.metaKey && !isModifier) {
+                // The keyup Safari does not send, after SDL has seen the keydown. SDL reads keyCode, which a
+                // constructed event leaves at 0.
+                var keyup = new KeyboardEvent('keyup', {
+                    key: event.key, code: event.code, location: event.location, bubbles: true,
+                    ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, metaKey: true});
+                Object.defineProperty(keyup, 'keyCode', {value: event.keyCode});
+                Object.defineProperty(keyup, 'which', {value: event.which});
+                var target = event.target;
+                setTimeout(function() { target.dispatchEvent(keyup); }, 0);
+            }
+        }, true);
+
         document.addEventListener('paste', function(event) {
+            if (isEditable(event.target))
+                return;
             var text = event.clipboardData.getData('text/plain');
             if (text) {
                 Module._clipboardText = text;
-                Module._clipboardPasteRequest = text;
+                Module._clipboardPasteRequested = true;
             }
         });
     });
@@ -80,24 +113,24 @@ void JsClipboard_Install()
 }
 
 
-// Called each frame. Injects pasted text as input characters.
-// This handles Cmd+V on Mac where the key event may not reach ImGui.
+// Called each frame. After a browser paste, sends ImGui its paste shortcut: the active widget pastes the text from
+// GetClipboardText, with its own filtering and a single undo step.
 void JsClipboard_ProcessPasteRequest()
 {
-    char* pastedText = (char*)EM_ASM_PTR({
-        if (!Module._clipboardPasteRequest || Module._clipboardPasteRequest.length === 0)
-            return 0;
-        var text = Module._clipboardPasteRequest;
-        Module._clipboardPasteRequest = '';
-        var len = lengthBytesUTF8(text) + 1;
-        var buf = _malloc(len);
-        stringToUTF8(text, buf, len);
-        return buf;
+    bool isPasteRequested = EM_ASM_INT({
+        var isRequested = Module._clipboardPasteRequested;
+        Module._clipboardPasteRequested = false;
+        return isRequested ? 1 : 0;
     });
-    if (pastedText) {
-        ImGui::GetIO().AddInputCharactersUTF8(pastedText);
-        free(pastedText);
-    }
+    if (!isPasteRequested)
+        return;
+    // The modifier as the backend sends it: on a Mac, AddKeyEvent swaps Cmd (Super) and Ctrl
+    ImGuiIO& io = ImGui::GetIO();
+    ImGuiKey shortcutModifier = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+    io.AddKeyEvent(shortcutModifier, true);
+    io.AddKeyEvent(ImGuiKey_V, true);
+    io.AddKeyEvent(ImGuiKey_V, false);
+    io.AddKeyEvent(shortcutModifier, false);
 }
 
 

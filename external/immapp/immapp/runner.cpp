@@ -315,7 +315,7 @@ namespace ImmApp
         runnerParams.callbacks.AddCallback(HelloImGui::CallbackSlot::PostInit, JsClipboard_Install, kOwner);
 #endif
 #if defined(__EMSCRIPTEN__) && defined(HELLOIMGUI_USE_SDL2)
-        // Process paste events each frame (handles Cmd+V on Mac)
+        // A browser paste becomes ImGui's paste shortcut
         runnerParams.callbacks.AddCallback(HelloImGui::CallbackSlot::PostNewFrame, JsClipboard_ProcessPasteRequest, kOwner);
 #endif
     }

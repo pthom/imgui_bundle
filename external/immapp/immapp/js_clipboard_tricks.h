@@ -10,8 +10,7 @@ void JsClipboard_Install();
 
 #if defined(__EMSCRIPTEN__) && defined(HELLOIMGUI_USE_SDL2)
 
-// Inject pasted text as input characters (handles Cmd+V on Mac).
-// Call each frame in PostNewFrame.
+// After a browser paste, send ImGui its paste shortcut. Call each frame in PostNewFrame.
 void JsClipboard_ProcessPasteRequest();
 
 // Push text to the browser clipboard (legacy API, used by snippets.cpp).
