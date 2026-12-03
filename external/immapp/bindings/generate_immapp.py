@@ -23,6 +23,7 @@ def main() -> None:
     options.comments_exclude_lines_regex = r"^\s*(/\*)?::(md|code|endcode|endmd)(\s|$)|^\s*\*/\s*$"
     options.use_nanobind()
     options.fn_params_type_replacements.add_replacements([(r"\bImVec2\b", "ImVec2Like"), (r"\bImVec4\b", "ImVec4Like")])
+    options.var_names_replacements.add_last_replacement(r"^java_script$", "javascript")  # SnippetLanguage::JavaScript
 
     options.namespaces_root = ["ImmApp"]
     # In the comments' backticks, C++ names become Python names: `ImGui::Text()` -> `imgui.text()`

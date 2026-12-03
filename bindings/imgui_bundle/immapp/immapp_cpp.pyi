@@ -621,7 +621,7 @@ class snippets:  # Proxy class that introduces typings for the *submodule* snipp
         # Markdown,    /* original C++ signature */
         markdown = enum.auto()  # (= 8)
         # JavaScript,    /* original C++ signature */
-        java_script = enum.auto()  # (= 9)
+        javascript = enum.auto()  # (= 9)
         # Shell,    /* original C++ signature */
         shell = enum.auto()  # (= 10)
         # PlainText       /* original C++ signature */
