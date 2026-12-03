@@ -183,16 +183,16 @@ void py_init_module_imgui_kit(nb::module_& m)
         " Icon button: a button with a symbol drawn with the draw list, centered (a font's glyph often sits a little\n high in a button), in the text's color. size: (0, 0) = a square of the frame's height.\n\nPython bindings defaults:\n    If size is None, then its default value will be: ImVec2(0, 0)");
 
     m.def("segmented_switch",
-        [](const char * str_id, int current, const std::vector<std::string> & labels) -> std::tuple<bool, int>
+        [](const char * str_id, int current, const std::vector<std::string> & labels, ImU32 fill_col = 0) -> std::tuple<bool, int>
         {
-            auto SegmentedSwitch_adapt_modifiable_immutable_to_return = [](const char * str_id, int current, const char * const labels[], int labels_count) -> std::tuple<bool, int>
+            auto SegmentedSwitch_adapt_modifiable_immutable_to_return = [](const char * str_id, int current, const char * const labels[], int labels_count, ImU32 fill_col = 0) -> std::tuple<bool, int>
             {
                 int * current_adapt_modifiable = & current;
 
-                bool r = ImGuiKit::SegmentedSwitch(str_id, current_adapt_modifiable, labels, labels_count);
+                bool r = ImGuiKit::SegmentedSwitch(str_id, current_adapt_modifiable, labels, labels_count, fill_col);
                 return std::make_tuple(r, current);
             };
-            auto SegmentedSwitch_adapt_c_string_list = [&SegmentedSwitch_adapt_modifiable_immutable_to_return](const char * str_id, int current, const std::vector<std::string> & labels) -> std::tuple<bool, int>
+            auto SegmentedSwitch_adapt_c_string_list = [&SegmentedSwitch_adapt_modifiable_immutable_to_return](const char * str_id, int current, const std::vector<std::string> & labels, ImU32 fill_col = 0) -> std::tuple<bool, int>
             {
                 std::vector<const char *> labels_ptrs;
                 labels_ptrs.reserve(labels.size());
@@ -200,14 +200,14 @@ void py_init_module_imgui_kit(nb::module_& m)
                     labels_ptrs.push_back(v.c_str());
                 int labels_count = static_cast<int>(labels.size());
 
-                auto lambda_result = SegmentedSwitch_adapt_modifiable_immutable_to_return(str_id, current, labels_ptrs.data(), labels_count);
+                auto lambda_result = SegmentedSwitch_adapt_modifiable_immutable_to_return(str_id, current, labels_ptrs.data(), labels_count, fill_col);
                 return lambda_result;
             };
 
-            return SegmentedSwitch_adapt_c_string_list(str_id, current, labels);
+            return SegmentedSwitch_adapt_c_string_list(str_id, current, labels, fill_col);
         },
-        nb::arg("str_id"), nb::arg("current"), nb::arg("labels"),
-        " Segmented switch: exclusive choices in one frame, the current one filled. Its corners follow the style's\n FrameRounding, as buttons and sliders do.\n\n     ( Demo | Code )        <- current = 1: \"Code\" is filled\n\n It reacts at the press, not the release, which suits touch screens. With the keyboard or a gamepad: activated\n (Space, Enter), Left and Right move the choice, and the same key leaves it. Returns True when *current changed.");
+        nb::arg("str_id"), nb::arg("current"), nb::arg("labels"), nb::arg("fill_col") = 0,
+        " Segmented switch: exclusive choices in one frame, the current one filled. Its corners follow the style's\n FrameRounding, as buttons and sliders do.\n\n     ( Demo | Code )        <- current = 1: \"Code\" is filled\n\n It reacts at the press, not the release, which suits touch screens. With the keyboard or a gamepad: activated\n (Space, Enter), Left and Right move the choice, and the same key leaves it. Returns True when *current changed.\n fill_col: the current segment's color, e.g. an app's accent color. Its label is then drawn white or black, whichever\n reads better on it. 0 = a neutral fill, mixed from the frame's and the text's colors.");
 
     m.def("segmented_switch_width",
         [](const std::vector<std::string> & labels) -> float

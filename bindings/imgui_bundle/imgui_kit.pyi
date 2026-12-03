@@ -17,7 +17,7 @@ The `begin_x()` / `end_x()` pairs are as in C++. The bare names are their contex
 from typing import Optional, List, Tuple, overload
 import enum
 
-from imgui_bundle.imgui import ImVec2, ImVec2Like
+from imgui_bundle.imgui import ImVec2, ImVec2Like, ImU32
 from imgui_bundle import imgui
 
 ImGuiMouseButton = imgui.MouseButton
@@ -304,8 +304,11 @@ def icon_button(str_id: str, icon: Icon, size: Optional[ImVec2Like] = None) -> b
     """
     pass
 
-# IMGUI_API bool   SegmentedSwitch(const char* str_id, int* current, const char* const labels[], int labels_count);    /* original C++ signature */
-def segmented_switch(str_id: str, current: int, labels: List[str]) -> Tuple[bool, int]:
+# IMGUI_API bool   SegmentedSwitch(const char* str_id, int* current, const char* const labels[], int labels_count,    /* original C++ signature */
+#                                  ImU32 fill_col = 0);
+def segmented_switch(
+    str_id: str, current: int, labels: List[str], fill_col: ImU32 = 0
+) -> Tuple[bool, int]:
     """Segmented switch: exclusive choices in one frame, the current one filled. Its corners follow the style's
     FrameRounding, as buttons and sliders do.
 
@@ -313,6 +316,8 @@ def segmented_switch(str_id: str, current: int, labels: List[str]) -> Tuple[bool
 
     It reacts at the press, not the release, which suits touch screens. With the keyboard or a gamepad: activated
     (Space, Enter), Left and Right move the choice, and the same key leaves it. Returns True when *current changed.
+    fill_col: the current segment's color, e.g. an app's accent color. Its label is then drawn white or black, whichever
+    reads better on it. 0 = a neutral fill, mixed from the frame's and the text's colors.
     """
     pass
 
