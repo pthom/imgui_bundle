@@ -30,6 +30,7 @@ class _State:
     view = 0
     unit = 1
     period = 1
+    speed = 1
     eq = [0.3, 0.6, 0.45]
     labels_align = 0
     volume = 0.5
@@ -335,6 +336,13 @@ def demo_segmented_switch() -> None:
     imgui.push_style_var(imgui.StyleVar_.frame_rounding, imgui.get_frame_height() * 0.5)
     _, state.period = imgui_kit.segmented_switch("##period", state.period, ["Day", "Week", "Month"])
     imgui.pop_style_var()
+
+    imgui.text_wrapped(
+        "A fill color, e.g. an app's accent color: the current label turns white or black, whichever reads better on it."
+    )
+    _, state.speed = imgui_kit.segmented_switch(
+        "##speed", state.speed, ["Slow", "Normal", "Fast"], imgui.IM_COL32(61, 115, 199, 255)
+    )
     imgui.tree_pop()
 
 
