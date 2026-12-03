@@ -28,6 +28,9 @@ r"""::md Intro
 Each card computes the same picture of the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), with a
 different strategy. The large number on a card tells how many times faster than plain Python its step is.
 
+The picture has 480 x 320 pixels. Each pixel repeats `z = z*z + c` until z escapes, 256 times at most at the start.
+That makes about 9 million iterations, of some ten additions and multiplications each: about 90 million operations.
+
 **Everything here is one Python program.** It draws the interface, starts each step and times it. Only the loop
 over the pixels changes hands.
 
