@@ -1,5 +1,23 @@
 *Version scheme: ImGui Bundle uses `major.minor.patch` where `patch = ImGui_patch × 100 + bundle_release`. For example, ImGui v1.92.6 → Bundle v1.92.600, and a bugfix becomes v1.92.601.*
 
+# Unreleased
+
+## Breaking changes
+
+- ImGuiColorTextEdit: its author replaced `set_find_replace_enabled()` by configurable [key mappings](https://github.com/goossens/ImGuiColorTextEdit/blob/master/docs/keyMappings.md):
+  - to remove the find keys: `mappings = editor.get_key_mappings()`, then `mappings.delete_mapping(imgui.Key.mod_ctrl | imgui.Key.f)`, then `editor.set_key_mappings(mappings)`
+  - in C++: `GetKeyMappings()`, `deleteMapping()` and `SetKeyMappings()`
+- ImGuiColorTextEdit: the transaction callback (`set_transaction_callback()`) receives a `TextEditor.Changes`. It works as the list it was: `len()`, `[]` and `for`.
+
+## ImGuiColorTextEdit
+
+- JavaScript (`.js`, `.mjs`) and shell (`.sh`, `.bash`) syntax highlighting.
+  - in imgui_rich_md too: the code blocks tagged `js`, `javascript`, `sh`, `bash` or `shell`, and the rendered files
+  - in Python: `immapp.snippets.SnippetLanguage.javascript` and `.shell`
+- On its author's latest version:
+  - configurable key mappings (`TextEditor.KeyMappings`, `TextEditor.Function`, `set_custom_function_callback()`)
+  - several changes in one undoable step (`apply_changes()`, `TextEditor.Changes`)
+
 # v1.93.101
 
 A small release: the Pyodide wheel is back on PyPI.
