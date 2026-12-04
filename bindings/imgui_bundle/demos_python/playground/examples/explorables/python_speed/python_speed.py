@@ -542,6 +542,13 @@ r"""::md JavaScript in short
 # ======================================================================================================================
 #    Loading the C++: compiled at the first run, into the temporary folder. In a browser, compiled beforehand.
 # ======================================================================================================================
+def run_command(command: str | list[str]) -> subprocess.CompletedProcess[str]:
+    """Runs a command (a string: through the shell), and captures what it prints, as text. On Windows, a compiler
+    prints in the console's code page, with accents in a localized system: read as such, and never an error."""
+    return subprocess.run(command, shell=isinstance(command, str), capture_output=True, text=True, errors="replace",
+                          encoding="oem" if sys.platform == "win32" else None)
+
+
 def msvc_setup() -> str | None:
     """Windows: the command that sets up MSVC before `cl`. Empty when `cl` is already there (a Developer
     Command Prompt). Else Visual Studio's vcvarsall.bat: in VISUAL_STUDIO, or where vswhere.exe finds it."""
@@ -551,8 +558,7 @@ def msvc_setup() -> str | None:
     installer = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft Visual Studio"
     vswhere = installer / "Installer" / "vswhere.exe"  # installed with Visual Studio, always there
     if not folder and vswhere.exists():
-        found = subprocess.run([str(vswhere), "-latest", "-products", "*", "-property", "installationPath"],
-                               capture_output=True, text=True)
+        found = run_command([str(vswhere), "-latest", "-products", "*", "-property", "installationPath"])
         folder = found.stdout.strip()
     vcvarsall = Path(folder) / "VC" / "Auxiliary" / "Build" / "vcvarsall.bat"
     if not folder or not vcvarsall.exists():
@@ -580,7 +586,7 @@ def load_kernel() -> tuple[Any, str]:
             command = f'{setup}cl /O2 /LD /nologo "{source}" /Fe"{library}" /Fo"{obj}"'
         else:
             command = f'c++ -O3 -shared -fPIC "{source}" -o "{library}"'
-        compiled = subprocess.run(command, shell=True, capture_output=True, text=True)
+        compiled = run_command(command)
         if compiled.returncode != 0:
             return None, f"The C++ did not compile:\n{command}\n{compiled.stdout}{compiled.stderr}"
     kernel = ctypes.CDLL(str(library))
