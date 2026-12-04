@@ -930,6 +930,7 @@ TITLE_LINES = ["How fast can Python", "and your computer be?"]  # the title, as 
 TITLE = " ".join(TITLE_LINES)
 SUBTITLE = "An impromptu benchmark"
 ROUGHLY = "\u2248"  # before a figure that compares with a speed of Python not final yet. A "~" reads as a minus when small
+THIN_SPACE = "\u2009"  # between the thousands of a count
 CODE_LABEL = f"{icons_fontawesome_6.ICON_FA_CODE}  Code"  # the button that opens the demo's files
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
@@ -985,23 +986,31 @@ def seconds_text(seconds: float) -> str:
     return f"{ms:.0f} ms" if ms >= 100 else f"{ms:.1f} ms" if ms >= 10 else f"{ms:.2f} ms"
 
 
+def count_text(count: float) -> str:
+    """A count, its thousands set apart by a thin space: 153 600. Never a comma: half of the readers take it for
+    a decimal mark."""
+    return f"{count:,.0f}".replace(",", THIN_SPACE)
+
+
 def speed_text(speed: float) -> str:
     """Two or three digits, in thousands (k), millions (M), billions (G) or trillions (T): 7.9 M, 126 M, 4.2 G,
-    1.6 T"""
-    unit, size = next(((u, s) for u, s in (("T", 1e12), ("G", 1e9), ("M", 1e6)) if speed >= s), ("k", 1e3))
+    1.6 T. A speed that would take four digits goes to the next unit."""
+    units = (("T", 1e12), ("G", 1e9), ("M", 1e6))
+    unit, size = next(((u, s) for u, s in units if speed >= 0.9995 * s), ("k", 1e3))  # 999.6 M reads 1.0 G
     value = speed / size
-    return f"{value:.1f} {unit}" if round(value, 1) < 10 else f"{value:,.0f} {unit}"
+    return f"{value:.1f} {unit}" if round(value, 1) < 10 else f"{value:.0f} {unit}"
 
 
 def speedup_text(race: Race, i: int) -> str:
-    """How many times faster than plain Python a step is, in a race: "15,000x". Until that race's own Python is
-    done, the step compares with the last speed of Python that is known (Race.python_speed_so_far), and the text
-    starts with "≈". Not known yet: ""."""
+    """How many times faster than plain Python a step is, in a race, in three digits at most: "527x", "49 800x".
+    Until that race's own Python is done, the step compares with the last speed of Python that is known
+    (Race.python_speed_so_far), and the text starts with "≈". Not known yet: ""."""
     speed, python_speed = race.speed(i), race.speed(PYTHON)
     reference = python_speed or Race.python_speed_so_far
     if not speed or not reference:
         return ""
-    return f"{'' if python_speed else ROUGHLY}{speed / reference:,.0f}x"
+    speedup = float(f"{speed / reference:.3g}")  # three digits: the times behind it are no finer
+    return f"{'' if python_speed else ROUGHLY}{count_text(speedup)}x"
 
 
 def mix(color: ImVec4, other: ImVec4, share: float) -> ImVec4:
@@ -1400,7 +1409,8 @@ def cards(width: float, height: float) -> None:
         return imgui.calc_text_size(text).x <= picture_width
 
     speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
-    play_units = (unit for unit in SPEED_UNITS if fits(f"at {max(PLAY_MAX_ITERS)}: {ROUGHLY}88,888x, 888 M {unit}"))
+    widest = f"at {max(PLAY_MAX_ITERS)}: {ROUGHLY}{count_text(88_800)}x, 888 M"  # a play's line, at its longest
+    play_units = (unit for unit in SPEED_UNITS if fits(f"{widest} {unit}"))
     look = card_look = CardLook(picture_width, name_font, speed_unit, play_unit=next(play_units, None))
     for first in range(0, len(STEPS), per_row):
         imgui.spring(0, em_size(CARD_GAP_EM if first else CARD_PAD_EM))  # between two rows, or above the first
@@ -1517,8 +1527,9 @@ def best_run(i: int) -> None:
     if not best or not speed:
         return
     with tinted_box("best run"):
-        rich_md.render(f"*Its best run.* The picture has {WIDTH * HEIGHT:,} pixels. Each one is iterated until it "
-                       f"escapes, {max_iter} times at most. That makes **{WORK[max_iter]:,} iterations**, done in "
+        rich_md.render(f"*Its best run.* The picture has {count_text(WIDTH * HEIGHT)} pixels. Each one is iterated "
+                       f"until it escapes, {max_iter} times at most. That makes **{speed_text(WORK[max_iter])} "
+                       f"iterations**, done in "
                        f"**{seconds_text(best)}**: {speed_text(speed)} iterations per second.")
 
 
