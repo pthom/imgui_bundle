@@ -244,6 +244,7 @@ SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in
 SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ tuned", "GPU"]  # of a shared run's speeds
 SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Tuned", "GPU"]  # where the columns are too narrow for them
 RUNS_PLOT_EM = 16  # the height of their plot, in em
+RUNS_PLOT_TIGHT_EM = 22  # a plot narrower than this, in em, draws its texts in the table's smaller font
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
@@ -1818,7 +1819,10 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     machine's run is a line in the accent color, and the run picked in the table a line in orange."""
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select
     has_room = imgui.get_content_region_avail().x >= em_size(RUNS_PLOT_NAMES_EM)  # for the steps' names in full
+    is_tight = imgui.get_content_region_avail().x < em_size(RUNS_PLOT_TIGHT_EM)  # even their short names touch
+    imgui.push_font(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
     if not implot.begin_plot("##shared runs plot", ImVec2(-1, em_size(RUNS_PLOT_EM)), flags):
+        imgui.pop_font()
         return
     steps = np.arange(len(speed_runs.SPEEDS), dtype=np.float64)
     own_speeds = [own[speed] for speed in speed_runs.SPEEDS] if own is not None else []
@@ -1863,6 +1867,7 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     if own is not None:
         run_line("You", own_speeds, ACCENT)
     implot.end_plot()
+    imgui.pop_font()
 
 
 def share_beaten(speed: float, others: list[float]) -> int | None:
@@ -2140,51 +2145,63 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     imgui.end_table()
 
 
-def two_line_columns(width: float) -> tuple[list[str], list[float]]:
-    """The titles of the two-line table's columns, and its columns' edges, from the table's left: where each one
-    starts, then where the last one ends. The full titles where they fit, else the short ones. A column gets the
-    room of its title with a sort mark, or of a speed, then its share of what is left."""
+def two_line_columns(width: float, shape: tuple[list[str], bool] | None = None
+                     ) -> tuple[list[str], bool, list[float]]:
+    """The two-line table's columns, in this width: their titles, whether a title's unit stands under it (else after
+    it, on its line), and the columns' edges from the table's left (where each one starts, then where the last one
+    ends). The full titles with their units on one line where they fit, else the units under them, else under the
+    short titles. A column gets the room of its title with a sort mark, or of a speed, then its share of what is
+    left. shape: the titles and the units' place, when they are already chosen (for another width)."""
     font_size = imgui.get_font_size()
     speed_room = imgui.calc_text_size(count_text(8880)).x + 0.6 * font_size
-    for titles in (SPEED_TITLES, SPEED_SHORT_TITLES):
-        rooms = [max(imgui.calc_text_size(title).x + SORT_MARK_EM * font_size, speed_room) for title in titles]
+    mark, space = SORT_MARK_EM * font_size, imgui.calc_text_size(" ").x
+    unit_width = max(imgui.calc_text_size(f"{unit}/s").x for unit in UNIT_SIZES)
+    shapes = [shape] if shape else [(SPEED_TITLES, False), (SPEED_TITLES, True), (SPEED_SHORT_TITLES, True)]
+    for titles, unit_under in shapes:
+        title_rooms = [imgui.calc_text_size(title).x + (0.0 if unit_under else space + unit_width) for title in titles]
+        rooms = [max(room + mark, unit_width, speed_room) for room in title_rooms]
         if sum(rooms) <= width:
             break
     edges = [0.0]
     for room in rooms:
         edges.append(edges[-1] + room * width / sum(rooms))
-    return titles, edges
+    return titles, unit_under, edges
 
 
-def sort_titles(titles: list[str], edges: list[float]) -> None:
-    """The titles of the two-line table, one per step, each in the color of its column's unit. A click on one sorts
-    by its step: the fastest first, then the slowest first, then no more. A triangle after the title tells the
-    order."""
-    left = imgui.get_cursor_pos_x()
+def sort_titles(titles: list[str], unit_under: bool, edges: list[float]) -> None:
+    """The titles of the two-line table, one per step, each with its column's unit ("Python M/s"), in the unit's
+    color. unit_under: the unit stands under its title. A click on a title sorts by its step: the fastest first,
+    then the slowest first, then no more. A triangle after the title tells the order."""
+    left, line = imgui.get_cursor_pos_x(), imgui.get_text_line_height()
+    draw = imgui.get_window_draw_list()
     for step, title in enumerate(titles):
         if step > 0:
             imgui.same_line()
         imgui.set_cursor_pos_x(left + edges[step])
-        corner = imgui.get_cursor_screen_pos()
-        imgui.push_style_color(imgui.Col_.text, unit_color(SPEED_UNITS_IN_TABLE[step]))
-        was_clicked = imgui.selectable(f"{title}##sort", False, 0, ImVec2(edges[step + 1] - edges[step], 0))[0]
-        imgui.pop_style_color()
-        if was_clicked:
+        corner, unit = imgui.get_cursor_screen_pos(), SPEED_UNITS_IN_TABLE[step]
+        size = ImVec2(edges[step + 1] - edges[step], (2 if unit_under else 1) * line)
+        if imgui.selectable(f"##sort {step}", False, 0, size)[0]:
             if LOOK.sort_step != step:
                 LOOK.sort_step, LOOK.fastest_first = step, True
             elif LOOK.fastest_first:
                 LOOK.fastest_first = False
             else:
                 LOOK.sort_step = None
+        # The title and its unit are drawn over the item that takes the click
+        title_end = corner.x + imgui.calc_text_size(title).x
+        unit_at = ImVec2(corner.x, corner.y + line) if unit_under else ImVec2(title_end + imgui.calc_text_size(" ").x,
+                                                                             corner.y)
+        draw.add_text(corner, unit_color(unit), title)
+        draw.add_text(unit_at, unit_color(unit), f"{unit}/s")
         if LOOK.sort_step == step:  # the triangle points down when the fastest come first
             half = 0.22 * imgui.get_font_size()
-            x = corner.x + imgui.calc_text_size(title).x + 0.5 * SORT_MARK_EM * imgui.get_font_size()
-            y = corner.y + 0.5 * imgui.get_text_line_height()
+            first_line_end = title_end if unit_under else unit_at.x + imgui.calc_text_size(f"{unit}/s").x
+            x = first_line_end + 0.5 * SORT_MARK_EM * imgui.get_font_size()
+            y = corner.y + 0.5 * line
             points = ([ImVec2(x - half, y - half), ImVec2(x + half, y - half), ImVec2(x, y + half)]
                       if LOOK.fastest_first else
                       [ImVec2(x - half, y + half), ImVec2(x, y - half), ImVec2(x + half, y + half)])
-            imgui.get_window_draw_list().add_triangle_filled(points[0], points[1], points[2],
-                                                             imgui.get_color_u32(imgui.Col_.text))
+            draw.add_triangle_filled(points[0], points[1], points[2], imgui.get_color_u32(imgui.Col_.text))
 
 
 def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
@@ -2200,12 +2217,15 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
 
     line_height, margin = imgui.get_text_line_height(), 0.25 * imgui.get_font_size()
     row_height = line_height + speed_cell_height() + 2 * margin
-    titles_height = imgui.get_text_line_height_with_spacing()
+    # The titles' shape is chosen for the width that a scroll bar would leave: it decides their height
+    narrowest = imgui.get_content_region_avail().x - imgui.get_style().scrollbar_size
+    titles, unit_under, _ = two_line_columns(narrowest)
+    titles_height = (2 if unit_under else 1) * line_height + imgui.get_style().item_spacing.y
     height = max(imgui.get_content_region_avail().y - titles_height, em_size(RUNS_TABLE_EM))
     scroll_bar = imgui.get_style().scrollbar_size if len(runs) * row_height > height else 0.0
     width = imgui.get_content_region_avail().x - scroll_bar
-    titles, edges = two_line_columns(width)
-    sort_titles(titles, edges)
+    _, _, edges = two_line_columns(width, (titles, unit_under))
+    sort_titles(titles, unit_under, edges)
 
     text = imgui.get_style_color_vec4(imgui.Col_.text)
     ink = imgui.get_color_u32(text)
