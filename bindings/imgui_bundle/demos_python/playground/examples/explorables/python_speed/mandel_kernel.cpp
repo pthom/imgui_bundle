@@ -36,13 +36,20 @@ EXPORT void mandelbrot(double left, double top, double pixel_size, int width, in
 }
 
 // The same pixels, written for the CPU: same arguments, same results as mandelbrot().
-// It computes 8 neighbor pixels together, with no branch inside the loop. The compiler can then use SIMD
+// It computes 4 or 8 neighbor pixels together, with no branch inside the loop. The compiler can then use SIMD
 // instructions, which compute several numbers at once (2 doubles with NEON or WebAssembly, 4 with AVX2).
-// A pixel that escaped stops changing, and the 8 pixels go on until all of them escaped. The width: 8 pixels or more.
+// A pixel that escaped stops changing, and the others go on until all of them escaped. The width: 8 pixels or more.
 EXPORT void mandelbrot_lanes(double left, double top, double pixel_size, int width, int row0, int row1,
                              int max_iter, int* iterations, float* last_abs_z)
 {
-    const int N = 8;  // the pixels computed together
+    // The pixels computed together. Their values must fit in the processor's vector registers: 8 pixels fit on ARM
+    // (32 registers) and with AVX2 (4 doubles per register). WebAssembly and x86 without AVX2 have 16 registers of
+    // 2 doubles: 4 pixels fit. MSVC does not vectorize this loop at all, and 4 pixels already keep a core busy.
+#if defined(__wasm__) || (defined(_MSC_VER) && !defined(__clang__)) || (defined(__x86_64__) && !defined(__AVX2__))
+    const int N = 4;
+#else
+    const int N = 8;
+#endif
     for (int row = row0; row < row1; ++row)
         for (int col0 = 0; col0 < width; col0 += N)
         {
