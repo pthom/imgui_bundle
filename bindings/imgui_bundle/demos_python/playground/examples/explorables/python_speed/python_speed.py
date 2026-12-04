@@ -39,15 +39,45 @@ number compares the speeds.
 One iteration takes about ten operations: additions, multiplications and tests. A processor's clock ticks a few
 billion times a second. The C++ step does about one operation per tick, and plain Python one every few dozen ticks.
 
-**Everything here is one Python program.** It draws the interface, starts each step and times it. Only the loop
-over the pixels changes hands.
-
 In a browser, the program runs on [Pyodide](https://pyodide.org), which is Python compiled to WebAssembly. Its
 interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can edit it and run it in the
 [playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed).
 
 **Click a card**: it turns over, and tells how its step works, in short. Its button opens the full text, with the
 code. **Play with the band** under the cards: it runs all the steps again, at another limit of iterations.
+"""
+
+r"""::md Welcome
+Python is the glue. It draws this page, starts each step and times it. Only the loop over the pixels changes
+hands, from the interpreter to your GPU.
+
+##### What the first runs told us
+* **Firefox runs this Python about three times slower than Safari**, on the same machine. Each browser has its own
+  WebAssembly engine.
+* **C++ in a browser is close to native**: about 15% slower on this loop. Python loses more: it runs 2 to 3 times
+  faster on the desktop.
+* **A browser may hide your cores.** On a Mac with 14 cores, Firefox told this page 4, and Safari 8.
+* **On battery, Chrome's JavaScript ran about 30% slower.** Its energy saver keeps the JIT in a slower tier.
+"""
+
+r"""::md The guide
+![A view of the Mandelbrot guide, deep in the set](https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg)
+
+**The same idea at work:** a guided tour of the Mandelbrot set. Python steers, and the GPU draws, down to a zoom of
+10^28. [Take the full tour](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines)
+"""
+
+r"""::md Medical imaging
+![The medical imaging demo: a chest scan and its lung, measured](https://imgui-bundle.pages.dev/resources/playground/medical_imaging.jpg)
+
+[Medical imaging](https://imgui-bundle.pages.dev/playground/?demo=medical_imaging): a chest scan, measured in 3D
+"""
+
+r"""::md Rotor monitor
+![The rotor monitor: its signals, their spectra and a spectrogram](https://imgui-bundle.pages.dev/resources/playground/rotor_dashboard.jpg)
+
+[A rotor's run-up monitor](https://imgui-bundle.pages.dev/playground/?demo=rotor_dashboard): live signals and
+spectra
 """
 
 r"""::md About
@@ -60,8 +90,10 @@ r"""::md About
   too little to time well.
 * *A speed.* It is the iterations of a step's picture, divided by its time. Plain Python has about the same speed
   at both limits, so the faster steps can be compared with it.
-* *One step at a time.* The steps run in turn, never at once: they would share the cores. The fastest runs
-  first, Python last.
+* *One step at a time.* The steps run in turn, never at once: they would share the cores.
+* *A sample of Python first.* At the start, plain Python computes one row in 6, spread over the picture: its speed
+  is known within a few percent, in a sixth of its time. The other steps then run, from NumPy to the GPU, and
+  compare with it: their speedups start with "≈". The full Python run comes last, and makes them exact.
 * *The computation only.* A time does not count the frames drawn meanwhile.
 * *The best of several runs.* Every step but plain Python runs twice at least, and again until half a second has
   passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
@@ -77,7 +109,7 @@ run. The benchmark's figures stay above it.
 
 * *The same picture for all.* In a play, Python computes as many iterations as the GPU. At 4096, it takes a while.
 * *No wait for the speedups.* Until Python finishes a play, the speedups compare with Python's speed in the
-  benchmark, and start with "~".
+  benchmark, and start with "≈".
 * *Try 64.* The GPU's speed drops: its fixed costs take most of its time. The C++ gets faster: its card's text
   tells why.
 
@@ -126,7 +158,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 import numpy as np
 from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_ctx, imgui_kit,
@@ -144,6 +176,8 @@ BENCHMARK_VERSION = 2  # of what the benchmark measures (the picture, the limits
 ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress bar: it reads in dark and light themes
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
+SAMPLE_ROWS = 6  # at the start, plain Python computes one row in this many: its speed, in a fraction of its time
+WARM_UP_ROWS = 20  # and before that, one row in this many, not timed: a browser compiles the interpreter as it runs
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
 GPU_MAX_SECONDS = 3.0  # the GPU step goes on while its time gets better, this long at most: a card warms up
 CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
@@ -159,6 +193,9 @@ BACK_GROWN_EM = 22  # the width, in em, of a back whose note needs more room tha
 FADE_SECONDS = 0.12  # a card's back fades in for this long
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
+STRIP_FILL = 0.35  # in the welcome's strip, the fill of a step's box: the accent color, this opaque
+SMALL_FONT = 0.85  # the small texts of the welcome's bar, as a share of the page's
+THESIS_FONT = 1.7  # the welcome's first sentence: its size, in multiples of the text's (less on a narrow window)
 STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
@@ -218,10 +255,11 @@ instruction, checks the types of the values, and makes a new number object for e
 ![[#Python#code]]
 ::code
 """
-def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
-    """Two loops over the pixels, then the iterations of each pixel"""
+def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
+                rows: Iterable[int] = range(HEIGHT)) -> Progress:
+    """Two loops over the pixels, then the iterations of each pixel. rows: all of them, or a sample (python_sample)"""
     left, top, pixel_size = grid()
-    for row in range(HEIGHT):
+    for row in rows:
         for col in range(WIDTH):
             c = complex(left + col * pixel_size, top - row * pixel_size)
             z, n = 0j, 0
@@ -605,6 +643,21 @@ def parallel_step() -> Step:
     return Step(f"C++ {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
 
 
+def python_sample(result: "Result", max_iter: int) -> Progress:
+    """Plain Python on one row in SAMPLE_ROWS, spread from the top of the picture to its bottom: Python's speed,
+    within a few percent, in a fraction of the full run's time. The speedups compare with it until the full run is
+    done. A warm-up comes first, on fewer rows, and does not count."""
+    arrays = result.iterations, result.last_abs_z
+    for _ in python_step(*arrays, max_iter, range(WARM_UP_ROWS // 2, HEIGHT, WARM_UP_ROWS)):
+        yield 0.0
+    seconds, start = 0.0, time.perf_counter()
+    for progress in python_step(*arrays, max_iter, range(SAMPLE_ROWS // 2, HEIGHT, SAMPLE_ROWS)):
+        seconds += time.perf_counter() - start  # the computation only, as for every step: not the frames between
+        yield progress
+        start = time.perf_counter()
+    Race.python_speed_so_far = float(result.iterations[SAMPLE_ROWS // 2::SAMPLE_ROWS].sum()) / seconds
+
+
 STEPS = [  # from the slowest to the fastest
     Step("Plain Python", python_step, "Python", benchmark_max_iter=SLOW_MAX_ITER),
     Step("NumPy", numpy_step, "NumPy", benchmark_max_iter=SLOW_MAX_ITER),
@@ -654,14 +707,19 @@ class Race:
     """Runs the steps in turn, never at once: they would share the cores. A time counts the computation only,
     not the frames drawn meanwhile.
 
-    The benchmark runs each step at its own limit of iterations. A play runs them all at the same one."""
+    The benchmark runs each step at its own limit of iterations. A play runs them all at the same one.
 
-    # Python's speed in the last benchmark that finished it. Until a race's own Python is done, its speedups compare
-    # with this one: Python's speed barely depends on the limit.
-    benchmark_python_speed: float | None = None
+    Plain Python runs last: it is the long one. The steps before it need its speed, for their speedups: they take
+    the last one known, python_speed_so_far."""
+
+    # Python's speed in the last benchmark that finished it and, before any did, in the sample of the first one
+    # (python_sample). Until a race's own Python is done, its speedups compare with this one, and start with "≈":
+    # Python's speed barely depends on the limit.
+    python_speed_so_far: float | None = None
 
     def __init__(self, play_max_iter: int | None = None) -> None:
         self.play_max_iter = play_max_iter  # a play: the limit of all its steps. None: the benchmark
+        self.python_waits = False  # plain Python, the last step, does not start: the welcome page is on (see gui)
         self.start()
 
     def max_iter(self, i: int) -> int:
@@ -670,7 +728,11 @@ class Race:
 
     def start(self) -> None:
         self.results = [Result() for _ in STEPS]
-        self.waiting = list(reversed(range(len(STEPS))))  # the steps still to run, the fastest first: the first runs
+        self.waiting = [i for i in range(len(STEPS)) if i != PYTHON] + [PYTHON]  # the steps still to run, in turn
+        # Before the steps, when no speed of Python is known yet: its sample. None: done, or not needed
+        self.sample: Progress | None = None
+        if Race.python_speed_so_far is None:
+            self.sample = python_sample(self.results[PYTHON], self.max_iter(PYTHON))
         self.run: Progress | None = None
         self.run_seconds = 0.0  # the time of this run, so far
         self.step_start = 0.0  # when the first run of the running step started
@@ -679,13 +741,36 @@ class Race:
 
     def running(self) -> int | None:
         """The step that runs, or None once all are done"""
+        if self.sample is not None:
+            return PYTHON
         return self.waiting[0] if self.waiting else None
+
+    def is_computing(self) -> bool:
+        """It has work for the next frame: a step to run, which is not plain Python held back"""
+        return self.sample is not None or (bool(self.waiting) and not (self.python_waits and self.waiting[0] == PYTHON))
+
+    def has_every_figure(self) -> bool:
+        """Every step has its speed, plain Python at least from its sample: only its full run may be left"""
+        return self.sample is None and all(i == PYTHON for i in self.waiting)
+
+    def advance_sample(self, slice_end: float) -> None:
+        """Python's sample, for one frame"""
+        result = self.results[PYTHON]
+        while self.sample is not None and time.perf_counter() < slice_end:
+            progress = next(self.sample, None)
+            if progress is None:
+                self.sample = None
+            result.progress = progress or 0.0  # 0 at the end: the full run will start from there
+        self.picture(PYTHON)
 
     def advance(self) -> None:
         """Computes for SLICE_SECONDS at most: called at each frame"""
         slice_end = time.perf_counter() + SLICE_SECONDS
+        if self.sample is not None:
+            self.advance_sample(slice_end)
+            return
         filling: int | None = None  # a step in its first run: its picture shows it as it fills
-        while self.waiting and time.perf_counter() < slice_end:
+        while self.is_computing() and time.perf_counter() < slice_end:
             i = self.waiting[0]
             step, result = STEPS[i], self.results[i]
             if step_lack(step) is not None:
@@ -729,7 +814,7 @@ class Race:
         result.best = seconds if result.best is None else min(result.best, seconds)
         result.runs += 1
         if i == PYTHON and self.play_max_iter is None:
-            Race.benchmark_python_speed = self.speed(PYTHON)
+            Race.python_speed_so_far = self.speed(PYTHON)
         self.run = None
         if STEPS[i].on_gpu:
             # A graphics card that was idle speeds up under load: its first pictures can take twice the time of the
@@ -818,6 +903,7 @@ def own_run() -> dict[str, Any] | None:
 TITLE_LINES = ["How fast can Python", "and your computer be?"]  # the title, as a narrow window shows it
 TITLE = " ".join(TITLE_LINES)
 SUBTITLE = "An impromptu benchmark"
+ROUGHLY = "\u2248"  # before a figure that compares with a speed of Python not final yet. A "~" reads as a minus when small
 CODE_LABEL = f"{icons_fontawesome_6.ICON_FA_CODE}  Code"  # the button that opens the demo's files
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
@@ -833,10 +919,11 @@ class Reading:
     step: int | None = None  # the step whose text shows (None: another page, or home)
     file: str = ""  # the file shown ("": none)
     about: bool = False
+    welcome: bool = False  # About, as the page shows it at its start: the benchmark runs behind it
     just_opened: bool = False  # it changed since the last frame: it shows from its top
 
     def open(self, step: int | None = None, file: str = "", about: bool = False) -> None:
-        self.step, self.file, self.about, self.just_opened = step, file, about, True
+        self.step, self.file, self.about, self.welcome, self.just_opened = step, file, about, False, True
 
     def close(self) -> None:
         """Back to home"""
@@ -858,7 +945,7 @@ class CardTurn:
 
 MEASURE_FRAMES = 4  # a card's back is drawn unseen this many times: Dear ImGui sizes a window from the frame before
 UNSEEN_ALPHA = 0.001  # too faint to show. Not 0: Dear ImGui skips the content of a window drawn with no alpha at all
-READING = Reading()
+READING = Reading(about=True, welcome=True)
 TURN: CardTurn | None = None  # None: every card shows its front
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
 band_height = 0.0  # the band's height at the last frame: the cards get the rest
@@ -882,14 +969,14 @@ def speed_text(speed: float) -> str:
 
 
 def speedup_text(race: Race, i: int) -> str:
-    """How many times faster than plain Python a step is, in a race: "15,000x". While that race's own Python still
-    runs, the step compares with Python's speed in the last benchmark, and the text starts with "~". Not known
-    yet: ""."""
+    """How many times faster than plain Python a step is, in a race: "15,000x". Until that race's own Python is
+    done, the step compares with the last speed of Python that is known (Race.python_speed_so_far), and the text
+    starts with "≈". Not known yet: ""."""
     speed, python_speed = race.speed(i), race.speed(PYTHON)
-    reference = python_speed or Race.benchmark_python_speed
+    reference = python_speed or Race.python_speed_so_far
     if not speed or not reference:
         return ""
-    return f"{'' if python_speed else '~'}{speed / reference:,.0f}x"
+    return f"{'' if python_speed else ROUGHLY}{speed / reference:,.0f}x"
 
 
 def mix(color: ImVec4, other: ImVec4, share: float) -> ImVec4:
@@ -1004,8 +1091,11 @@ def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
         return "Too fast", "to time"
     if result.best is not None:
         return "...", ""  # the GPU, done before any step counted the iterations of its picture
-    computing = race.running() == i
-    return (f"{result.progress:.0%}", "Computing") if computing else ("...", "Waiting")
+    if race.running() == i and race.is_computing():
+        return f"{result.progress:.0%}", "Computing"
+    if i == PYTHON and race.play_max_iter is None and race.sample is None and Race.python_speed_so_far:
+        return "1x", f"{ROUGHLY}{speed_text(Race.python_speed_so_far)} {speed_unit}"  # until Python's full run
+    return "...", "Waiting"
 
 
 def play_text(play: Race, i: int, look: CardLook) -> str:
@@ -1051,7 +1141,7 @@ def card(i: int, look: CardLook) -> None:
     its speed. During a play, one more line gives the play's. The card is a button: a click turns it over."""
     step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
     result, width = shown.results[i], look.width
-    computing = shown.running() == i and result.best is None
+    computing = shown.running() == i and shown.is_computing() and result.best is None
     waiting = result.best is None and not computing
     alpha = imgui.get_style().alpha * (0.45 if waiting else 1.0)
     with imgui_ctx.begin_vertical(f"card {i}"):
@@ -1200,7 +1290,7 @@ def cards(width: float, height: float) -> None:
         return imgui.calc_text_size(text).x <= picture_width
 
     speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
-    play_units = (unit for unit in SPEED_UNITS if fits(f"at {max(PLAY_MAX_ITERS)}: ~88,888x, 888 M {unit}"))
+    play_units = (unit for unit in SPEED_UNITS if fits(f"at {max(PLAY_MAX_ITERS)}: {ROUGHLY}88,888x, 888 M {unit}"))
     look = CardLook(picture_width, name_font, speed_unit, play_unit=next(play_units, None))
     for first in range(0, len(STEPS), per_row):
         imgui.spring(0, em_size(CARD_GAP_EM if first else CARD_PAD_EM))  # between two rows, or above the first
@@ -1771,25 +1861,174 @@ def reading_bar(name: str) -> None:
     imgui.pop_style_color()
 
 
-def reading(wide: bool) -> None:
-    """The page to read: its bar, then its content, which scrolls under the bar"""
-    step = READING.step
-    reading_bar("The demo's files" if READING.file else "About" if READING.about or step is None else STEPS[step].name)
+def steps_strip(width: float, on_two_lines: bool) -> None:
+    """The benchmark at a glance, a box per step: its name, and its speedup once it is known. A box fills while its
+    step computes. on_two_lines: the name above the speedup, with short names (a narrow window)."""
+    race, style = BENCHMARK, imgui.get_style()
+    gap, pad, line = 0.5 * style.item_spacing.x, style.frame_padding, imgui.get_text_line_height()
+    height = (2 if on_two_lines else 1) * line + 2 * pad.y
+    box_width = (width - gap * (len(STEPS) - 1)) / len(STEPS)
+    top_left = imgui.get_cursor_screen_pos()
+    imgui.dummy(ImVec2(width, height))
+    draw, rounding = imgui.get_window_draw_list(), style.frame_rounding
+    names = SPEED_SHORT_TITLES if on_two_lines else SPEED_TITLES
+    for i, step in enumerate(STEPS):
+        box_min = ImVec2(top_left.x + i * (box_width + gap), top_left.y)
+        box_max = box_min + ImVec2(box_width, height)
+        figure, _ = card_figures(race, i, "")
+        computes = race.running() == i and race.is_computing()
+        filled = race.results[i].progress if computes else 0.0 if figure == "..." else 1.0
+        draw.add_rect_filled(box_min, box_max, imgui.get_color_u32(imgui.Col_.frame_bg), rounding)
+        draw.add_rect_filled(box_min, ImVec2(box_min.x + filled * box_width, box_max.y),
+                             imgui.get_color_u32((*ACCENT[:3], STRIP_FILL)), rounding)
+        draw.add_rect(box_min, box_max, imgui.get_color_u32(imgui.Col_.border), rounding)
+        name = names[speed_runs.SPEEDS.index(SHARED_SPEED[step.section])]
+        figure = "" if figure == "..." or step_lack(step) else figure
+        font, color, room = imgui.get_font(), imgui.get_color_u32(imgui.Col_.text), box_width - 2 * pad.x
+        # A text wider than its box is drawn smaller, to fit
+        name_fit = min(1.0, room / max(imgui.calc_text_size(name).x, 1.0))
+        figure_width = max(imgui.calc_text_size(figure).x, 1.0)
+        figure_fit = min(1.0, room / figure_width)
+        figure_x = box_min.x + pad.x if on_two_lines else box_max.x - pad.x - figure_fit * figure_width
+        draw.push_clip_rect(box_min, box_max, True)
+        draw.add_text(font, imgui.get_font_size() * name_fit, box_min + pad, color, name)
+        draw.add_text(font, imgui.get_font_size() * figure_fit,
+                      ImVec2(figure_x, box_max.y - pad.y - (1 + figure_fit) * line / 2), color, figure)
+        draw.pop_clip_rect()
+
+
+def frame_rate() -> None:
+    """While the benchmark computes: the page's frame rate, and why it may drop"""
+    imgui.push_font(None, imgui.get_font_size() * SMALL_FONT)
+    with imgui_ctx.begin_vertical("frame rate"):
+        imgui.text(f"{imgui.get_io().framerate:.0f} fps")
+        imgui.text_disabled("may stutter during a step")
+    imgui.pop_font()
+
+
+def welcome_bar(wide: bool) -> None:
+    """The bar of About. At the start, it is the welcome's: the benchmark's strip, the frame rate while it computes,
+    and the button that leaves for home. Later: the way back, and the strip."""
+    imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
+    if imgui.begin_child("welcome bar", ImVec2(0, 0), flags):
+        style, computes = imgui.get_style(), BENCHMARK.is_computing()
+        is_done = BENCHMARK.has_every_figure()
+        leave = (f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back to the benchmark" if not READING.welcome
+                 else f"See your results  {icons_fontawesome_6.ICON_FA_ARROW_RIGHT}" if is_done else "Go to the benchmark")
+        leave_width = imgui.calc_text_size(leave).x + 2 * style.frame_padding.x
+        rate_width = imgui.calc_text_size("may stutter during a step").x * SMALL_FONT if computes else 0.0
+        beside = leave_width + rate_width + (2 if computes else 1) * style.item_spacing.x
+        leaves = False
+        if not READING.welcome:  # as About: the way back comes first
+            leaves = imgui.button(leave)
+            if wide:
+                imgui.same_line()
+        right = imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x  # the bar's right edge
+        if wide:  # on one line: the strip takes what the frame rate and the button leave
+            steps_strip(imgui.get_content_region_avail().x - (beside if READING.welcome else rate_width), False)
+        else:
+            steps_strip(imgui.get_content_region_avail().x, True)
+        if computes:
+            if wide:
+                imgui.same_line()
+            frame_rate()
+        if READING.welcome:  # the button that leaves: at the right, beside the frame rate when there is one
+            if wide or computes:
+                imgui.same_line()
+            imgui.set_cursor_pos_x(right - leave_width)
+            leaves = accent_button(leave) if is_done else imgui.button(leave)
+        if leaves:
+            READING.close()
+    imgui.end_child()
+    imgui.pop_style_var()
+    imgui.pop_style_color()
+
+
+def welcome_text() -> None:
+    """What the page says first: its thesis, then what the first runs told"""
+    ways = {5: "five", 6: "six"}.get(len(STEPS), str(len(STEPS)))
+    lines = ["One Python program,", f"{ways} ways to run the same loop."]
+    fits = imgui.get_content_region_avail().x / max(imgui.calc_text_size(line).x for line in lines)
+    imgui.push_font(None, imgui.get_font_size() * min(THESIS_FONT, fits))
+    for line in lines:
+        imgui.text(line)
+    imgui.pop_font()
+    imgui.spacing()
+    rich_md.render_this_file("Welcome")
+
+
+def more_like_this(width: float) -> None:
+    """The demos to see next, as pictures with their links, in this width: the Mandelbrot guide, then two smaller
+    ones side by side"""
+    half = (width - imgui.get_style().item_spacing.x) / 2
+    for k, (section, section_width) in enumerate((("The guide", width), ("Medical imaging", half), ("Rotor monitor", half))):
+        if k == 1:
+            imgui.dummy(ImVec2(0, em_size(0.5)))
+            rich_md.render("##### More like this")
+        elif k == 2:
+            imgui.same_line()
+        imgui.begin_child(section, ImVec2(section_width, 0), imgui.ChildFlags_.auto_resize_y)
+        rich_md.render_this_file(section)
+        imgui.end_child()
+
+
+def about_text() -> None:
+    """What the page is, and how its speeds are measured"""
+    rich_md.render_this_file("About")
+    rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear ImGui "
+                   "together. A frame lasts 16.7 ms at 60 frames per second.")
+
+
+def about_page(wide: bool) -> None:
+    """About, which is also the welcome, at the start: the thesis, the demos to see next, then what the page is and
+    how it measures. On a wide window, the text scrolls beside the pictures, which stay in view."""
+    welcome_bar(wide)
     if not READING.is_open():
         return  # the bar's button was clicked: home shows at the next frame
     if READING.just_opened:
+        imgui.set_next_window_scroll((0, 0))
+    if wide:
+        gap = em_size(3)
+        text_width = min(em_size(PROSE_EM) + imgui.get_style().scrollbar_size, imgui.get_content_region_avail().x / 2)
+        imgui.begin_child("about text", ImVec2(text_width, 0))
+        with text_column("text"):
+            welcome_text()
+            imgui.dummy(ImVec2(0, em_size(1)))
+            about_text()
+        imgui.end_child()
+        imgui.same_line(0, gap)
+        imgui.begin_child("more like this")
+        more_like_this(min(em_size(PROSE_EM), imgui.get_content_region_avail().x))
+        imgui.end_child()
+    else:
+        imgui.begin_child("about")
+        welcome_text()
+        more_like_this(imgui.get_content_region_avail().x)
+        imgui.dummy(ImVec2(0, em_size(1)))
+        about_text()
+        imgui.end_child()
+
+
+def reading(wide: bool) -> None:
+    """The page to read: its bar, then its content, which scrolls under the bar"""
+    step = READING.step
+    if READING.just_opened:
         imgui.set_scroll_y(0)  # a narrow window may have scrolled down home
+    if READING.about or (step is None and not READING.file):
+        about_page(wide)
+        return
+    reading_bar(STEPS[step].name if step is not None else "The demo's files")
+    if not READING.is_open():
+        return  # the bar's button was clicked: home shows at the next frame
+    if READING.just_opened:
         imgui.set_next_window_scroll((0, 0))
     imgui.begin_child("reading")
     if READING.file:
         files_view()
     elif step is not None:
         step_page(step, wide)
-    else:
-        with text_column("about"):
-            rich_md.render_this_file("About")
-            rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear "
-                           "ImGui together. A frame lasts 16.7 ms at 60 frames per second.")
     imgui.end_child()
 
 
@@ -1826,8 +2065,9 @@ def gui() -> None:
     over_a_card = False
     if GPU is None and not GPU_ERROR:
         make_gpu()
+    BENCHMARK.python_waits = READING.welcome  # its full run starts once the visitor leaves the welcome: it is long
     current_race().advance()
-    if current_race().running() is not None:
+    if current_race().is_computing():
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
     start = time.perf_counter()
     wide = imgui.get_content_region_avail().x >= em_size(WIDE_EM)
