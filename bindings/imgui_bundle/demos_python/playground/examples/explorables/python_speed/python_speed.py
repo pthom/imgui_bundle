@@ -207,7 +207,12 @@ FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: t
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
 RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name and six speeds are wide
 RUNS_TABLE_MIN_EM = 33  # a comparison narrower than this, in em, shows the speeds under each machine, not beside it
-BAR_FILL = 0.3  # in the table, the bar behind a speed: the accent color, this opaque
+SPEED_UNITS_IN_TABLE = ["M", "M", "M", "M", "G", "G", "G"]  # the unit of each speed's column: millions, or billions
+UNIT_SIZES = {"M": 1e6, "G": 1e9}  # in iterations per second
+# A unit's color, for its bars and its titles: on a dark theme, then on a light one
+UNIT_COLORS = {"M": ((0.26, 0.59, 0.98), (0.18, 0.50, 0.88)), "G": ((0.82, 0.55, 0.10), (0.69, 0.47, 0.0))}
+BAR_SPEEDS = (1e6, 1e13)  # the log scale of the bars under the speeds, the same for every column: 1 M to 10 T
+BAR_EM = 0.3  # the thickness of such a bar, in em of the table's font
 SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in em of its font
 SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ max", "GPU"]  # of a shared run's speeds
 SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Max", "GPU"]  # where the columns are too narrow for them
@@ -1740,14 +1745,42 @@ def where_it_ran(run: speed_runs.Run) -> str:
     return f"{run.system}, {run.browser or f'Python {run.python}'}"
 
 
-def speed_bar(top_left: ImVec2, width: float, speed: float) -> None:
-    """Behind a speed in a table: a bar, the longer the faster, on the plot's log scale. It tells a G from an M at a
-    glance. `width`: of a bar at the top of the scale."""
-    slowest, fastest = np.log10(PLOT_SPEEDS)
-    share = float(np.clip((np.log10(speed) - slowest) / (fastest - slowest), 0.0, 1.0))
-    bottom_right = ImVec2(top_left.x + share * width, top_left.y + imgui.get_text_line_height())
-    imgui.get_window_draw_list().add_rect_filled(top_left, bottom_right, imgui.get_color_u32((*ACCENT[:3], BAR_FILL)),
-                                                 0.15 * imgui.get_font_size())
+def unit_color(unit: str) -> int:
+    """A unit's color, on the present theme: blue for the millions, amber for the billions"""
+    background = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+    is_dark = background.x + background.y + background.z < 1.5
+    return imgui.get_color_u32((*UNIT_COLORS[unit][0 if is_dark else 1], 1.0))
+
+
+def speed_in_unit(speed: float, unit: str) -> str:
+    """A speed as a number of its column's unit, in two or three digits: "0.78", "7.8", "367", "1 530" """
+    value = speed / UNIT_SIZES[unit]
+    if round(value, 1) >= 10:
+        return count_text(float(f"{value:.3g}"))
+    return f"{value:.1f}" if value >= 1 else f"{value:.2g}"
+
+
+def speed_cell_height() -> float:
+    """The height of what speed_cell() draws: a line of text, then its bar"""
+    return imgui.get_text_line_height() + (0.15 + BAR_EM) * imgui.get_font_size()
+
+
+def speed_cell(top_left: ImVec2, width: float, speed: float, unit: str, at_right: bool) -> None:
+    """A speed in a table: its number, in its column's unit, and under it a thin bar on its track. The bar is the
+    longer the faster, on one log scale for every column (BAR_SPEEDS): from Python to the GPU, the jump shows as a
+    length. Its color tells the unit. at_right: the number at the right of this width, as numbers in a column."""
+    draw, font_size = imgui.get_window_draw_list(), imgui.get_font_size()
+    number = speed_in_unit(speed, unit)
+    x = top_left.x + (width - imgui.calc_text_size(number).x if at_right else 0.0)
+    draw.add_text(ImVec2(x, top_left.y), imgui.get_color_u32(imgui.Col_.text), number)
+    slowest, fastest = np.log10(BAR_SPEEDS)
+    share = float(np.clip((np.log10(speed) - slowest) / (fastest - slowest), 0.015, 1.0))  # a slow one still shows
+    bar_top = top_left.y + imgui.get_text_line_height() + 0.15 * font_size
+    bar_bottom, rounding = bar_top + BAR_EM * font_size, 0.07 * font_size
+    draw.add_rect_filled(ImVec2(top_left.x, bar_top), ImVec2(top_left.x + width, bar_bottom),
+                         imgui.get_color_u32(imgui.Col_.text, 0.15), rounding)  # the track
+    draw.add_rect_filled(ImVec2(top_left.x, bar_top), ImVec2(top_left.x + share * width, bar_bottom),
+                         unit_color(unit), rounding)
 
 
 def sort_from_slanted_title(slanted: range, sorted_column: int, direction: imgui.SortDirection) -> None:
@@ -1764,10 +1797,11 @@ def sort_from_slanted_title(slanted: range, sorted_column: int, direction: imgui
 
 
 def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
-    """The runs in a table, a machine per row: its name, over its system and its browser, then its six speeds, each
-    on a bar. This machine's run comes first, shared or not. A click on another row picks its run: the plot draws
-    its line. The speeds' titles are slanted, over columns as narrow as a speed, and the Machine column takes the
-    room they leave. A click on a title sorts the table."""
+    """The runs in a table, a machine per row: its name, over its system and its browser, then its speeds, each
+    over its bar. A column has one unit, told in its title: its cells hold numbers only. This machine's run comes
+    first, shared or not. A click on another row picks its run: the plot draws its line. The speeds' titles are
+    slanted, over columns as narrow as a speed, and the Machine column takes the room they leave. A click on a title
+    sorts the table."""
     flags = (imgui.TableFlags_.sortable | imgui.TableFlags_.sort_tristate | imgui.TableFlags_.row_bg
              | imgui.TableFlags_.borders_inner | imgui.TableFlags_.no_borders_in_body | imgui.TableFlags_.scroll_y
              | imgui.TableFlags_.sizing_fixed_fit)
@@ -1777,13 +1811,15 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     imgui.table_setup_scroll_freeze(0, 2)  # the titles stay in view: the slanted ones, and the row under them
     imgui.table_setup_column("Machine", imgui.TableColumnFlags_.width_stretch)
     speed_flags = (imgui.TableColumnFlags_.angled_header | imgui.TableColumnFlags_.no_resize
-                   | imgui.TableColumnFlags_.prefer_sort_descending)
-    for title in SPEED_TITLES:
-        imgui.table_setup_column(title, speed_flags)
+                   | imgui.TableColumnFlags_.prefer_sort_descending | imgui.TableColumnFlags_.width_fixed)
+    titles = [f"{title} ({unit}/s)" for title, unit in zip(SPEED_TITLES, SPEED_UNITS_IN_TABLE, strict=True)]
+    speed_width = imgui.calc_text_size(count_text(8880)).x  # the widest number: four digits
+    for title in titles:
+        imgui.table_setup_column(title, speed_flags, speed_width)
     # An empty last column: the last slanted title leans over it, by less than the longest title's width
     imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed | imgui.TableColumnFlags_.no_resize
                              | imgui.TableColumnFlags_.no_sort,
-                             max(imgui.calc_text_size(title).x for title in SPEED_TITLES))
+                             max(imgui.calc_text_size(title).x for title in titles))
     imgui.table_angled_headers_row()
     imgui.table_headers_row()
 
@@ -1794,7 +1830,6 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
         spec = specs.get_specs(0)
         sorted_column, direction = spec.column_index, spec.get_sort_direction()
         by_name = lambda run: run.shown_name().lower()  # noqa: E731
-        # A speed sorts as a number, whatever its unit in the cell ("930 k", "1.2 G")
         by_speed = lambda run: run.speeds[sorted_column - 1] or 0.0  # noqa: E731
         runs.sort(key=by_name if sorted_column == 0 else by_speed, reverse=direction == imgui.SortDirection.descending)
     sort_from_slanted_title(range(1, 1 + len(SPEED_TITLES)), sorted_column, direction)
@@ -1824,21 +1859,20 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
             draw_list = imgui.get_window_draw_list()
             draw_list.add_text(corner, ink, fitting(("You: " if is_own else "") + run.shown_name(), width))
             draw_list.add_text(corner + ImVec2(0, line_height), faint_ink, fitting(where_it_ran(run), width))
-            for speed in run.speeds:  # each one half a line down: beside the middle of the machine's two lines
+            for speed, unit in zip(run.speeds, SPEED_UNITS_IN_TABLE, strict=True):
                 imgui.table_next_column()
-                imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + line_height / 2)
-                if speed:
-                    speed_bar(imgui.get_cursor_screen_pos(), imgui.get_content_region_avail().x, speed)
-                imgui.text(speed_text(speed) if speed else "")
+                if speed:  # beside the middle of the machine's two lines
+                    centered = imgui.get_cursor_screen_pos() + ImVec2(0, (two_lines.y - speed_cell_height()) / 2)
+                    speed_cell(centered, imgui.get_content_region_avail().x, speed, unit, at_right=True)
     imgui.end_table()
 
 
 def two_line_columns(width: float) -> tuple[list[str], list[float]]:
-    """The titles of the two-line table's six columns, and its columns' edges, from the table's left: where each one
+    """The titles of the two-line table's columns, and its columns' edges, from the table's left: where each one
     starts, then where the last one ends. The full titles where they fit, else the short ones. A column gets the
     room of its title with a sort mark, or of a speed, then its share of what is left."""
     font_size = imgui.get_font_size()
-    speed_room = imgui.calc_text_size("999 M").x + 0.6 * font_size
+    speed_room = imgui.calc_text_size(count_text(8880)).x + 0.6 * font_size
     for titles in (SPEED_TITLES, SPEED_SHORT_TITLES):
         rooms = [max(imgui.calc_text_size(title).x + SORT_MARK_EM * font_size, speed_room) for title in titles]
         if sum(rooms) <= width:
@@ -1850,15 +1884,19 @@ def two_line_columns(width: float) -> tuple[list[str], list[float]]:
 
 
 def sort_titles(titles: list[str], edges: list[float]) -> None:
-    """The titles of the two-line table, one per step. A click on one sorts by its step: the fastest first, then the
-    slowest first, then no more. A triangle after the title tells the order."""
+    """The titles of the two-line table, one per step, each in the color of its column's unit. A click on one sorts
+    by its step: the fastest first, then the slowest first, then no more. A triangle after the title tells the
+    order."""
     left = imgui.get_cursor_pos_x()
     for step, title in enumerate(titles):
         if step > 0:
             imgui.same_line()
         imgui.set_cursor_pos_x(left + edges[step])
         corner = imgui.get_cursor_screen_pos()
-        if imgui.selectable(f"{title}##sort", False, 0, ImVec2(edges[step + 1] - edges[step], 0))[0]:
+        imgui.push_style_color(imgui.Col_.text, unit_color(SPEED_UNITS_IN_TABLE[step]))
+        was_clicked = imgui.selectable(f"{title}##sort", False, 0, ImVec2(edges[step + 1] - edges[step], 0))[0]
+        imgui.pop_style_color()
+        if was_clicked:
             if LOOK.sort_step != step:
                 LOOK.sort_step, LOOK.fastest_first = step, True
             elif LOOK.fastest_first:
@@ -1877,9 +1915,9 @@ def sort_titles(titles: list[str], edges: list[float]) -> None:
 
 
 def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
-    """The runs, two lines per machine: what it is, then its six speeds under the steps' titles. Nothing scrolls
-    sideways, whatever the window's width. This machine's run comes first, shared or not. A click on another
-    machine picks its run: the plot draws its line."""
+    """The runs, two lines per machine: what it is, then its speeds under the steps' titles, each over its bar. A
+    title's color tells its column's unit. Nothing scrolls sideways, whatever the window's width. This machine's run
+    comes first, shared or not. A click on another machine picks its run: the plot draws its line."""
     runs = list(runs)
     if LOOK.sort_step is not None:  # else as the server lists them: the newest first
         step = LOOK.sort_step
@@ -1888,7 +1926,7 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
         runs.insert(0, own_as_run(own))
 
     line_height, margin = imgui.get_text_line_height(), 0.25 * imgui.get_font_size()
-    row_height = 2 * line_height + 2 * margin
+    row_height = line_height + speed_cell_height() + 2 * margin
     titles_height = imgui.get_text_line_height_with_spacing()
     height = max(imgui.get_content_region_avail().y - titles_height, em_size(RUNS_TABLE_EM))
     scroll_bar = imgui.get_style().scrollbar_size if len(runs) * row_height > height else 0.0
@@ -1925,8 +1963,8 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
             for step, speed in enumerate(run.speeds):
                 if speed:
                     at = corner + ImVec2(edges[step], margin + line_height)
-                    speed_bar(at, edges[step + 1] - edges[step] - margin, speed)
-                    draw_list.add_text(at, ink, speed_text(speed))
+                    speed_cell(at, edges[step + 1] - edges[step] - 2 * margin, speed, SPEED_UNITS_IN_TABLE[step],
+                               at_right=False)
     imgui.end_child()
     imgui.pop_style_var()
 
@@ -1950,8 +1988,8 @@ def runs_view() -> None:
     if RUNS.load_error:
         dimmed_text(f"The shared runs are not available for now ({RUNS.load_error}).")
     else:
-        dimmed_text(f"{len(shown)} of {len(others)} machines, and you. Speeds in iterations per second. A click on a "
-                    "title sorts the table, a click on a row draws its line.")
+        dimmed_text(f"{len(shown)} of {len(others)} machines, and you. Speeds in iterations per second: M for "
+                    "millions, G for billions. A click on a title sorts the table, a click on a row draws its line.")
     has_room_for_table = imgui.get_content_region_avail().x >= em_size(RUNS_TABLE_MIN_EM)
     imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
     if has_room_for_table:
