@@ -3576,9 +3576,6 @@ void py_init_module_imgui_internal(nb::module_& m)
     m.def("table_pop_column_channel",
         nb::overload_cast<>(ImGui::TablePopColumnChannel));
 
-    m.def("table_angled_headers_row_ex",
-        nb::overload_cast<ImGuiID, float, float, const ImGuiTableHeaderData *, int>(ImGui::TableAngledHeadersRowEx), nb::arg("row_id"), nb::arg("angle"), nb::arg("max_label_width"), nb::arg("data"), nb::arg("data_count"));
-
     m.def("get_current_table",
         ImGui::GetCurrentTable,
         " Tables: Internals\n(private API)",
@@ -5756,6 +5753,12 @@ void py_init_module_imgui_internal(nb::module_& m)
             return ImGui::GetCurrentWindow();
         },
         nb::rv_policy::reference);
+    m.def("table_angled_headers_row_ex",
+        [](ImGuiID row_id, float angle, float max_label_width, const std::vector<ImGuiTableHeaderData>& data) {
+            ImGui::TableAngledHeadersRowEx(row_id, angle, max_label_width, data.data(), (int)data.size());
+        },
+        nb::arg("row_id"), nb::arg("angle"), nb::arg("max_label_width"), nb::arg("data"),
+        "Draws the angled headers row, one TableHeaderData per angled column (its index and colors).");
     ////////////////////    </generated_from:imgui_internal.h>    ////////////////////
 
 

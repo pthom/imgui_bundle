@@ -1437,6 +1437,28 @@ def _custom_bindings_imgui_internal_h(options: LitgenOptions) -> None:
     """,
     )
 
+    # TableAngledHeadersRowEx takes a C array of headers and its count: take a list instead
+    options.fn_exclude_by_name__regex = code_utils.append_regex(
+        options.fn_exclude_by_name__regex, r"^TableAngledHeadersRowEx$"
+    )
+    options.custom_bindings.add_custom_bindings_to_main_module(
+        stub_code='''
+        def table_angled_headers_row_ex(
+            row_id: ID, angle: float, max_label_width: float, data: list[TableHeaderData]
+        ) -> None:
+            """Draws the angled headers row, one TableHeaderData per angled column (its index and colors)."""
+            pass
+    ''',
+        pydef_code="""
+        LG_MODULE.def("table_angled_headers_row_ex",
+            [](ImGuiID row_id, float angle, float max_label_width, const std::vector<ImGuiTableHeaderData>& data) {
+                ImGui::TableAngledHeadersRowEx(row_id, angle, max_label_width, data.data(), (int)data.size());
+            },
+            nb::arg("row_id"), nb::arg("angle"), nb::arg("max_label_width"), nb::arg("data"),
+            "Draws the angled headers row, one TableHeaderData per angled column (its index and colors).");
+    """,
+    )
+
     # ImGuiWindowSettings::GetName() returns a char* into the settings buffer: return a copy as str
     options.custom_bindings.add_custom_bindings_to_class(
         qualified_class="ImGuiWindowSettings",

@@ -6035,12 +6035,6 @@ def table_push_column_channel(column_n: int) -> None:
 def table_pop_column_channel() -> None:
     pass
 
-# IMGUI_API void          TableAngledHeadersRowEx(ImGuiID row_id, float angle, float max_label_width, const ImGuiTableHeaderData* data, int data_count);    /* original C++ signature */
-def table_angled_headers_row_ex(
-    row_id: ID, angle: float, max_label_width: float, data: TableHeaderData, data_count: int
-) -> None:
-    pass
-
 # inline    ImGuiTable*   GetCurrentTable();    /* original C++ signature */
 def get_current_table() -> Table:
     """Tables: Internals
@@ -8786,6 +8780,10 @@ class im_stb:  # Proxy class that introduces typings for the *submodule* im_stb
 
 # <custom_bindings>
 def get_current_window() -> Window:
+    pass
+
+def table_angled_headers_row_ex(row_id: ID, angle: float, max_label_width: float, data: list[TableHeaderData]) -> None:
+    """Draws the angled headers row, one TableHeaderData per angled column (its index and colors)."""
     pass
 
 # </custom_bindings>
