@@ -26,7 +26,7 @@ const MAX_PYTHON = 20;
 const MAX_PROCESSOR = 80;
 const MAX_GPU = 120;
 const OWNER = /^[A-Za-z0-9-]{16,64}$/;
-const SENDS_PER_HOUR = 10; // per IP (an IPv6 /64)
+const SENDS_PER_HOUR = 60; // per IP (an IPv6 /64): an office, a school or a meetup shares one
 const MAX_RUNS = 1000; // listed: the newest ones
 const LIST_SECONDS = 30; // the list is built again this often at most
 // What a run tells of itself (not its owner, nor its version)
