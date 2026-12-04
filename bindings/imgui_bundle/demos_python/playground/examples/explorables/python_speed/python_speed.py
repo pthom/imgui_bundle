@@ -147,6 +147,7 @@ would be slow: the Plain Python step shows how slow.
 
 # ruff: noqa: E402  # the story comes first
 import ctypes
+import math
 import os
 import shutil
 import subprocess
@@ -190,9 +191,10 @@ CARDS_SHARE = 0.56  # the cards' share of a wide window's width
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
 BADGE_EM = 1.25  # the diameter of the (i) on a card's front, in em
-BACK_FONT = 0.9  # the font of the note on a card's back, as a share of the page's
-BACK_GROWN_EM = 22  # the width, in em, of a back whose note needs more room than its card: it covers the neighbors
-FADE_SECONDS = 0.12  # a card's back fades in for this long
+TURN_SECONDS = 0.5  # a card turns over in this long
+TURNED_EM = (24.0, 19.0)  # the width and the height of a turned card, in em: room for its note. A small window: less
+EYE = 3.0  # how far the eye is from a card that turns, in widths of the card: closer, its far side shrinks more
+VEIL = 0.6  # behind a turned card, the other cards fade this far into the window's background
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 STRIP_FILL = 0.35  # in the welcome's strip, the fill of a step's box: the accent color, this opaque
@@ -950,21 +952,20 @@ class Reading:
 
 @dataclass
 class CardTurn:
-    """The card that shows its back, and what its back keeps from one frame to the next"""
+    """The card that is turned over, or on its way. It left its place among the cards: a window of its own shows it,
+    over them."""
     step: int
-    frames: int = 0  # drawn so far. The first ones measure the note, unseen: see card_back()
-    grows: bool = False  # the note needs more room than the card: the back is wider, over its neighbors
-    height: float = 0.0  # of the back, at the last frame
-    shown_at: float = 0.0  # time.perf_counter() when the back showed: it fades in
+    turned: float = 0.0  # how far: from 0, its front in its place, to 1, its back in the place of a turned card
+    turns_back: bool = False  # on its way back to its place
 
 
-MEASURE_FRAMES = 4  # a card's back is drawn unseen this many times: Dear ImGui sizes a window from the frame before
-UNSEEN_ALPHA = 0.001  # too faint to show. Not 0: Dear ImGui skips the content of a window drawn with no alpha at all
+Box = tuple[ImVec2, ImVec2]  # a rectangle of the screen: its top left corner, and its bottom right one
 READING = Reading(about=True, welcome=True)
 TURN: CardTurn | None = None  # None: every card shows its front
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
 band_height = 0.0  # the band's height at the last frame: the cards get the rest
-card_boxes: dict[int, tuple[ImVec2, ImVec2]] = {}  # the cards' frames at this frame, on the screen
+card_boxes: dict[int, Box] = {}  # the cards' frames at this frame
+card_look: "CardLook | None" = None  # and what the cards share, at this frame (None: no card drawn yet)
 
 
 def seconds_text(seconds: float) -> str:
@@ -1151,9 +1152,10 @@ def play_line(text: str, i: int, look: CardLook) -> None:
         imgui.pop_font()
 
 
-def card(i: int, look: CardLook) -> None:
-    """A step's card: its name, its picture, then the benchmark's figures: its speedup, with the card's (i), and
-    its speed. During a play, one more line gives the play's. The card is a button: a click turns it over."""
+def card_face(i: int, look: CardLook, in_turned_card: bool = False) -> None:
+    """A card's front: its step's name, its picture, then the benchmark's figures: its speedup, with the card's (i),
+    and its speed. During a play, one more line gives the play's.
+    in_turned_card: the front as the turned card's window shows it. Its picture is another copy on the GPU."""
     step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
     result, width = shown.results[i], look.width
     computing = shown.running() == i and shown.is_computing() and result.best is None
@@ -1166,11 +1168,15 @@ def card(i: int, look: CardLook) -> None:
         imgui.pop_font()
         imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)  # a long text under the picture wraps
         picture = imgui.get_cursor_screen_pos()
-        if step.on_gpu and GPU is not None:
+        if alpha == 0:  # the card that left its place: immvision would draw its picture, whatever the alpha
+            imgui.dummy(ImVec2(int(width), int(width) * HEIGHT // WIDTH))
+        elif step.on_gpu and GPU is not None:
             imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
         else:  # also a GPU step that cannot run: its arrays stay as they start, a picture not computed
-            immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0), refresh_image=result.changed)
-        result.changed = False
+            immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0),
+                                    refresh_image=result.changed or in_turned_card)
+        if not in_turned_card:
+            result.changed = False
         if computing:
             progress_bar(picture, width, result.progress)
         imgui.pop_style_var()
@@ -1183,6 +1189,16 @@ def card(i: int, look: CardLook) -> None:
         play_line("" if lack or PLAY is None else play_text(PLAY, i, look), i, look)
         imgui.pop_style_var()
         imgui.pop_text_wrap_pos()
+
+
+def card(i: int, look: CardLook) -> None:
+    """A step's card, in its place among the others. It is a button: a click turns it over. The card that is turned
+    left its place: its frame stays there, empty."""
+    left_its_place = TURN is not None and TURN.step == i
+    # With no alpha, the card takes its room and draws nothing
+    imgui.push_style_var(imgui.StyleVar_.alpha, 0.0 if left_its_place else imgui.get_style().alpha)
+    card_face(i, look)
+    imgui.pop_style_var()
     card_frame(i)
 
 
@@ -1203,83 +1219,147 @@ def area_button(str_id: str, top_left: ImVec2, bottom_right: ImVec2, under_other
 
 
 def card_frame(i: int) -> None:
-    """The frame of the card just drawn, lighter under the mouse. A click on the card turns it over."""
+    """The frame of the card just drawn, lighter under the mouse. A click on the card turns it over. While a card is
+    turned, a click on any card sends it back to its place."""
     global TURN
     pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
     top_left, bottom_right = imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad
     card_boxes[i] = (top_left, bottom_right)
     if area_button(f"card {i}", top_left, bottom_right):
-        TURN = CardTurn(i)
-    hovered = imgui.is_item_hovered()
-    color = imgui.get_color_u32(imgui.Col_.text, 0.6) if hovered else imgui.get_color_u32(imgui.Col_.border)
+        if TURN is None:
+            TURN = CardTurn(i)
+        else:
+            TURN.turns_back = True
+    # Under a finger, the frame keeps its color: a touch screen has no pointer that hovers
+    under_mouse = imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse
+    lighter = under_mouse and TURN is None
+    color = imgui.get_color_u32(imgui.Col_.text, 0.6) if lighter else imgui.get_color_u32(imgui.Col_.border)
     imgui.get_window_draw_list().add_rect(top_left, bottom_right, color, em_size(0.4))
 
 
-def card_back(turn: CardTurn) -> None:
-    """The back of the turned card: its step in short, and the button that opens its full text. It is a window of its
-    own, over the card. A note that needs more room than the card gets a wider back, over the neighbors, which step
-    back behind a veil. The first frames measure the note, unseen. A click on the back turns the card over again."""
-    global TURN
-    step, (card_min, card_max) = STEPS[turn.step], card_boxes[turn.step]
-    card_size, boxes = card_max - card_min, list(card_boxes.values())
-    cards_min = ImVec2(min(box[0].x for box in boxes), min(box[0].y for box in boxes))
-    cards_max = ImVec2(max(box[1].x for box in boxes), max(box[1].y for box in boxes))
-    width, left, top = card_size.x, card_min.x, card_min.y
-    if turn.grows:
-        width = min(cards_max.x - cards_min.x, max(card_size.x, em_size(BACK_GROWN_EM)))
-        left = min(max(cards_min.x, (card_min.x + card_max.x - width) / 2), cards_max.x - width)
-        top = max(cards_min.y, min(card_min.y, cards_max.y - turn.height))
+def eased(share: float) -> float:
+    """How far a movement is, from the share of its time that has passed: slow at both ends"""
+    return share * share * (3 - 2 * share)
 
-    measuring, now = turn.frames < MEASURE_FRAMES, time.perf_counter()
-    if not measuring and not turn.shown_at:
-        turn.shown_at = now
-    fading = not measuring and now - turn.shown_at < FADE_SECONDS and not hello_imgui.prefers_reduced_motion()
-    alpha = UNSEEN_ALPHA if measuring else max(UNSEEN_ALPHA, (now - turn.shown_at) / FADE_SECONDS) if fading else 1.0
-    if measuring or fading:
-        hello_imgui.request_refresh()  # these frames follow each other at once: no idling meanwhile
-    if turn.grows:
-        veil = imgui.get_style_color_vec4(imgui.Col_.window_bg)
-        imgui.get_window_draw_list().add_rect_filled(cards_min, cards_max,
-                                                     imgui.get_color_u32((veil.x, veil.y, veil.z, 0.6 * alpha)))
 
-    padding = em_size(CARD_PAD_EM + 0.2)
-    imgui.set_next_window_pos(ImVec2(left, top))
-    imgui.set_next_window_size_constraints(ImVec2(width, card_size.y), ImVec2(width, imgui.get_main_viewport().size.y))
-    imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * alpha)
-    imgui.push_style_var(imgui.StyleVar_.window_rounding, em_size(0.4))
-    imgui.push_style_var(imgui.StyleVar_.window_border_size, em_size(0.1))
-    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(padding, padding))
-    imgui.push_style_color(imgui.Col_.window_bg, ground(SHEET_CONTRAST))
-    imgui.push_style_color(imgui.Col_.border, ACCENT)
-    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_move | imgui.WindowFlags_.always_auto_resize
-             | imgui.WindowFlags_.no_saved_settings | imgui.WindowFlags_.no_focus_on_appearing
-             | imgui.WindowFlags_.no_nav)
-    imgui.begin("##the back of a card", None, flags)
-    turns_over = area_button("back", imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size(),
-                             under_other_items=True)
+def turn_drawing(drawn_in: Box, shown_in: Box, angle: float) -> None:
+    """The 3D turn of a card. What the current window drew so far, in a box, moves into another box, turned by this
+    angle around that box's vertical axis, and seen in perspective.
+    Dear ImGui draws flat triangles, and keeps their corners in one array until the frame ends: NumPy moves them
+    all at once. Past a quarter turn, the card shows its back: the back's left side is the front's right side."""
+    draw_list, viewport = imgui.get_window_draw_list(), imgui.get_main_viewport()
+    # What was drawn leaves its place: nothing may cut it there any more (the window's sides, or a line of a layout)
+    everywhere = ImVec4(viewport.pos.x, viewport.pos.y, viewport.pos.x + viewport.size.x,
+                        viewport.pos.y + viewport.size.y)
+    for n in range(draw_list.cmd_buffer.size()):
+        draw_list.cmd_buffer[n].clip_rect = everywhere
+    vertices = draw_list.vtx_buffer
+    floats = 5  # the size of a vertex, in floats: its position and its place in the texture, then its color
+    memory = (ctypes.c_float * (floats * vertices.size())).from_address(vertices.data_address())
+    positions = np.frombuffer(memory, np.float32).reshape(-1, floats)[:, :2]
+    drawn_center, drawn_size = (drawn_in[0] + drawn_in[1]) * 0.5, drawn_in[1] - drawn_in[0]
+    shown_center, shown_size = (shown_in[0] + shown_in[1]) * 0.5, shown_in[1] - shown_in[0]
+    across = (positions[:, 0] - drawn_center.x) / drawn_size.x  # from -0.5, the card's left side, to 0.5, its right
+    down = (positions[:, 1] - drawn_center.y) / drawn_size.y
+    shows_back = angle > math.pi / 2
+    behind = across * math.sin(angle) * (-1 if shows_back else 1)  # behind the screen, in widths of the card
+    size = EYE / (EYE + behind)  # the perspective: what is farther looks smaller
+    positions[:, 0] = shown_center.x + across * abs(math.cos(angle)) * size * shown_size.x
+    positions[:, 1] = shown_center.y + down * size * shown_size.y
+
+
+def card_back(step: Step, height: float) -> bool:
+    """A card's back, in a window of this height: its step's name, its note, and at the bottom the button that opens
+    its full text. Whether that button was clicked."""
+    imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
     imgui.text(step.name)
-    cross = icons_fontawesome_6.ICON_FA_XMARK  # at the right of the name: a click turns the card over again
-    imgui.same_line(imgui.get_content_region_avail().x + padding - imgui.calc_text_size(cross).x)
+    imgui.pop_font()
+    cross = icons_fontawesome_6.ICON_FA_XMARK  # at the right of the name: a click sends the card back to its place
+    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.calc_text_size(cross).x)
     imgui.text_disabled(cross)
-    imgui.push_font(None, imgui.get_font_size() * BACK_FONT)
+    imgui.spacing()
     rich_md.push_selectable_text(False)  # the back is a button: its text takes no click
     rich_md.render_this_file(f"{step.section} in short")
     rich_md.pop_selectable_text()
-    imgui.pop_font()
-    # The button sits at the bottom of a back that is taller than its note
-    imgui.set_cursor_pos_y(max(imgui.get_cursor_pos_y(), card_size.y - imgui.get_frame_height() - padding))
-    reads_on = imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works")
-    turn.height = imgui.get_window_size().y
-    imgui.end()
-    imgui.pop_style_color(2)
-    imgui.pop_style_var(4)
+    bottom = height - imgui.get_frame_height() - imgui.get_style().window_padding.y
+    imgui.set_cursor_pos_y(max(imgui.get_cursor_pos_y(), bottom))
+    return imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works")
 
-    turn.frames += 1
-    if turn.frames == 2:  # the back now has the height of its note, at the card's width
-        turn.grows = turn.height > card_size.y + 1
+
+def turned_card_box(card_box: Box, cards_box: Box, in_place: bool) -> Box:
+    """Where a turned card shows: as large as a note needs, and never smaller than its card.
+    in_place: around its card, as far as the cards' frames allow. Or in the middle of the cards, where every turned
+    card then shows. Always inside the window."""
+    viewport, margin = imgui.get_main_viewport(), em_size(0.75)
+    window_min, window_max = viewport.pos + ImVec2(margin, margin), viewport.pos + viewport.size - ImVec2(margin, margin)
+    card_size = card_box[1] - card_box[0]
+    size = ImVec2(min(max(em_size(TURNED_EM[0]), card_size.x), window_max.x - window_min.x),
+                  min(max(em_size(TURNED_EM[1]), card_size.y), window_max.y - window_min.y))
+    within = cards_box if in_place else (window_min, window_max)
+    around = card_box if in_place else (ImVec2(max(cards_box[0].x, window_min.x), max(cards_box[0].y, window_min.y)),
+                                        ImVec2(min(cards_box[1].x, window_max.x), min(cards_box[1].y, window_max.y)))
+    top_left = (around[0] + around[1] - size) * 0.5
+    for low, high in ((within[0], within[1] - size), (window_min, window_max - size)):  # the window has the last word
+        top_left = ImVec2(max(low.x, min(top_left.x, high.x)), max(low.y, min(top_left.y, high.y)))
+    return top_left, top_left + size
+
+
+def turned_card(turn: CardTurn, in_place: bool) -> None:
+    """The card that is turned over, in a window of its own, over the cards. On its way, it turns around its vertical
+    axis while it glides to the place of a turned card: it shows its front for the first quarter turn, then its
+    back. A click on the back sends it back to its place, and so does a click on the cards behind it.
+    Called out of the cards' layout: the button behind the turned card would take a place in it."""
+    global TURN
+    assert card_look is not None
+    seconds = min(imgui.get_io().delta_time, 0.05)  # a late frame (the page idles when nothing moves) skips nothing
+    share = 1.0 if hello_imgui.prefers_reduced_motion() else seconds / TURN_SECONDS
+    turn.turned = min(1.0, max(0.0, turn.turned + (-share if turn.turns_back else share)))
+    if turn.turns_back and turn.turned == 0:
+        TURN = None
+        return
+    on_its_way, way = turn.turned < 1, eased(turn.turned)
+    if on_its_way:
+        hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
+
+    boxes, card_box = list(card_boxes.values()), card_boxes[turn.step]
+    cards_box = (ImVec2(min(box[0].x for box in boxes), min(box[0].y for box in boxes)),
+                 ImVec2(max(box[1].x for box in boxes), max(box[1].y for box in boxes)))
+    veil = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+    imgui.get_window_draw_list().add_rect_filled(*cards_box, imgui.get_color_u32((veil.x, veil.y, veil.z, VEIL * way)))
+    if area_button("the cards behind the turned one", *cards_box):  # between the cards: each card has its own button
+        turn.turns_back = True
+
+    turned_box = turned_card_box(card_box, cards_box, in_place)
+    shows_back = way > 0.5
+    drawn_in = turned_box if shows_back else card_box  # the window's own place: where its content is laid out
+    shown_in = (card_box[0] + (turned_box[0] - card_box[0]) * way, card_box[1] + (turned_box[1] - card_box[1]) * way)
+    padding = em_size(0.9 if shows_back else CARD_PAD_EM)
+    imgui.set_next_window_pos(drawn_in[0])
+    imgui.set_next_window_size(drawn_in[1] - drawn_in[0])
+    imgui.push_style_var(imgui.StyleVar_.window_rounding, em_size(0.4))
+    imgui.push_style_var(imgui.StyleVar_.window_border_size, em_size(0.1))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(padding, padding))
+    if shows_back:
+        imgui.push_style_color(imgui.Col_.window_bg, ground(SHEET_CONTRAST))
+        imgui.push_style_color(imgui.Col_.border, ACCENT)
+    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings
+             | imgui.WindowFlags_.no_focus_on_appearing | imgui.WindowFlags_.no_nav)
+    imgui.begin("##the turned card", None, flags)
+    reads_on = False
+    if shows_back:
+        if area_button("back", *drawn_in, under_other_items=True):
+            turn.turns_back = True
+        reads_on = card_back(STEPS[turn.step], drawn_in[1].y - drawn_in[0].y)
+    else:
+        card_face(turn.step, card_look, in_turned_card=True)
+    if on_its_way:
+        turn_drawing(drawn_in, shown_in, math.pi * way)
+    imgui.end()
+    if shows_back:
+        imgui.pop_style_color(2)
+    imgui.pop_style_var(3)
     if reads_on:
         READING.open(step=turn.step)
-    if reads_on or turns_over:
         TURN = None
 
 
@@ -1300,7 +1380,8 @@ def cards_fit(width: float, height: float) -> tuple[int, float]:
 
 
 def cards(width: float, height: float) -> None:
-    """The steps' cards, in rows centered in this width, and the back of the one that is turned"""
+    """The steps' cards, in rows centered in this width"""
+    global card_look
     card_boxes.clear()
     per_row, picture_width = cards_fit(width, height)
     # The names keep to one line: all smaller together, when the longest is wider than a picture
@@ -1311,7 +1392,7 @@ def cards(width: float, height: float) -> None:
 
     speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
     play_units = (unit for unit in SPEED_UNITS if fits(f"at {max(PLAY_MAX_ITERS)}: {ROUGHLY}88,888x, 888 M {unit}"))
-    look = CardLook(picture_width, name_font, speed_unit, play_unit=next(play_units, None))
+    look = card_look = CardLook(picture_width, name_font, speed_unit, play_unit=next(play_units, None))
     for first in range(0, len(STEPS), per_row):
         imgui.spring(0, em_size(CARD_GAP_EM if first else CARD_PAD_EM))  # between two rows, or above the first
         with imgui_ctx.begin_horizontal(f"row {first}", ImVec2(width, 0)):
@@ -1321,8 +1402,6 @@ def cards(width: float, height: float) -> None:
                     imgui.spring(0, em_size(CARD_GAP_EM))
                 card(i, look)
             imgui.spring(1, 0)
-    if TURN is not None:
-        card_back(TURN)
 
 
 def band(width: float, with_nav: bool) -> None:
@@ -2095,6 +2174,9 @@ def home(wide: bool) -> None:
     title(nav_beside=wide)
     available = imgui.get_content_region_avail()
     race(available.x * CARDS_SHARE if wide else available.x, available.y, with_nav=not wide)
+    if TURN is not None:
+        # On a wide window, a card turns around its place. On a narrow one, it goes to the middle of the cards.
+        turned_card(TURN, in_place=wide)
     if wide:
         imgui.same_line()
         # The comparison is a sheet: a ground of its own, with a frame
