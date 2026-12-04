@@ -519,7 +519,7 @@ r"""::md Max in short
   [no branch](https://en.algorithmica.org/hpc/pipelining/branchless/) per pixel: an escaped pixel just stops
   counting. The core interleaves their chains, and the compiler can pack them into
   [SIMD](https://en.algorithmica.org/hpc/simd/) instructions.
-* *1.5 to 3.8 times faster*, with the same cores and the same math. The processor and the compiler decide where in
+* *1.5 to 3.7 times faster*, with the same cores and the same math. The processor and the compiler decide where in
   that range.
 * *The price.* A group runs until its last pixel escapes, and the loop is harder to read.
 """
