@@ -2,7 +2,7 @@
 //   GET  /speed_runs?version=<n>  -> the shown runs of this version of the benchmark, newest first
 //   POST /speed_runs              {version, owner, name, tag, device, system, runs_in, browser, python, processor,
 //                                  cores, threads, gpu, python_speed, numpy_speed, javascript_speed, cpp_speed,
-//                                  threads_speed, gpu_speed} -> {id}
+//                                  threads_speed, cpp_max_speed, gpu_speed} -> {id}
 // A speed is in iterations per second. Python's and NumPy's are required: the others may be null (no JavaScript and
 // no GPU step on the desktop, no C++ without a compiler).
 // name: the machine, as its sender names it. The page sends none for a visitor, and shows the machine's hardware
@@ -17,7 +17,8 @@
 import { AdminEnv, BadRequest, CORS, isAdmin, json, number, rateLimited, readBody, rowId, senderKey, sha256, text, tooMany } from "./common";
 import { holdsRefusedWord } from "./words";
 
-const SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "gpu_speed"];
+const SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "cpp_max_speed",
+                "gpu_speed"];
 const REQUIRED_SPEEDS = 2; // the first ones: Python's and NumPy's
 const MIN_SPEED = 1e3; // a very wide range: it stops a zero or a typo, not a liar
 const MAX_SPEED = 1e13;

@@ -49,12 +49,14 @@ CREATE TABLE IF NOT EXISTS speed_runs (
   javascript_speed REAL,
   cpp_speed REAL,
   threads_speed REAL,
+  cpp_max_speed REAL,                    -- the C++ on all the cores, 8 pixels together (a 7th step, since Dec 2026)
   gpu_speed REAL,
   status TEXT NOT NULL DEFAULT 'shown',  -- shown | hidden (the curation)
   created TEXT NOT NULL                  -- ISO 8601, UTC: when the run was sent, or sent again
 );
--- A database made before the tags gets their column by hand, once (it is not a statement of this file: a second
--- run would fail):  ALTER TABLE speed_runs ADD COLUMN tag TEXT NOT NULL DEFAULT '';
+-- A database made before a column gets it by hand, once (not a statement of this file: a second run would fail):
+--   ALTER TABLE speed_runs ADD COLUMN tag TEXT NOT NULL DEFAULT '';
+--   ALTER TABLE speed_runs ADD COLUMN cpp_max_speed REAL;
 CREATE UNIQUE INDEX IF NOT EXISTS speed_runs_by_owner ON speed_runs (owner, version);  -- one run per browser
 CREATE INDEX IF NOT EXISTS speed_runs_by_version ON speed_runs (version, created);
 
