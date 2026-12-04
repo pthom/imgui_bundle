@@ -154,7 +154,7 @@ They live in one Cloudflare Worker with a D1 database (Cloudflare's SQLite):
 
 The Worker is deployed on its own, only when it changes: `just demos_api_deploy` (after a type check, `just demos_api_check`). The site's deploy does not touch it, and it does not touch the site.
 
-A deploy that needs a new table: first `just demos_api_schema`, which applies `schema.sql` to the production database. Its statements are `IF NOT EXISTS`: a second run changes nothing.
+A deploy that needs a new table: first `just demos_api_schema`, which applies `schema.sql` to the production database. Its statements are `IF NOT EXISTS`: a second run changes nothing. A new column of an existing table is added by hand, once: its `ALTER TABLE` statement is noted in `schema.sql`, and runs from `cloudflare/demos_api` with `wrangler d1 execute imgui_bundle_api --remote --command "<statement>"` (`--local` for the local database).
 
 Local tests: `just demos_api_dev` runs the Worker at <http://localhost:8787/julia_points>, with a local database that holds the seed. Point `POINTS_API` there while testing. The demo on the desktop and the local playground (`pyodide_projects/serve_cors.py`) both reach it.
 

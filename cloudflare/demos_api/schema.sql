@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS speed_runs (
   id INTEGER PRIMARY KEY,
   version INTEGER NOT NULL,              -- the benchmark's version: a run compares with the runs of its version
   owner TEXT NOT NULL,                   -- the hash of a random key that the sender's browser keeps
-  name TEXT NOT NULL DEFAULT '',         -- typed by the visitor: "MacBook Pro M4 Max"
+  name TEXT NOT NULL DEFAULT '',         -- the machine, as its sender names it ('': the page shows its hardware)
+  tag TEXT NOT NULL DEFAULT '',          -- a short word that tells a sender's runs apart: "lab-3"
   device TEXT NOT NULL,                  -- phone | tablet | computer
   system TEXT NOT NULL,                  -- macOS | Windows | Linux | iOS | Android | other
   runs_in TEXT NOT NULL,                 -- browser | desktop
@@ -52,6 +53,8 @@ CREATE TABLE IF NOT EXISTS speed_runs (
   status TEXT NOT NULL DEFAULT 'shown',  -- shown | hidden (the curation)
   created TEXT NOT NULL                  -- ISO 8601, UTC: when the run was sent, or sent again
 );
+-- A database made before the tags gets their column by hand, once (it is not a statement of this file: a second
+-- run would fail):  ALTER TABLE speed_runs ADD COLUMN tag TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS speed_runs_by_owner ON speed_runs (owner, version);  -- one run per browser
 CREATE INDEX IF NOT EXISTS speed_runs_by_version ON speed_runs (version, created);
 

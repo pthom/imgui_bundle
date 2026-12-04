@@ -1,10 +1,13 @@
 // The API of the runs that visitors share from the speed benchmark (the playground's explorables/python_speed).
 //   GET  /speed_runs?version=<n>  -> the shown runs of this version of the benchmark, newest first
-//   POST /speed_runs              {version, owner, name, device, system, runs_in, browser, python, processor, cores,
-//                                  threads, gpu, python_speed, numpy_speed, javascript_speed, cpp_speed,
+//   POST /speed_runs              {version, owner, name, tag, device, system, runs_in, browser, python, processor,
+//                                  cores, threads, gpu, python_speed, numpy_speed, javascript_speed, cpp_speed,
 //                                  threads_speed, gpu_speed} -> {id}
 // A speed is in iterations per second. Python's and NumPy's are required: the others may be null (no JavaScript and
 // no GPU step on the desktop, no C++ without a compiler).
+// name: the machine, as its sender names it. The page sends none for a visitor, and shows the machine's hardware
+// instead (its processor, its GPU). A script that runs the benchmark on a fleet of machines gives one.
+// tag: a short word that tells a sender's runs apart ("lab-3"). The texts that hold a slur are refused (words.ts).
 // A browser has one run per version of the benchmark: `owner` is a random key that it keeps, and its next run
 // replaces the one it sent. The key is stored hashed, and never sent back.
 // The admin (header "Authorization: Bearer <ADMIN_TOKEN>") also gets the hidden runs, may hide or show one, and may
@@ -12,6 +15,7 @@
 //   POST   /speed_runs/<id>/status {status: "shown" | "hidden"} -> {status}
 //   DELETE /speed_runs/<id> -> {deleted: <id>}
 import { AdminEnv, BadRequest, CORS, isAdmin, json, number, rateLimited, readBody, rowId, senderKey, sha256, text, tooMany } from "./common";
+import { holdsRefusedWord } from "./words";
 
 const SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "gpu_speed"];
 const REQUIRED_SPEEDS = 2; // the first ones: Python's and NumPy's
@@ -21,6 +25,7 @@ const DEVICES = ["phone", "tablet", "computer"];
 const SYSTEMS = ["macOS", "Windows", "Linux", "iOS", "Android", "other"];
 const RUNS_IN = ["browser", "desktop"];
 const MAX_NAME = 40;
+const TAG = /^[A-Za-z0-9._-]{0,10}$/;
 const MAX_BROWSER = 40;
 const MAX_PYTHON = 20;
 const MAX_PROCESSOR = 80;
@@ -30,8 +35,8 @@ const SENDS_PER_HOUR = 60; // per IP (an IPv6 /64): an office, a school or a mee
 const MAX_RUNS = 1000; // listed: the newest ones
 const LIST_SECONDS = 30; // the list is built again this often at most
 // What a run tells of itself (not its owner, nor its version)
-const COLUMNS = `id, name, device, system, runs_in, browser, python, processor, cores, threads, gpu, ${SPEEDS.join(", ")},
-                 created`;
+const COLUMNS = `id, name, tag, device, system, runs_in, browser, python, processor, cores, threads, gpu,
+                 ${SPEEDS.join(", ")}, created`;
 
 function oneOf(body: Record<string, unknown>, field: string, choices: string[]): string {
   const value = body[field];
@@ -39,6 +44,19 @@ function oneOf(body: Record<string, unknown>, field: string, choices: string[]):
     throw new BadRequest(`${field}: one of ${choices.join(", ")} is expected`);
   }
   return value;
+}
+
+// A text of a run that the list shows: a slur is refused
+function shownText(body: Record<string, unknown>, field: string, maxLength: number, required = false): string {
+  const value = text(body, field, maxLength, required);
+  if (holdsRefusedWord(value)) throw new BadRequest(`${field}: this text is not accepted here`);
+  return value;
+}
+
+function tagOf(body: Record<string, unknown>): string {
+  const tag = shownText(body, "tag", 10);
+  if (!TAG.test(tag)) throw new BadRequest('tag: at most 10 letters, digits, "-", "_" or "."');
+  return tag;
 }
 
 function versionOf(value: unknown): number {
@@ -91,10 +109,10 @@ async function addRun(request: Request, env: Env): Promise<Response> {
   }
   const isCount = (x: number) => Number.isInteger(x) && x >= 1 && x <= 4096;
   const machine = [
-    text(body, "name", MAX_NAME, false), oneOf(body, "device", DEVICES), oneOf(body, "system", SYSTEMS),
-    oneOf(body, "runs_in", RUNS_IN), text(body, "browser", MAX_BROWSER, false), text(body, "python", MAX_PYTHON, true),
-    text(body, "processor", MAX_PROCESSOR, false), number(body, "cores", isCount), number(body, "threads", isCount),
-    text(body, "gpu", MAX_GPU, false),
+    shownText(body, "name", MAX_NAME), tagOf(body), oneOf(body, "device", DEVICES), oneOf(body, "system", SYSTEMS),
+    oneOf(body, "runs_in", RUNS_IN), shownText(body, "browser", MAX_BROWSER), shownText(body, "python", MAX_PYTHON, true),
+    shownText(body, "processor", MAX_PROCESSOR), number(body, "cores", isCount), number(body, "threads", isCount),
+    shownText(body, "gpu", MAX_GPU),
   ];
   const speeds = SPEEDS.map((field, k) => {
     if (k >= REQUIRED_SPEEDS && (body[field] === null || body[field] === undefined)) return null;
@@ -105,8 +123,8 @@ async function addRun(request: Request, env: Env): Promise<Response> {
     return tooMany("runs", SENDS_PER_HOUR);
   }
   // The browser's former run of this version, if any, becomes this one. Its status stays: a hidden run stays hidden.
-  const fields = ["name", "device", "system", "runs_in", "browser", "python", "processor", "cores", "threads", "gpu",
-                  ...SPEEDS, "created"];
+  const fields = ["name", "tag", "device", "system", "runs_in", "browser", "python", "processor", "cores", "threads",
+                  "gpu", ...SPEEDS, "created"];
   const values = [...machine, ...speeds, new Date().toISOString()];
   const id = await env.DB.prepare(
     `INSERT INTO speed_runs (version, owner, ${fields.join(", ")})
