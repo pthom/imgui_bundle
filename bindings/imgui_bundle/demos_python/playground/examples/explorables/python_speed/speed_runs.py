@@ -4,8 +4,8 @@ They live on a server: a Cloudflare Worker with a database (cloudflare/demos_api
 Bundle: src/speed_runs.ts). Its requests run in the background (immapp.start_download): the GUI looks at their
 answers at each frame.
 
-A run is the benchmark's speeds, and what the page can tell of the machine. Nothing else is sent, and nothing
-before the visitor asks for it.
+A run is the benchmark's speeds, what the page can tell of the machine, and a tag if the visitor types one. Nothing
+else is sent, and nothing before the visitor asks for it. In the list, a machine is named from its hardware.
 
 A script can drive the page in a browser, to run the benchmark on a fleet of machines: see Automation.
 """
@@ -26,7 +26,8 @@ from imgui_bundle import __bundle_pyodide__, hello_imgui, immapp
 RUNS_API = "https://imgui-bundle-api.pthomet.workers.dev/speed_runs"
 SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "gpu_speed"]  # of a run
 MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in characters
-MAX_TAG = 10  # a tag: a short word that tells one's runs apart ("pthom", "lab-3"). Letters, digits, "-", "_", "."
+MAX_TAG = 10  # a tag: a short word that tells one's runs apart ("pthom", "lab-3")
+TAG_CHARACTER = r"[A-Za-z0-9._-]"  # what a tag may hold
 
 
 # ======================================================================================================================
@@ -109,8 +110,34 @@ def processor_name() -> str:
     return platform.processor()
 
 
+def short_processor(name: str) -> str:
+    """A processor's name without its maker's wrapping: "13th Gen Intel(R) Core(TM) i5-13400F" is "i5-13400F",
+    "AMD Ryzen 7 5800X 8-Core Processor" is "Ryzen 7 5800X". "" for what only names a family of processors
+    ("aarch64", "Intel64 Family 6 Model 183..."): some systems tell no more."""
+    if re.fullmatch(r"aarch64|arm\w*|x86_64|amd64|i\d86|", name.strip(), re.IGNORECASE) or " Family " in name:
+        return ""
+    name = re.sub(r"\((?:R|TM)\)", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\s*@.*$", "", name)  # its clock: "@ 2.60GHz"
+    name = re.sub(r"\b(?:\d+(?:st|nd|rd|th) Gen|CPU|Processor|\d+-Core)\b", "", name)
+    name = " ".join(name.split())
+    return re.sub(r"^(?:Intel Core (?=i\d)|Intel (?=Core|Xeon|Pentium|Celeron|Atom)|AMD )", "", name)
+
+
+def short_gpu(name: str) -> str:
+    """A GPU's name without its maker's wrapping: "NVIDIA GeForce RTX 4090/PCIe/SSE2" is "RTX 4090", "Adreno (TM)
+    750" is "Adreno 750". A software renderer keeps its own name: "llvmpipe (LLVM 20.1.2, 128 bits)" is "llvmpipe"."""
+    software = re.search(r"SwiftShader|llvmpipe|softpipe", name)  # no card computes
+    if software:
+        return software.group(0)
+    name = re.sub(r"\s*\((?:R|TM)\)", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"/.*$", "", name)  # the card's bus and the processor's instructions: "/PCIe/SSE2"
+    name = re.sub(r"\s*\((?:WDDM|Compat|[^()]*(?:LLVM|DRM)[^()]*)\)", "", name)  # a driver's notes
+    name = " ".join(name.split())
+    return re.sub(r"^(?:Mesa )?(?:NVIDIA GeForce |NVIDIA |GeForce |AMD )?", "", name)
+
+
 def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
-    """What the page can tell of this machine: the columns of a run, but its name and its speeds.
+    """What the page can tell of this machine: the columns of a run, but its name, its tag and its speeds.
     threads: those of the step on all the cores. gpu_renderer: what WebGL, or OpenGL, calls the GPU ("": none)."""
     if __bundle_pyodide__:
         from js import navigator  # type: ignore[import-not-found]
@@ -143,7 +170,8 @@ def machine_text(run: dict[str, Any]) -> str:
 class Run:
     """A run of the list, as the server tells it"""
     id: int
-    name: str
+    name: str  # the machine, as its sender named it. "" for a visitor's run: the page offers a tag only
+    tag: str  # a short word that tells a sender's runs apart ("": none)
     device: str
     system: str
     runs_in: str
@@ -156,9 +184,25 @@ class Run:
     speeds: list[float | None]  # in iterations per second, in the order of SPEEDS (None: a step that did not run)
     created: str  # ISO 8601: the date, then the time
 
+    def hardware_name(self) -> str:
+        """The machine, from what the page read of its hardware. On the desktop, its processor and its GPU:
+        "i5-13400F, RTX 4090". In a browser, which hides the processor, its GPU and its cores: "RTX 4090, 16 cores".
+        Where the processor is also the GPU, it is named once: "Apple M4 Max".
+        Two browsers blur what they tell. Firefox names a family of GPUs, "GTX 980" for an RTX 4090: "or similar"
+        says so. Brave gives a number of cores drawn at random: it is left out."""
+        processor, gpu = short_processor(self.processor), short_gpu(self.gpu)
+        if gpu and self.browser.startswith("Firefox"):
+            gpu += " or similar"
+        parts = [part for part in dict.fromkeys((processor, gpu)) if part] or [f"a {self.device}"]
+        if not processor and not self.browser.startswith("Brave"):
+            parts.append(f"{self.cores} cores")
+        return ", ".join(parts)
+
     def shown_name(self) -> str:
-        """The name that its sender typed, else what the device is: "a phone" """
-        return self.name or f"a {self.device}"
+        """The machine, then the run's tag: "i5-13400F, RTX 4090 · lab-3". The machine is the name that its sender
+        gave (a script that drives a fleet of machines does), else its hardware."""
+        machine = self.name or self.hardware_name()
+        return f"{machine} · {self.tag}" if self.tag else machine
 
     def runs_in_family(self) -> str:
         """Where it ran, without a version: "Chrome", or "Desktop Python" for a run of the desktop"""
@@ -166,13 +210,15 @@ class Run:
 
 
 def run_from_json(d: dict[str, Any]) -> Run:
-    return Run(d["id"], d["name"], d["device"], d["system"], d["runs_in"], d["browser"], d["python"], d["processor"],
-               d["cores"], d["threads"], d["gpu"], [d[speed] for speed in SPEEDS], d["created"])
+    # "tag": a list built by the server before it knew of tags has none
+    return Run(d["id"], d["name"], d.get("tag", ""), d["device"], d["system"], d["runs_in"], d["browser"],
+               d["python"], d["processor"], d["cores"], d["threads"], d["gpu"], [d[speed] for speed in SPEEDS],
+               d["created"])
 
 
 def clean_tag(text: str) -> str:
     """A tag, from what was typed or asked: its characters that a tag may hold, MAX_TAG at most"""
-    return re.sub(r"[^A-Za-z0-9._-]", "", text)[:MAX_TAG]
+    return "".join(re.findall(TAG_CHARACTER, text))[:MAX_TAG]
 
 
 def error_text(download: immapp.Download) -> str:
@@ -207,7 +253,8 @@ class SharedRuns:
         self.version = version
         self.owner = ""  # a random key that tells this browser's run apart, kept across runs. Loaded by start()
         self.own_id: int | None = None  # this browser's run in the list, once sent
-        self.name = ""  # a name for this machine, typed by the visitor: optional
+        self.tag = ""  # typed by the visitor, optional: a short word that tells one's runs apart
+        self.name = ""  # this machine's name, when a script that drives the page gives one (see Automation)
         self.runs: list[Run] = []
         self.loading: immapp.Download | None = None
         self.load_error = ""
@@ -222,16 +269,16 @@ class SharedRuns:
             save_pref("speed_runs_owner", self.owner)
         own_id = load_pref(f"speed_runs_id_{self.version}")
         self.own_id = int(own_id) if own_id.isdigit() else None
-        self.name = load_pref("speed_runs_name")
+        self.tag = clean_tag(load_pref("speed_runs_tag"))
         self.load()
 
     def load(self) -> None:
         self.loading, self.load_error = immapp.start_download(f"{RUNS_API}?version={self.version}"), ""
 
     def send(self, run: dict[str, Any]) -> None:
-        """Sends this machine's run: what machine() tells and the speeds, with the name that was typed"""
-        save_pref("speed_runs_name", self.name)
-        body = run | {"name": self.name.strip(), "version": self.version, "owner": self.owner}
+        """Sends this machine's run: what machine() tells and the speeds, with the tag that was typed"""
+        save_pref("speed_runs_tag", self.tag)
+        body = run | {"name": self.name, "tag": self.tag, "version": self.version, "owner": self.owner}
         self.sending, self.send_error = immapp.start_download(RUNS_API, "POST", body), ""
 
     def poll(self) -> None:
@@ -257,14 +304,15 @@ class Automation:
     The page tells it where things stand, in `window.speedBenchmark`: {state, run, id, error}. state: "running",
     then "done" (run: this machine's run, as it is sent). Its address may ask the page to send the run by itself:
     `?auto=1&tag=lab-3&machine=i5-13400F, RTX 4090`. The state then goes on to "sent" (id: the run's row in the
-    list) or to "error" (error: the server's message). machine: the hardware, which a browser tells only in part.
+    list) or to "error" (error: the server's message). machine: the machine's name in the list. A browser tells
+    its hardware only in part (no processor, a GPU's family), and the script knows it.
 
     Only a driven browser is served: a link must not make a visitor's browser send anything by itself."""
 
     def __init__(self) -> None:
         self.drives = False  # a script drives this browser: the benchmark waits for no click
         self.sends = False  # and its address asks for the run to be sent
-        self.name = ""  # of the run it sends: the hardware and the tag, as its address gives them
+        self.machine, self.tag = "", ""  # of the run it sends, as its address gives them
         self.is_sent = False
         self.told = ""  # the state that the script was last told
         if __bundle_pyodide__:
@@ -272,8 +320,8 @@ class Automation:
             asked = URLSearchParams.new(window.location.search)
             self.drives = bool(getattr(navigator, "webdriver", False))
             self.sends = self.drives and str(asked.get("auto") or "") == "1"
-            machine, tag = str(asked.get("machine") or "").strip(), clean_tag(str(asked.get("tag") or ""))
-            self.name = (f"{machine} ({tag})" if machine and tag else machine or tag)[:MAX_NAME]
+            self.machine = str(asked.get("machine") or "").strip()[:MAX_NAME]
+            self.tag = clean_tag(str(asked.get("tag") or ""))
 
     def follow(self, runs: "SharedRuns", run: dict[str, Any] | None) -> None:
         """At each frame. run: this machine's run, once the benchmark is done. Sends it, once, when the address
@@ -283,7 +331,7 @@ class Automation:
         state = "running" if run is None else "done"
         if run is not None and self.sends:
             if not self.is_sent:
-                runs.name, self.is_sent = self.name, True
+                runs.name, runs.tag, self.is_sent = self.machine, self.tag, True
                 runs.send(run)
             elif runs.sending is None:
                 state = "error" if runs.send_error else "sent"

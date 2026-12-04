@@ -881,7 +881,7 @@ class RunsLook:
     picked in the table"""
     lines: bool = False  # the plot draws a line per machine. Else a dot per machine and per step
     linear: bool = False  # the plot's scale. Log at the start: the speeds span six decades
-    search: str = ""  # the runs to show: those whose name holds this text ("": all of them)
+    search: str = ""  # the runs to show: those whose machine or tag holds this text ("": all of them)
     device: int = 0  # in DEVICE_FILTERS
     runs_in: str = ""  # a browser's name, or "Desktop Python" ("": all of them)
     system: str = ""  # "": all of them
@@ -1513,16 +1513,27 @@ def best_run(i: int) -> None:
                        f"**{seconds_text(best)}**: {speed_text(speed)} iterations per second.")
 
 
+def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
+    """The callback of the tag's text input, for each character typed and at each frame: it keeps the characters
+    that a tag may hold, and no more of them than a tag's length"""
+    if typed.event_flag == imgui.InputTextFlags_.callback_char_filter:
+        return 0 if speed_runs.clean_tag(chr(typed.event_char)) else 1  # 1 drops the character
+    if typed.buf_text_len > speed_runs.MAX_TAG:
+        typed.delete_chars(speed_runs.MAX_TAG, typed.buf_text_len - speed_runs.MAX_TAG)
+    return 0
+
+
 def own_run_box(own: dict[str, Any] | None) -> None:
-    """This machine's run: what the page tells of the machine, a name for it, and the button that shares it"""
+    """This machine's run: what the page tells of the machine, an optional tag, and the button that shares it"""
     with tinted_box("own run"):
         if own is None:
             rich_md.render("*Your run.* The benchmark is still running.")
             return
         rich_md.render(f"*Your run.* {speed_runs.machine_text(own)}")
-        imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(24)))
-        _, name = imgui.input_text_with_hint("##name", "a name for this machine (optional)", RUNS.name)
-        RUNS.name = name[:speed_runs.MAX_NAME]
+        imgui.set_next_item_width(em_size(9))
+        flags = imgui.InputTextFlags_.callback_char_filter | imgui.InputTextFlags_.callback_always
+        _, RUNS.tag = imgui.input_text_with_hint("##tag", "a tag (optional)", RUNS.tag, flags, keep_tag_characters)
+        dimmed_text(f"In the list: {own_as_run(own).shown_name()}")  # plain text: a tag may hold markdown's signs
         imgui.begin_disabled(RUNS.sending is not None)
         if accent_button("Send my results"):
             RUNS.send(own)
@@ -1536,8 +1547,8 @@ def own_run_box(own: dict[str, Any] | None) -> None:
             imgui.text("Shared. Send again to replace it.")
         else:
             imgui.text("")
-        dimmed_text("What is sent: the speeds, the line above, and the name. Nothing leaves this machine before "
-                    "your click.")
+        dimmed_text("What is sent: the speeds, the first line above, and the tag. Nothing leaves this machine "
+                    "before your click.")
 
 
 def choice_combo(str_id: str, all_label: str, choices: list[str], current: str) -> str:
@@ -1640,7 +1651,7 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
 
 def own_as_run(own: dict[str, Any]) -> speed_runs.Run:
     """This machine's run as a row of the table, where it comes first, shared or not"""
-    return speed_runs.run_from_json(own | {"id": 0, "name": RUNS.name, "created": ""})
+    return speed_runs.run_from_json(own | {"id": 0, "name": RUNS.name, "tag": RUNS.tag, "created": ""})
 
 
 def fitting(text: str, width: float) -> str:
