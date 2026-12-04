@@ -965,7 +965,6 @@ TURN: CardTurn | None = None  # None: every card shows its front
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
 band_height = 0.0  # the band's height at the last frame: the cards get the rest
 card_boxes: dict[int, tuple[ImVec2, ImVec2]] = {}  # the cards' frames at this frame, on the screen
-over_a_card = False  # at this frame, the pointer is on a card
 
 
 def seconds_text(seconds: float) -> str:
@@ -1187,24 +1186,31 @@ def card(i: int, look: CardLook) -> None:
     card_frame(i)
 
 
-def clicked() -> bool:
-    """The button was released where it was pressed. On a phone, a swipe that starts on a card scrolls the page."""
-    dragged = imgui.get_mouse_drag_delta(0)
-    return imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0
+def area_button(str_id: str, top_left: ImVec2, bottom_right: ImVec2, under_other_items: bool = False) -> bool:
+    """A rectangle of the window as a button, with nothing drawn: whether it was clicked. Under the pointer, the
+    cursor is a hand. under_other_items: the items drawn after it, over it, keep their own clicks.
+    A real button, not a test of the mouse: on a touch screen, the touch layer first decides whether a finger taps or
+    swipes, then replays a tap for the widgets. A test of the mouse would see the tap twice, and a swipe as a click."""
+    box, button_id = imgui.internal.ImRect(top_left, bottom_right), imgui.get_id(str_id)
+    if under_other_items:
+        imgui.set_next_item_allow_overlap()
+    if not imgui.internal.item_add(box, button_id):
+        return False  # out of view
+    was_clicked, hovered, _ = imgui.internal.button_behavior(box, button_id, False, False)
+    if hovered:
+        imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
+    return was_clicked
 
 
 def card_frame(i: int) -> None:
     """The frame of the card just drawn, lighter under the mouse. A click on the card turns it over."""
-    global TURN, over_a_card
+    global TURN
     pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
     top_left, bottom_right = imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad
     card_boxes[i] = (top_left, bottom_right)
-    hovered = imgui.is_window_hovered() and imgui.is_mouse_hovering_rect(top_left, bottom_right)
-    if hovered:
-        over_a_card = True
-        imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
-        if clicked():
-            TURN = CardTurn(i)
+    if area_button(f"card {i}", top_left, bottom_right):
+        TURN = CardTurn(i)
+    hovered = imgui.is_item_hovered()
     color = imgui.get_color_u32(imgui.Col_.text, 0.6) if hovered else imgui.get_color_u32(imgui.Col_.border)
     imgui.get_window_draw_list().add_rect(top_left, bottom_right, color, em_size(0.4))
 
@@ -1212,8 +1218,7 @@ def card_frame(i: int) -> None:
 def card_back(turn: CardTurn) -> None:
     """The back of the turned card: its step in short, and the button that opens its full text. It is a window of its
     own, over the card. A note that needs more room than the card gets a wider back, over the neighbors, which step
-    back behind a veil. The first frames measure the note, unseen. A click on the back, or beside the cards, turns
-    the card over again."""
+    back behind a veil. The first frames measure the note, unseen. A click on the back turns the card over again."""
     global TURN
     step, (card_min, card_max) = STEPS[turn.step], card_boxes[turn.step]
     card_size, boxes = card_max - card_min, list(card_boxes.values())
@@ -1250,21 +1255,21 @@ def card_back(turn: CardTurn) -> None:
              | imgui.WindowFlags_.no_saved_settings | imgui.WindowFlags_.no_focus_on_appearing
              | imgui.WindowFlags_.no_nav)
     imgui.begin("##the back of a card", None, flags)
+    turns_over = area_button("back", imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size(),
+                             under_other_items=True)
     imgui.text(step.name)
     cross = icons_fontawesome_6.ICON_FA_XMARK  # at the right of the name: a click turns the card over again
     imgui.same_line(imgui.get_content_region_avail().x + padding - imgui.calc_text_size(cross).x)
     imgui.text_disabled(cross)
     imgui.push_font(None, imgui.get_font_size() * BACK_FONT)
-    rich_md.push_selectable_text(False)  # the back is a button: a click on its text turns the card over again
+    rich_md.push_selectable_text(False)  # the back is a button: its text takes no click
     rich_md.render_this_file(f"{step.section} in short")
     rich_md.pop_selectable_text()
     imgui.pop_font()
     # The button sits at the bottom of a back that is taller than its note
     imgui.set_cursor_pos_y(max(imgui.get_cursor_pos_y(), card_size.y - imgui.get_frame_height() - padding))
     reads_on = imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works")
-    hovered, turn.height = imgui.is_window_hovered(), imgui.get_window_size().y
-    if hovered:
-        imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
+    turn.height = imgui.get_window_size().y
     imgui.end()
     imgui.pop_style_color(2)
     imgui.pop_style_var(4)
@@ -1274,8 +1279,7 @@ def card_back(turn: CardTurn) -> None:
         turn.grows = turn.height > card_size.y + 1
     if reads_on:
         READING.open(step=turn.step)
-        TURN = None
-    elif clicked() and (hovered or not over_a_card):
+    if reads_on or turns_over:
         TURN = None
 
 
@@ -2114,8 +2118,7 @@ def home(wide: bool) -> None:
 
 def gui() -> None:
     """Home, or the page to read that covers it. The race goes on behind a page."""
-    global draw_seconds, over_a_card
-    over_a_card = False
+    global draw_seconds
     if GPU is None and not GPU_ERROR:
         make_gpu()
     if not RUNS.owner:
