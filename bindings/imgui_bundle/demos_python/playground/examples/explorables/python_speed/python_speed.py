@@ -48,19 +48,33 @@ code. **Play with the band** under the cards: it runs all the steps again, at an
 """
 
 r"""::md Info in short
-* *What it is.* A benchmark of your machine and of your browser. One picture of the Mandelbrot set, computed in
-  plain Python, with NumPy, in JavaScript, in C++ and on the GPU.
-* *A Python program runs this page.* It draws it, starts each step and times it. In a browser, it runs on
-  [Pyodide](https://pyodide.org), with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle).
-* *Only the loop changes hands.* Python hands it to JavaScript, to C++ compiled to WebAssembly, to Web Workers, or
-  to the GPU through WebGL.
-* *Are the numbers real?* Each step runs in its own engine, as it would in a plain web page. Python only waits for
-  its answer.
+* *A benchmark of your machine and your browser.* One simple but heavy task, drawing the
+  [Mandelbrot set](https://www.youtube.com/watch?v=NGMRB4O922I): in plain Python first, then sped up six ways.
+* *A Python program runs this page.* It runs in your browser, thanks to [Pyodide](https://pyodide.org) and
+  [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). It starts each step and times it.
+* *Only the loop changes hands.* Python hands it to NumPy, to JavaScript, to C++ compiled to WebAssembly, to Web
+  Workers for all the cores, or to the GPU through WebGL.
+* *Are the numbers fair?* Each engine runs the loop as it would for a plain web page. Python only starts it and
+  waits for the answer.
+"""
+
+r"""::md Info in short, in the app
+* *A benchmark of your machine.* One simple but heavy task, drawing the
+  [Mandelbrot set](https://www.youtube.com/watch?v=NGMRB4O922I): in plain Python first, then sped up five ways.
+* *A Python program runs this app.* It is built with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle),
+  and also runs in a browser. It starts each step and times it.
+* *Only the loop changes hands.* Python hands it to NumPy, to C++ through `ctypes`, to Python threads for all the
+  cores, or to the GPU through OpenGL.
+* *Do threads help Python?* Multithreading in pure Python does not speed up CPU-bound tasks (see the
+  [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock)). However, native code called by
+  Python can use multithreading at full speed (see the card "C++ N threads").
 """
 
 r"""::md Welcome
 Python is the glue. It draws this page, starts each step and times it. Only the loop over the pixels changes
 hands, from the interpreter to your GPU.
+
+New to the Mandelbrot set? [Take its guided tour](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines).
 
 ##### What the first runs told us
 * **Firefox runs this Python about three times slower than Safari**, on the same machine. Each browser has its own
@@ -205,13 +219,14 @@ TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
 BADGE_EM = 1.25  # the diameter of the (i) on a card's front, in em
 TURN_SECONDS = 0.5  # a card turns over in this long
-TURNED_EM = (26.0, 27.0)  # the width and the height of a turned card, in em: room for its note. A small window: less
+TURNED_EM = (26.0, 30.0)  # the width and the height of a turned card, in em: room for its note. A small window: less
 EYE = 3.0  # how far the eye is from a card that turns, in widths of the card: closer, its far side shrinks more
 VEIL = 0.6  # behind a turned card, the other cards fade this far into the window's background
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
 INFO_TITLE_FONT = 1.25  # the info card's title, in multiples of the text's (less on a small card)
+INFO_PICTURE = 0.22  # on the info card's ground, the benchmark's picture: this opaque
 STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
@@ -224,8 +239,8 @@ UNIT_COLORS = {"M": ((0.26, 0.59, 0.98), (0.18, 0.50, 0.88)), "G": ((0.82, 0.55,
 BAR_SPEEDS = (1e6, 1e13)  # the log scale of the bars under the speeds, the same for every column: 1 M to 10 T
 BAR_EM = 0.3  # the thickness of such a bar, in em of the table's font
 SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in em of its font
-SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ max", "GPU"]  # of a shared run's speeds
-SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Max", "GPU"]  # where the columns are too narrow for them
+SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ tuned", "GPU"]  # of a shared run's speeds
+SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Tuned", "GPU"]  # where the columns are too narrow for them
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
@@ -489,7 +504,7 @@ r"""::md Max
 ::code
 """
 def max_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
-    """C++ at its max: all the cores, and the C++ function that computes 8 pixels together"""
+    """The C++, tuned: all the cores, and the C++ function that computes several pixels together"""
     on_all_cores = workers_step if IN_BROWSER else threads_step
     yield from on_all_cores(iterations, last_abs_z, max_iter, lanes=True)
 # ::endcode
@@ -719,9 +734,9 @@ def parallel_step() -> Step:
 
 
 def max_cpp_step() -> Step:
-    """The C++ at its max: all the cores, and its loop written for the processor (mandelbrot_lanes)"""
+    """The C++, tuned: all the cores, and its loop written for the processor (mandelbrot_lanes)"""
     own_time = (lambda: float(WORKERS.job.seconds())) if IN_BROWSER else None
-    return Step("C++, at its max", max_step, "Max", needs_cpp=True, own_time=own_time)
+    return Step("C++ tuned", max_step, "Max", needs_cpp=True, own_time=own_time)
 
 
 def python_sample(result: "Result", max_iter: int) -> Progress:
@@ -1045,6 +1060,7 @@ band_height = 0.0  # the band's height at the last frame: the cards get the rest
 card_boxes: dict[int, Box] = {}  # the cards' frames at this frame
 card_look: "CardLook | None" = None  # and what the cards share, at this frame (None: no card drawn yet)
 step_card_height = 0.0  # the height of a step's card, at the last frame: the info card takes the same
+info_box: Box | None = None  # the info card's frame, at the last frame
 
 
 def seconds_text(seconds: float) -> str:
@@ -1287,18 +1303,18 @@ def card_face(i: int, look: CardLook, in_turned_card: bool = False) -> None:
 
 
 def info_face(look: CardLook) -> None:
-    """The info card's front, as large as a step's card: what the page is, in a title and a line, and the (i) that
-    says it turns. A small card has a smaller title, and no line: it would be too small to read."""
-    ways = {6: "six", 7: "seven"}.get(len(STEPS), str(len(STEPS)))
-    title_font = float(np.clip(look.width / em_size(11), 0.8 / INFO_TITLE_FONT, 1.0)) * INFO_TITLE_FONT
-    with imgui_ctx.begin_vertical("info card", ImVec2(look.width, step_card_height)):
+    """The info card's front, as large as a step's card: a title, a line under it where the card has room, and the
+    (i) that says it turns"""
+    ways = {5: "Five", 6: "Six"}.get(len(STEPS) - 1, str(len(STEPS) - 1))  # the steps after plain Python
+    title_font = float(np.clip(look.width / em_size(7), 0.8 / INFO_TITLE_FONT, 1.0)) * INFO_TITLE_FONT
+    with imgui_ctx.begin_vertical("info card", ImVec2(look.width, step_card_height), 0.0):  # its texts at the left
         imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + look.width)
         imgui.push_font(None, em_size(title_font))
-        imgui.text(f"One loop, {ways} ways to run it")
+        imgui.text("What's this?")
         imgui.pop_font()
-        if look.width >= em_size(11):
+        if look.width >= em_size(7):
             imgui.push_font(None, em_size(0.9))
-            dimmed_text("From the Python interpreter to your GPU. Python starts each step, and times it.")
+            imgui.text(f"{ways} ways to speed up a hot loop")
             imgui.pop_font()
         imgui.pop_text_wrap_pos()
         imgui.spring(1)
@@ -1307,14 +1323,30 @@ def info_face(look: CardLook) -> None:
             info_mark()
 
 
+def info_ground(box: Box) -> None:
+    """The info card's ground, in a box of the current window: a tint of the accent color, and the benchmark's
+    picture, faint. It sets the card apart from the steps' cards, and keeps it in the family."""
+    draw, rounding = imgui.get_window_draw_list(), em_size(0.4)
+    tint = mix(imgui.get_style_color_vec4(imgui.Col_.window_bg), ImVec4(*ACCENT), FACTS_TINT)
+    draw.add_rect_filled(box[0], box[1], imgui.get_color_u32(tint), rounding)
+    if GPU is not None:  # the GPU step's picture, cut at its sides to the card's shape
+        size = box[1] - box[0]
+        shown = min(1.0, (size.x / size.y) / (WIDTH / HEIGHT))  # the share of the picture's width that shows
+        draw.add_image_rounded(imgui.ImTextureRef(GPU.texture_id), box[0], box[1], ImVec2(0.5 - shown / 2, 0.0),
+                               ImVec2(0.5 + shown / 2, 1.0), imgui.get_color_u32((1.0, 1.0, 1.0, INFO_PICTURE)),
+                               rounding)
+
+
 def card(i: int, look: CardLook) -> None:
     """A card, in its place among the others: a step's, or the info card. It is a button: a click turns it over. The
     card that is turned left its place: its frame stays there, empty."""
-    global step_card_height
+    global step_card_height, info_box
     left_its_place = TURN is not None and TURN.step == i
     # With no alpha, the card takes its room and draws nothing
     imgui.push_style_var(imgui.StyleVar_.alpha, 0.0 if left_its_place else imgui.get_style().alpha)
     if i == INFO_CARD:
+        if info_box is not None:
+            info_ground(info_box)  # under its texts: at its place of the frame before, known only once it is drawn
         info_face(look)
     else:
         card_face(i, look)
@@ -1322,6 +1354,8 @@ def card(i: int, look: CardLook) -> None:
     imgui.pop_style_var()
     pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
     card_boxes[i] = (imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad)
+    if i == INFO_CARD:
+        info_box = card_boxes[i]
 
 
 def area_button(str_id: str, top_left: ImVec2, bottom_right: ImVec2, under_other_items: bool = False) -> bool:
@@ -1390,9 +1424,15 @@ def turn_drawing(drawn_in: Box, shown_in: Box, angle: float) -> None:
     positions[:, 1] = shown_center.y + down * size * shown_size.y
 
 
-def card_back(name: str, section: str, height: float) -> None:
-    """A card's back, in a window of this height: a name, and a note (a ::md section of this file). It leaves the
-    cursor at the bottom, where the back's buttons go."""
+@cache
+def section_text(section: str) -> str:
+    """A ::md section of this file, as markdown"""
+    return rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
+
+
+def card_back(name: str, note: str, height: float) -> None:
+    """A card's back, in a window of this height: a name, and a note, in markdown. It leaves the cursor at the
+    bottom, where the back's buttons go."""
     imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
     imgui.text(name)
     imgui.pop_font()
@@ -1401,7 +1441,7 @@ def card_back(name: str, section: str, height: float) -> None:
     imgui.text_disabled(cross)
     imgui.spacing()
     rich_md.push_selectable_text(False)  # the back is a button: its text takes no click
-    rich_md.render_this_file(section)
+    rich_md.render(note)
     rich_md.pop_selectable_text()
     bottom = height - imgui.get_frame_height() - imgui.get_style().window_padding.y
     imgui.set_cursor_pos_y(max(imgui.get_cursor_pos_y(), bottom))
@@ -1409,14 +1449,20 @@ def card_back(name: str, section: str, height: float) -> None:
 
 def step_back(i: int, height: float) -> None:
     """The back of a step's card: its note, and the button that opens its full text"""
-    card_back(STEPS[i].name, f"{STEPS[i].section} in short", height)
+    card_back(STEPS[i].name, section_text(f"{STEPS[i].section} in short"), height)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works"):
         READING.open(step=i)
 
 
 def info_back(height: float) -> None:
-    """The info card's back: what the page is, in a few points, and the ways to About and to the demo's files"""
-    card_back("What is this page?", "Info in short", height)
+    """The info card's back: what the page is, in a few points, and the ways to About and to the demo's files. A
+    browser and the desktop app each have their note."""
+    if IN_BROWSER:
+        card_back("What is this page?", section_text("Info in short"), height)
+    else:  # its note names the threads' card as its own title does: with this machine's count
+        threads_card = next(step.name for step in STEPS if step.section == "Threads")
+        note = section_text("Info in short, in the app").replace("C++ N threads", threads_card)
+        card_back("What is this app?", note, height)
     nav_buttons()
 
 
@@ -1486,6 +1532,7 @@ def turned_card(turn: CardTurn, in_place: bool) -> None:
         back, height = info_back if is_info else partial(step_back, turn.step), drawn_in[1].y - drawn_in[0].y
         back(height)
     elif is_info:
+        info_ground(drawn_in)
         info_face(card_look)
     else:
         card_face(turn.step, card_look, in_turned_card=True)
@@ -1768,7 +1815,7 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
         ticks = [10.0 ** power for power in range(6, 14)]
         implot.setup_axis_scale(implot.ImAxis_.y1, implot.Scale_.log10)
         implot.setup_axis_limits(implot.ImAxis_.y1, PLOT_SPEEDS[0], PLOT_SPEEDS[1], implot.Cond_.always)
-    names = ["Python" if has_room else "Py", "NumPy", "JS", "C++", "Threads" if has_room else "Thr.", "Max", "GPU"]
+    names = ["Python" if has_room else "Py", "NumPy", "JS", "C++", "Threads" if has_room else "Thr.", "Tuned", "GPU"]
     assert len(names) == len(steps)  # ImPlot reads a name per tick, and does not check that it has one
     implot.setup_axis_ticks(implot.ImAxis_.x1, steps.tolist(), names, False)
     implot.setup_axis_ticks(implot.ImAxis_.y1, ticks,
