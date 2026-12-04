@@ -2,8 +2,8 @@
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on
 all the cores, on the GPU and, in a browser, in JavaScript. Each card shows how many times faster than Python its
-step is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs
-the steps again, at another limit of iterations.
+step is, and its speed. Click a card: it turns over and tells how its step works, in short, and a button opens the
+full text with its code. The band under the cards runs the steps again, at another limit of iterations.
 
 One Python program runs everything: it draws the interface, starts each step and times it. Only the loop over the
 pixels changes hands.
@@ -24,7 +24,7 @@ The GPU step is a shader (speed_shader.py): WebGL runs it in a browser (speed_we
 (speed_opengl.py, which needs PyOpenGL: pip install PyOpenGL).
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
-shown beside the cards, next to the code they explain.
+of the cards and of the pages they open, next to the code they explain.
 """
 
 r"""::md Intro
@@ -46,8 +46,8 @@ In a browser, the program runs on [Pyodide](https://pyodide.org), which is Pytho
 interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can edit it and run it in the
 [playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed).
 
-**Click a card** to read how its step works, with its code. Its (i) says it in short. **Play with the band** under
-the cards: it runs all the steps again, at another limit of iterations.
+**Click a card**: it turns over, and tells how its step works, in short. Its button opens the full text, with the
+code. **Play with the band** under the cards: it runs all the steps again, at another limit of iterations.
 """
 
 r"""::md About
@@ -124,6 +124,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
@@ -148,14 +149,17 @@ GPU_MAX_SECONDS = 3.0  # the GPU step goes on while its time gets better, this l
 CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
-SCROLL_SECONDS = 0.3  # on a narrow window, the page glides to a step's text, and back, in about this long
-WIDE_EM = 56  # a window at least this wide, in em, shows the panel beside the cards. A narrower one: under them
+WIDE_EM = 56  # a window at least this wide, in em, shows the comparison beside the cards. A narrower one: under them
 CARDS_SHARE = 0.56  # the cards' share of a wide window's width
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
-HELP_WIDTH_EM = 28  # the width of the note that an (i) badge shows, in em (less on a narrower screen)
-BADGE_EM = 1.25  # the diameter of an (i) badge, in em
-BADGE_REACH_EM = 0.75  # a badge takes the clicks this far around it, in em: a finger is wider than a pointer
+BADGE_EM = 1.25  # the diameter of the (i) on a card's front, in em
+BACK_FONT = 0.9  # the font of the note on a card's back, as a share of the page's
+BACK_GROWN_EM = 22  # the width, in em, of a back whose note needs more room than its card: it covers the neighbors
+FADE_SECONDS = 0.12  # a card's back fades in for this long
+PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
+PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
+STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
 RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: nine columns are wide
@@ -173,7 +177,7 @@ SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that
 CARD_GAP_EM = 1.2  # between two cards, in em
 CARD_PAD_EM = 0.4  # between a card and its frame, in em
 BAND_CONTRAST = 0.1  # the band's background: the window's, this far towards the text's color
-SHEET_CONTRAST = 0.05  # the sheet under the panel's texts: the same, a little: it sets them apart from the cards
+SHEET_CONTRAST = 0.05  # the sheet under the comparison: the same, a little: it sets it apart from the cards
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16 (2 would do, 16 gives smoother colors)
 PALETTE = [(0.0, (0, 7, 100)), (0.16, (32, 107, 203)), (0.42, (237, 255, 255)), (0.64, (255, 170, 0)),
            (0.86, (0, 2, 0)), (1.0, (0, 7, 100))]  # the colors of the pixels that escape: a cycle, from 0 to 1
@@ -808,11 +812,13 @@ def own_run() -> dict[str, Any] | None:
 
 
 # ======================================================================================================================
-#    The GUI: a title, the steps as cards, a band of controls, and a panel with the text of the selected card
+#    The GUI. Home: a title, the steps as cards, a band of controls, and the comparison with other machines.
+#    A page to read covers home: the text of a step with its code, About, or the demo's files.
 # ======================================================================================================================
 TITLE_LINES = ["How fast can Python", "and your computer be?"]  # the title, as a narrow window shows it
 TITLE = " ".join(TITLE_LINES)
 SUBTITLE = "An impromptu benchmark"
+CODE_LABEL = f"{icons_fontawesome_6.ICON_FA_CODE}  Code"  # the button that opens the demo's files
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
               "examples/explorables/python_speed")
@@ -821,24 +827,43 @@ SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py",
 
 
 @dataclass
-class Panel:
-    """What the panel shows: the shared runs (at the start), About, the text of the selected card's step, or one of
-    the demo's files"""
-    step: int | None = None  # the step of the selected card (None: another view)
+class Reading:
+    """The page to read that covers the window: the text of a step with its code, About, or one of the demo's
+    files. None of them: home, the cards with the comparison."""
+    step: int | None = None  # the step whose text shows (None: another page, or home)
     file: str = ""  # the file shown ("": none)
     about: bool = False
-    moved: bool = False  # it changed since the last frame: it shows from its top
+    just_opened: bool = False  # it changed since the last frame: it shows from its top
 
-    def show(self, step: int | None = None, file: str = "", about: bool = False) -> None:
-        """Without an argument: the shared runs"""
-        self.step, self.file, self.about, self.moved = step, file, about, True
+    def open(self, step: int | None = None, file: str = "", about: bool = False) -> None:
+        self.step, self.file, self.about, self.just_opened = step, file, about, True
+
+    def close(self) -> None:
+        """Back to home"""
+        self.open()
+
+    def is_open(self) -> bool:
+        return self.step is not None or bool(self.file) or self.about
 
 
-PANEL = Panel()
+@dataclass
+class CardTurn:
+    """The card that shows its back, and what its back keeps from one frame to the next"""
+    step: int
+    frames: int = 0  # drawn so far. The first ones measure the note, unseen: see card_back()
+    grows: bool = False  # the note needs more room than the card: the back is wider, over its neighbors
+    height: float = 0.0  # of the back, at the last frame
+    shown_at: float = 0.0  # time.perf_counter() when the back showed: it fades in
+
+
+MEASURE_FRAMES = 4  # a card's back is drawn unseen this many times: Dear ImGui sizes a window from the frame before
+UNSEEN_ALPHA = 0.001  # too faint to show. Not 0: Dear ImGui skips the content of a window drawn with no alpha at all
+READING = Reading()
+TURN: CardTurn | None = None  # None: every card shows its front
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
 band_height = 0.0  # the band's height at the last frame: the cards get the rest
-scroll_target: float | None = None  # on a narrow window: where the page glides to (None: it stays)
-over_badge = False  # at this frame, the pointer is near an (i) badge: its click is the badge's, not the card's
+card_boxes: dict[int, tuple[ImVec2, ImVec2]] = {}  # the cards' frames at this frame, on the screen
+over_a_card = False  # at this frame, the pointer is on a card
 
 
 def seconds_text(seconds: float) -> str:
@@ -885,47 +910,16 @@ def dimmed_text(text: str) -> None:
     imgui.pop_style_color()
 
 
-@contextmanager
-def info_badge(str_id: str) -> Iterator[bool]:
-    """An (i) on a disc, which shows a note: `with info_badge(str_id) as shown:`, then draw the note when `shown`
-    is true. With a mouse, the note shows while the pointer is near the disc, and a click pins it. On a touch
-    screen, a tap opens it. The disc takes the clicks around it too: a finger is wider than a pointer."""
-    global over_badge
-    diameter, reach = em_size(BADGE_EM), ImVec2(em_size(BADGE_REACH_EM), em_size(BADGE_REACH_EM))
+def info_mark() -> None:
+    """An (i) on a disc: on a card's front, the sign that the card holds more. The whole card takes the click."""
+    diameter = em_size(BADGE_EM)
     imgui.dummy(ImVec2(diameter, diameter))
-    top_left, bottom_right = imgui.get_item_rect_min(), imgui.get_item_rect_max()
-    near = imgui.is_window_hovered() and imgui.is_mouse_hovering_rect(top_left - reach, bottom_right + reach)
-    over_badge = over_badge or near
-    imgui.push_id(str_id)
-    dragged = imgui.get_mouse_drag_delta(0)  # on a phone, a swipe that starts on a badge scrolls the page
-    if near and imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0:
-        imgui.open_popup("##note")
-    pinned = imgui.is_popup_open("##note")
-
-    draw, center = imgui.get_window_draw_list(), (top_left + bottom_right) * 0.5
-    disc, white = (*ACCENT[:3], 1.0 if near or pinned else 0.8), imgui.get_color_u32((1.0, 1.0, 1.0, 1.0))
-    draw.add_circle_filled(center, diameter / 2, imgui.get_color_u32(disc))
+    draw, center = imgui.get_window_draw_list(), (imgui.get_item_rect_min() + imgui.get_item_rect_max()) * 0.5
+    white = imgui.get_color_u32((1.0, 1.0, 1.0, 1.0))
+    draw.add_circle_filled(center, diameter / 2, imgui.get_color_u32(ACCENT))
     draw.add_circle_filled((center.x, center.y - 0.24 * diameter), 0.085 * diameter, white)  # the dot of the i
     draw.add_rect_filled((center.x - 0.075 * diameter, center.y - 0.08 * diameter),
                          (center.x + 0.075 * diameter, center.y + 0.3 * diameter), white, 0.075 * diameter)
-
-    # The note's window: opaque, HELP_WIDTH_EM wide (less on a narrow screen). A long note scrolls in its popup
-    screen, background = imgui.get_main_viewport().size, imgui.get_style_color_vec4(imgui.Col_.popup_bg)
-    width = min(em_size(HELP_WIDTH_EM), screen.x - em_size(2))
-    imgui.push_style_color(imgui.Col_.popup_bg, ImVec4(background.x, background.y, background.z, 1.0))
-    with_mouse = imgui.get_io().mouse_source == imgui.MouseSource.mouse  # a finger has no hover: only its tap
-    shown, end = False, imgui.end_popup
-    if pinned or (near and with_mouse):
-        imgui.set_next_window_size_constraints(ImVec2(width, 0), ImVec2(width, 0.6 * screen.y))
-        shown = imgui.begin_popup("##note") if pinned else imgui.begin_tooltip()
-        end = imgui.end_popup if pinned else imgui.end_tooltip
-    try:
-        yield shown
-    finally:
-        if shown:
-            end()
-        imgui.pop_style_color()
-        imgui.pop_id()
 
 
 def accent_button(label: str) -> bool:
@@ -938,12 +932,31 @@ def accent_button(label: str) -> bool:
     return clicked
 
 
-def title() -> None:
-    """The title and the subtitle, whose (i) tells what the page is. A window too narrow for the title in a large
-    font shows it on two lines."""
-    def fit(text: str) -> float:  # the font that fills the width with this text, in multiples of the text's font
-        return imgui.get_content_region_avail().x / imgui.calc_text_size(text).x
+def nav_buttons() -> None:
+    """The two pages that no card opens: About, and the demo's files"""
+    if imgui.button("About"):
+        READING.open(about=True)
+    imgui.same_line()
+    if imgui.button(CODE_LABEL):
+        READING.open(file=SOURCES[0])
 
+
+def title(nav_beside: bool) -> None:
+    """The title and the subtitle. A window too narrow for the title in a large font shows it on two lines.
+    nav_beside: About and Code at the right of the title's line, on a wide window (a narrow one has them in the band)."""
+    style, available = imgui.get_style(), imgui.get_content_region_avail().x
+    nav_width = (imgui.calc_text_size("About").x + imgui.calc_text_size(CODE_LABEL).x + 4 * style.frame_padding.x
+                 + style.item_spacing.x)
+    room = available - (nav_width + em_size(1) if nav_beside else 0)
+
+    def fit(text: str) -> float:  # the font that fills the room with this text, in multiples of the text's font
+        return room / imgui.calc_text_size(text).x
+
+    if nav_beside:
+        start = imgui.get_cursor_pos()
+        imgui.set_cursor_pos_x(start.x + available - nav_width)
+        nav_buttons()
+        imgui.set_cursor_pos(start)
     on_one_line = fit(TITLE) >= NARROW_TITLE_FONT
     lines = [TITLE] if on_one_line else TITLE_LINES
     largest = TITLE_FONT if on_one_line else NARROW_TITLE_FONT
@@ -952,10 +965,6 @@ def title() -> None:
         imgui.text(line)
     imgui.pop_font()
     dimmed_text(SUBTITLE)
-    imgui.same_line()
-    with info_badge("what is this page") as shown:
-        if shown:
-            rich_md.render_this_file("Intro")
     imgui.spacing()
 
 
@@ -1007,8 +1016,8 @@ def play_text(play: Race, i: int, look: CardLook) -> str:
 
 
 def speedup_line(text: str, i: int, look: CardLook, alpha: float) -> None:
-    """A card's speedup, in a large font, the story of the demo. At its right end, the card's (i): the step in
-    short (its "... in short" section). The speedup is drawn smaller where the two are wider than the picture."""
+    """A card's speedup, in a large font, the story of the demo. At its right end, an (i): the card holds more,
+    on its back. The speedup is drawn smaller where the two are wider than the picture."""
     font = em_size(float(speedup_font(look.width)))
     imgui.push_font(None, font)
     text_width = imgui.calc_text_size(text).x
@@ -1023,9 +1032,7 @@ def speedup_line(text: str, i: int, look: CardLook, alpha: float) -> None:
         imgui.pop_style_var()  # the (i) stays bright on a card that waits
         imgui.pop_font()
         imgui.spring(1)
-        with info_badge(f"in short {i}") as shown:
-            if shown:
-                rich_md.render_this_file(f"{STEPS[i].section} in short")
+        info_mark()
 
 
 def play_line(text: str, i: int, look: CardLook) -> None:
@@ -1041,8 +1048,7 @@ def play_line(text: str, i: int, look: CardLook) -> None:
 
 def card(i: int, look: CardLook) -> None:
     """A step's card: its name, its picture, then the benchmark's figures: its speedup, with the card's (i), and
-    its speed. During a play, one more line gives the play's. The card is a button: the panel shows the text of
-    the selected one."""
+    its speed. During a play, one more line gives the play's. The card is a button: a click turns it over."""
     step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
     result, width = shown.results[i], look.width
     computing = shown.running() == i and result.best is None
@@ -1075,23 +1081,96 @@ def card(i: int, look: CardLook) -> None:
     card_frame(i)
 
 
+def clicked() -> bool:
+    """The button was released where it was pressed. On a phone, a swipe that starts on a card scrolls the page."""
+    dragged = imgui.get_mouse_drag_delta(0)
+    return imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0
+
+
 def card_frame(i: int) -> None:
-    """The frame of the card just drawn: in the accent color when it is selected, lighter under the mouse.
-    A click on the card selects it."""
+    """The frame of the card just drawn, lighter under the mouse. A click on the card turns it over."""
+    global TURN, over_a_card
     pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
     top_left, bottom_right = imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad
+    card_boxes[i] = (top_left, bottom_right)
     hovered = imgui.is_window_hovered() and imgui.is_mouse_hovering_rect(top_left, bottom_right)
-    if hovered and not over_badge:  # not near the card's (i): that click is the badge's
+    if hovered:
+        over_a_card = True
         imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
-        dragged = imgui.get_mouse_drag_delta(0)  # on a phone, a swipe that starts on a card scrolls the page
-        if imgui.is_mouse_released(0) and dragged.x == 0 and dragged.y == 0:
-            PANEL.show(step=i)
-    draw, rounding = imgui.get_window_draw_list(), em_size(0.4)
-    if PANEL.step == i:
-        draw.add_rect(top_left, bottom_right, imgui.get_color_u32(ACCENT), rounding, em_size(0.15))
-    else:
-        color = imgui.get_color_u32(imgui.Col_.text, 0.6) if hovered else imgui.get_color_u32(imgui.Col_.border)
-        draw.add_rect(top_left, bottom_right, color, rounding)
+        if clicked():
+            TURN = CardTurn(i)
+    color = imgui.get_color_u32(imgui.Col_.text, 0.6) if hovered else imgui.get_color_u32(imgui.Col_.border)
+    imgui.get_window_draw_list().add_rect(top_left, bottom_right, color, em_size(0.4))
+
+
+def card_back(turn: CardTurn) -> None:
+    """The back of the turned card: its step in short, and the button that opens its full text. It is a window of its
+    own, over the card. A note that needs more room than the card gets a wider back, over the neighbors, which step
+    back behind a veil. The first frames measure the note, unseen. A click on the back, or beside the cards, turns
+    the card over again."""
+    global TURN
+    step, (card_min, card_max) = STEPS[turn.step], card_boxes[turn.step]
+    card_size, boxes = card_max - card_min, list(card_boxes.values())
+    cards_min = ImVec2(min(box[0].x for box in boxes), min(box[0].y for box in boxes))
+    cards_max = ImVec2(max(box[1].x for box in boxes), max(box[1].y for box in boxes))
+    width, left, top = card_size.x, card_min.x, card_min.y
+    if turn.grows:
+        width = min(cards_max.x - cards_min.x, max(card_size.x, em_size(BACK_GROWN_EM)))
+        left = min(max(cards_min.x, (card_min.x + card_max.x - width) / 2), cards_max.x - width)
+        top = max(cards_min.y, min(card_min.y, cards_max.y - turn.height))
+
+    measuring, now = turn.frames < MEASURE_FRAMES, time.perf_counter()
+    if not measuring and not turn.shown_at:
+        turn.shown_at = now
+    fading = not measuring and now - turn.shown_at < FADE_SECONDS and not hello_imgui.prefers_reduced_motion()
+    alpha = UNSEEN_ALPHA if measuring else max(UNSEEN_ALPHA, (now - turn.shown_at) / FADE_SECONDS) if fading else 1.0
+    if measuring or fading:
+        hello_imgui.request_refresh()  # these frames follow each other at once: no idling meanwhile
+    if turn.grows:
+        veil = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+        imgui.get_window_draw_list().add_rect_filled(cards_min, cards_max,
+                                                     imgui.get_color_u32((veil.x, veil.y, veil.z, 0.6 * alpha)))
+
+    padding = em_size(CARD_PAD_EM + 0.2)
+    imgui.set_next_window_pos(ImVec2(left, top))
+    imgui.set_next_window_size_constraints(ImVec2(width, card_size.y), ImVec2(width, imgui.get_main_viewport().size.y))
+    imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * alpha)
+    imgui.push_style_var(imgui.StyleVar_.window_rounding, em_size(0.4))
+    imgui.push_style_var(imgui.StyleVar_.window_border_size, em_size(0.1))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(padding, padding))
+    imgui.push_style_color(imgui.Col_.window_bg, ground(SHEET_CONTRAST))
+    imgui.push_style_color(imgui.Col_.border, ACCENT)
+    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_move | imgui.WindowFlags_.always_auto_resize
+             | imgui.WindowFlags_.no_saved_settings | imgui.WindowFlags_.no_focus_on_appearing
+             | imgui.WindowFlags_.no_nav)
+    imgui.begin("##the back of a card", None, flags)
+    imgui.text(step.name)
+    cross = icons_fontawesome_6.ICON_FA_XMARK  # at the right of the name: a click turns the card over again
+    imgui.same_line(imgui.get_content_region_avail().x + padding - imgui.calc_text_size(cross).x)
+    imgui.text_disabled(cross)
+    imgui.push_font(None, imgui.get_font_size() * BACK_FONT)
+    rich_md.push_selectable_text(False)  # the back is a button: a click on its text turns the card over again
+    rich_md.render_this_file(f"{step.section} in short")
+    rich_md.pop_selectable_text()
+    imgui.pop_font()
+    # The button sits at the bottom of a back that is taller than its note
+    imgui.set_cursor_pos_y(max(imgui.get_cursor_pos_y(), card_size.y - imgui.get_frame_height() - padding))
+    reads_on = imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works")
+    hovered, turn.height = imgui.is_window_hovered(), imgui.get_window_size().y
+    if hovered:
+        imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
+    imgui.end()
+    imgui.pop_style_color(2)
+    imgui.pop_style_var(4)
+
+    turn.frames += 1
+    if turn.frames == 2:  # the back now has the height of its note, at the card's width
+        turn.grows = turn.height > card_size.y + 1
+    if reads_on:
+        READING.open(step=turn.step)
+        TURN = None
+    elif clicked() and (hovered or not over_a_card):
+        TURN = None
 
 
 def cards_fit(width: float, height: float) -> tuple[int, float]:
@@ -1111,7 +1190,8 @@ def cards_fit(width: float, height: float) -> tuple[int, float]:
 
 
 def cards(width: float, height: float) -> None:
-    """The steps' cards, in rows centered in this width"""
+    """The steps' cards, in rows centered in this width, and the back of the one that is turned"""
+    card_boxes.clear()
     per_row, picture_width = cards_fit(width, height)
     # The names keep to one line: all smaller together, when the longest is wider than a picture
     name_font = min(1.0, 0.95 * picture_width / max(imgui.calc_text_size(step.name).x for step in STEPS))
@@ -1131,11 +1211,13 @@ def cards(width: float, height: float) -> None:
                     imgui.spring(0, em_size(CARD_GAP_EM))
                 card(i, look)
             imgui.spring(1, 0)
+    if TURN is not None:
+        card_back(TURN)
 
 
-def band(width: float) -> None:
-    """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again. At its
-    right, what the panel shows: the shared runs, About, or the files."""
+def band(width: float, with_nav: bool) -> None:
+    """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again.
+    with_nav: About and Code at its right, on a narrow window (a wide one has them beside the title)."""
     global PLAY
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
@@ -1177,28 +1259,22 @@ def band(width: float) -> None:
             if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT):
                 current_race().start()
             imgui.set_item_tooltip("Run again")
-            imgui_kit.flow_next()
-            with imgui_kit.aligned_group("links", 1.0):  # at the right of its line
-                if imgui.button("Compare"):
-                    PANEL.show()
-                imgui.same_line()
-                if imgui.button("About"):
-                    PANEL.show(about=True)
-                imgui.same_line()
-                if imgui.button(f"{icons_fontawesome_6.ICON_FA_CODE}  Code"):
-                    PANEL.show(file=SOURCES[0])
+            if with_nav:
+                imgui_kit.flow_next()
+                with imgui_kit.aligned_group("nav", 1.0):  # at the right of its line
+                    nav_buttons()
     imgui.end_child()
     imgui.pop_style_var()
     imgui.pop_style_color()
 
 
-def race(width: float, height: float) -> None:
+def race(width: float, height: float, with_nav: bool) -> None:
     """The cards, and the band at the bottom of this height"""
     global band_height
     with imgui_ctx.begin_vertical("race", ImVec2(width, height)):
         cards(width, height - band_height - em_size(CARD_GAP_EM))
         imgui.spring()
-        band(width)
+        band(width, with_nav)
         band_height = imgui.get_item_rect_size().y
 
 
@@ -1213,16 +1289,16 @@ def files_view() -> None:
     with imgui_kit.flow("files"):
         for name in SOURCES:
             imgui_kit.flow_next()
-            if name == PANEL.file:
+            if name == READING.file:
                 accent_button(name)
             elif imgui.button(name):
-                PANEL.show(file=name)
-    rich_md.render_file(str(HERE / PANEL.file))
+                READING.open(file=name)
+    rich_md.render_file(str(HERE / READING.file))
 
 
 @contextmanager
 def tinted_box(str_id: str) -> Iterator[None]:
-    """A box as wide as the panel and as tall as what is drawn in it, on a tint of the accent color"""
+    """A box as wide as the room it has, and as tall as what is drawn in it, on a tint of the accent color"""
     imgui.push_style_color(imgui.Col_.child_bg, mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), FACTS_TINT))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
@@ -1551,8 +1627,8 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
 
 
 def runs_view() -> None:
-    """The panel at the start: this machine's run, which a button shares, then the runs that others shared, in a
-    plot and in a table"""
+    """The comparison with other machines: this machine's run, which a button shares, then the runs that others
+    shared, in a plot and in a table"""
     if not RUNS.owner:
         RUNS.start()
     RUNS.poll()
@@ -1581,117 +1657,195 @@ def runs_view() -> None:
     imgui.pop_font()
 
 
-def panel() -> None:
-    """The text of the selected card's step, with its code. Without a selected card: the shared runs, About, or
-    one of the files."""
-    if PANEL.file:
-        files_view()
-    elif PANEL.step is None and not PANEL.about:
-        runs_view()
-    elif PANEL.step is None:
-        rich_md.render_this_file("About")
-        rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear ImGui "
-                       "together. A frame lasts 16.7 ms at 60 frames per second.")
-    else:
-        step = STEPS[PANEL.step]
-        rich_md.render(f"### {step.name}")
-        best_run(PANEL.step)
-        rich_md.render_this_file(step.section)
-        if step.on_gpu:
-            rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
-        for name in step.files:
-            if imgui.collapsing_header(name):
-                rich_md.render_file(str(HERE / name))
+def read_source(path: str) -> str | None:
+    """A file of the demo, for a text that embeds it"""
+    file = Path(path)
+    return file.read_text(encoding="utf-8") if file.is_file() else None
 
 
-def glide() -> None:
-    """On a narrow window, the page scrolls to its target little by little: a jump would lose the reader"""
-    global scroll_target
-    if scroll_target is None:
-        return
-    target = min(scroll_target, imgui.get_scroll_max_y())
-    # A share of what is left, at each frame. A slow frame counts as a normal one: the frame that draws a new text
-    # for the first time would else take the page there in one move
-    frame_seconds = min(imgui.get_io().delta_time, 1 / 60)
-    step = (target - imgui.get_scroll_y()) * min(1.0, 4 * frame_seconds / SCROLL_SECONDS)
-    if imgui.is_any_mouse_down() or imgui.get_io().mouse_wheel != 0:
-        scroll_target = None  # the reader scrolls: the page is theirs
-    elif abs(step) < 1 or hello_imgui.prefers_reduced_motion():
-        imgui.set_scroll_y(target)  # arrived, less than a pixel per frame: the scroll moves by whole pixels
-        scroll_target = None
-    else:
-        imgui.set_scroll_y(imgui.get_scroll_y() + step)
-        hello_imgui.request_refresh()  # the glide goes on by itself: no idling meanwhile
+@cache
+def step_text(section: str) -> list[tuple[bool, str]]:
+    """A step's text, cut at its code blocks: its parts in order, each with whether it is code. A step's page draws
+    the prose in a column, and the code across the window."""
+    markdown = rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
+    parts: list[tuple[bool, str]] = []
+    lines: list[str] = []
+    fence = ""  # inside a code block: the backticks that opened it
+
+    def end_part(is_code: bool) -> None:
+        if any(line.strip() for line in lines):
+            parts.append((is_code, "\n".join(lines)))
+        lines.clear()
+
+    for line in markdown.splitlines():
+        backticks = line[:len(line) - len(line.lstrip("`"))]
+        if not fence and len(backticks) >= 3:
+            end_part(is_code=False)
+            fence = backticks
+            lines.append(line)
+        elif fence and line.strip() == fence:
+            lines.append(line)
+            end_part(is_code=True)
+            fence = ""
+        else:
+            lines.append(line)
+    end_part(is_code=bool(fence))
+    return parts
 
 
-def back_button() -> None:
-    """On a narrow window, while the page is scrolled down: a button that floats at the bottom right, back to
-    the cards. It is a window of its own, over the page and its code blocks."""
-    global scroll_target
-    if imgui.get_scroll_y() < em_size(6):
-        return
-    corner = imgui.get_window_pos() + imgui.get_window_size() - ImVec2(em_size(1.5), em_size(1))
-    imgui.set_next_window_pos(corner, imgui.Cond_.always, ImVec2(1, 1))
-    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_background | imgui.WindowFlags_.no_move
-             | imgui.WindowFlags_.always_auto_resize | imgui.WindowFlags_.no_saved_settings
-             | imgui.WindowFlags_.no_focus_on_appearing | imgui.WindowFlags_.no_nav)
-    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(0, 0))
-    imgui.begin("##back to the cards", None, flags)
-    imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(1))
-    imgui.push_style_var(imgui.StyleVar_.frame_padding, ImVec2(em_size(0.8), em_size(0.4)))
-    if accent_button(f"{icons_fontawesome_6.ICON_FA_ARROW_UP}  Back to the pictures"):
-        scroll_target = 0.0
-    imgui.pop_style_var(2)
-    imgui.end()
+@contextmanager
+def text_column(str_id: str) -> Iterator[None]:
+    """A column for a text to read: PROSE_EM wide where the window has the room, and as tall as what is drawn in it"""
+    width = min(em_size(PROSE_EM), imgui.get_content_region_avail().x)
+    imgui.begin_child(str_id, ImVec2(width, 0), imgui.ChildFlags_.auto_resize_y)
+    try:
+        yield
+    finally:
+        imgui.end_child()
+
+
+def step_card(i: int) -> None:
+    """On a step's page: its picture and its figures, as on its card. The cards are out of view while one reads."""
+    step, result, width = STEPS[i], current_race().results[i], em_size(STEP_CARD_EM)
+    with imgui_ctx.begin_vertical(f"step card {i}"):
+        if step.on_gpu and GPU is not None:
+            imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
+        else:  # its picture may still fill in: the race goes on behind the page
+            immvision.image_display(f"##page {step.name}", result.rgb, (int(width), 0),
+                                    refresh_image=current_race().running() is not None)
+        lack = step_lack(step)
+        speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
+        imgui.push_font(None, em_size(SPEEDUP_FONT))
+        imgui.text(lack.in_short if lack else speedup)
+        imgui.pop_font()
+        imgui.text(lack.reason if lack else speed)
+    pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
+    imgui.get_window_draw_list().add_rect(imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad,
+                                          imgui.get_color_u32(imgui.Col_.border), em_size(0.4))
+
+
+def step_page(i: int, wide: bool) -> None:
+    """A step's page: its best run, then its text in a column, and its code across the window. On a wide window,
+    the step's card sits beside the start of the text."""
+    step, parts = STEPS[i], step_text(STEPS[i].section)
+    opening = 1 if parts and not parts[0][0] else 0  # the parts before the first code block: one text, or none
+    imgui.dummy(ImVec2(0, em_size(CARD_PAD_EM)))  # the room of the card's frame, above its picture
+    with text_column("opening"):
+        best_run(i)
+        for _, markdown in parts[:opening]:
+            rich_md.render_raw(markdown)
+    if wide:
+        imgui.same_line(0, em_size(3))
+        step_card(i)
+    for k, (is_code, markdown) in enumerate(parts[opening:]):
+        if is_code:
+            rich_md.render_raw(markdown)
+        else:
+            with text_column(f"text {k}"):
+                rich_md.render_raw(markdown)
+    if step.on_gpu:
+        rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
+    for name in step.files:
+        if imgui.collapsing_header(name):
+            rich_md.render_file(str(HERE / name))
+
+
+def reading_bar(name: str) -> None:
+    """At the top of a page to read: the way back to home, and the page's name"""
+    imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
+    if imgui.begin_child("reading bar", ImVec2(0, 0), flags):
+        with imgui_kit.flow("reading bar"):
+            imgui_kit.flow_next()
+            if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back to the benchmark"):
+                READING.close()
+            imgui_kit.flow_next()
+            beside_button = (imgui.get_frame_height() - imgui.get_font_size() * PAGE_NAME_FONT) / 2
+            imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
+            imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + beside_button)
+            imgui.text(name)
+            imgui.pop_font()
+    imgui.end_child()
     imgui.pop_style_var()
+    imgui.pop_style_color()
+
+
+def reading(wide: bool) -> None:
+    """The page to read: its bar, then its content, which scrolls under the bar"""
+    step = READING.step
+    reading_bar("The demo's files" if READING.file else "About" if READING.about or step is None else STEPS[step].name)
+    if not READING.is_open():
+        return  # the bar's button was clicked: home shows at the next frame
+    if READING.just_opened:
+        imgui.set_scroll_y(0)  # a narrow window may have scrolled down home
+        imgui.set_next_window_scroll((0, 0))
+    imgui.begin_child("reading")
+    if READING.file:
+        files_view()
+    elif step is not None:
+        step_page(step, wide)
+    else:
+        with text_column("about"):
+            rich_md.render_this_file("About")
+            rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear "
+                           "ImGui together. A frame lasts 16.7 ms at 60 frames per second.")
+    imgui.end_child()
+
+
+def home(wide: bool) -> None:
+    """The title, the cards with their band, and the comparison with other machines: beside the cards on a wide
+    window, under them on a narrow one. The cards and the band always fit in the window."""
+    title(nav_beside=wide)
+    available = imgui.get_content_region_avail()
+    race(available.x * CARDS_SHARE if wide else available.x, available.y, with_nav=not wide)
+    if wide:
+        imgui.same_line()
+        # The comparison is a sheet: a ground of its own, with a frame
+        imgui.push_style_color(imgui.Col_.child_bg, ground(SHEET_CONTRAST))
+        imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+        flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.borders
+        imgui.begin_child("comparison", ImVec2(0, 0), flags)
+        imgui.pop_style_var()
+        imgui.pop_style_color()
+        runs_view()
+        imgui.end_child()
+    else:
+        imgui.dummy(ImVec2(0, imgui.get_style().window_padding.y))  # the sheet starts under the window's bottom
+        # The sheet: from here to the bottom of the window, across its whole width. The comparison ends the page.
+        sheet_top, corner = imgui.get_cursor_screen_pos().y, imgui.get_window_pos() + imgui.get_window_size()
+        imgui.get_window_draw_list().add_rect_filled((imgui.get_window_pos().x, sheet_top), corner,
+                                                     imgui.get_color_u32(ground(SHEET_CONTRAST)))
+        imgui.spacing()
+        runs_view()
 
 
 def gui() -> None:
-    """The title, the cards with their band, and the panel: beside the cards on a wide window, under them on a
-    narrow one. The cards and the band always fit in the window."""
-    global draw_seconds, scroll_target, over_badge
-    over_badge = False
+    """Home, or the page to read that covers it. The race goes on behind a page."""
+    global draw_seconds, over_a_card
+    over_a_card = False
     if GPU is None and not GPU_ERROR:
         make_gpu()
     current_race().advance()
     if current_race().running() is not None:
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
     start = time.perf_counter()
-    title()
-    available = imgui.get_content_region_avail()
-    wide = available.x >= em_size(WIDE_EM)
-    race(available.x * CARDS_SHARE if wide else available.x, available.y)
-    if wide:
-        imgui.same_line()
-        if PANEL.moved:
-            imgui.set_next_window_scroll((0, 0))
-        # The panel is a sheet: a ground of its own, with a frame
-        imgui.push_style_color(imgui.Col_.child_bg, ground(SHEET_CONTRAST))
-        imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
-        flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.borders
-        imgui.begin_child("panel", ImVec2(0, 0), flags)
-        imgui.pop_style_var()
-        imgui.pop_style_color()
-        panel()
-        imgui.end_child()
+    wide = imgui.get_content_region_avail().x >= em_size(WIDE_EM)
+    if READING.is_open():
+        reading(wide)
     else:
-        imgui.dummy(ImVec2(0, imgui.get_style().window_padding.y))  # the panel starts under the window's bottom
-        if PANEL.moved:
-            scroll_target = imgui.get_cursor_pos_y()  # a tap on a card: the page glides to its text
-        # The sheet: from here to the bottom of the window, across its whole width. The panel ends the page.
-        sheet_top, corner = imgui.get_cursor_screen_pos().y, imgui.get_window_pos() + imgui.get_window_size()
-        imgui.get_window_draw_list().add_rect_filled((imgui.get_window_pos().x, sheet_top), corner,
-                                                     imgui.get_color_u32(ground(SHEET_CONTRAST)))
-        imgui.spacing()
-        panel()
-        glide()
-        back_button()
-    PANEL.moved = False
+        home(wide)
+    READING.just_opened = False
     draw_seconds = 0.95 * draw_seconds + 0.05 * (time.perf_counter() - start)
 
 
 def main() -> None:
-    immapp.run(gui, window_title=TITLE, window_size=(1600, 860), with_markdown=True, with_implot=True)
+    params = hello_imgui.RunnerParams()
+    params.callbacks.show_gui = gui
+    params.callbacks.default_icon_font = hello_imgui.DefaultIconFont.font_awesome6  # the open book is not in version 4
+    params.app_window_params.window_title = TITLE
+    params.app_window_params.window_geometry.size = (1600, 860)
+    immapp.run(params, immapp.AddOnsParams(with_markdown=True, with_implot=True))
 
 
 if __name__ == "__main__":

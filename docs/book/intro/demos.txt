@@ -356,7 +356,7 @@ Dear ImGui Bundle excels at real-time scientific visualization: 60 frames per se
   Uses: ImmVision, ImGuiKit, ImGuiTouch
   Python: https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py
   Run, Python: https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py
-- How fast can Python and your computer be? An impromptu benchmark: A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores, on the GPU and, in a browser, in JavaScript. Each card shows how many times faster than Python its step is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs the steps again, at another limit of iterations.
+- How fast can Python and your computer be? An impromptu benchmark: A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores, on the GPU and, in a browser, in JavaScript. Each card shows how many times faster than Python its step is, and its speed. Click a card: it turns over and tells how its step works, in short, and a button opens the full text with its code. The band under the cards runs the steps again, at another limit of iterations.
   Uses: ImPlot, ImmVision, ImGuiKit, browser APIs
   Python: https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/python_speed/python_speed.py
   Run, Python: https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py

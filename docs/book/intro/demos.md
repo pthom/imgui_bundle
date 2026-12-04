@@ -1289,7 +1289,7 @@ The Sun King plays when the page opens: zoom and drag to explore on your own, or
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores, on the GPU and, in a browser, in JavaScript.
 
 :::{dropdown} More
-Each card shows how many times faster than Python its step is, and its speed. Click a card to read how its step works, beside its code. The band under the cards runs the steps again, at another limit of iterations.
+Each card shows how many times faster than Python its step is, and its speed. Click a card: it turns over and tells how its step works, in short, and a button opens the full text with its code. The band under the cards runs the steps again, at another limit of iterations.
 :::
 
 *Uses: ImPlot, ImmVision, ImGuiKit, browser APIs*
