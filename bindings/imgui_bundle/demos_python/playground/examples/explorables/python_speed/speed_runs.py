@@ -138,6 +138,17 @@ def short_gpu(name: str) -> str:
     return re.sub(r"^(?:Mesa )?(?:NVIDIA GeForce |NVIDIA |GeForce |AMD )?", "", name)
 
 
+def python_text() -> str:
+    """Python's version, and how it runs: "3.15.0", "3.15.0 JIT", "3.15.0t" (a free-threaded build, its GIL off),
+    "3.15.0t JIT" """
+    text = platform.python_version()
+    if sys.version_info >= (3, 13) and not sys._is_gil_enabled():  # 3.13 introduced the free-threaded builds
+        text += "t"
+    if sys.version_info >= (3, 14) and sys._jit.is_enabled():  # 3.14 introduced sys._jit
+        text += " JIT"
+    return text
+
+
 def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
     """What the page can tell of this machine: the columns of a run, but its name, its tag and its speeds.
     threads: those of the step on all the cores. gpu_renderer: what WebGL, or OpenGL, calls the GPU ("": none)."""
@@ -149,11 +160,11 @@ def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
         brands = [(str(b.brand), str(b.version)) for b in brands_holder.brands] if brands_holder else []
         browser = brand_name(brands) or browser_name(user_agent)
         return {"device": device, "system": system, "runs_in": "browser", "browser": browser,
-                "python": platform.python_version(), "processor": "",  # a browser hides the processor
+                "python": python_text(), "processor": "",  # a browser hides the processor
                 "cores": int(navigator.hardwareConcurrency or 1), "threads": threads, "gpu": gpu_name(gpu_renderer)}
     system = {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(platform.system(), "other")
     return {"device": "computer", "system": system, "runs_in": "desktop", "browser": "",
-            "python": platform.python_version(), "processor": processor_name()[:MAX_PROCESSOR],
+            "python": python_text(), "processor": processor_name()[:MAX_PROCESSOR],
             "cores": os.cpu_count() or 1, "threads": threads, "gpu": gpu_name(gpu_renderer)}
 
 

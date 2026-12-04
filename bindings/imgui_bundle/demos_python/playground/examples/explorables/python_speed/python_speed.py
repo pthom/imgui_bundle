@@ -613,9 +613,13 @@ def load_kernel() -> tuple[Any, str]:
     source = HERE / "mandel_kernel.cpp"
     # One library per version of the file, and per platform (an ARM64 and an x64 Python can share a machine)
     name = f"mandel_kernel_{int(source.stat().st_mtime)}_{sysconfig.get_platform()}_native"
-    library = Path(tempfile.gettempdir()) / (name + (".dll" if sys.platform == "win32" else ".so"))
+    extension = ".dll" if sys.platform == "win32" else ".so"
+    library = Path(tempfile.gettempdir()) / (name + extension)
+    prebuilt = HERE / ("mandel_kernel_prebuilt" + extension)  # shipped by a package of this demo: nothing to compile
     if IN_BROWSER:
         library = HERE / "mandel_kernel.wasm"
+    elif prebuilt.exists():
+        library = prebuilt
     elif not library.exists():
         if sys.platform == "win32":
             setup = msvc_setup()
@@ -1834,8 +1838,11 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     ground_color = imgui.get_color_u32(imgui.Col_.table_header_bg)
     slanted = [imgui.internal.TableHeaderData(1 + k, unit_color(unit), ground_color, ground_color)
                for k, unit in enumerate(SPEED_UNITS_IN_TABLE)]
-    imgui.internal.table_angled_headers_row_ex(imgui.get_id("##slanted titles"),
-                                               imgui.get_style().table_angled_headers_angle, 0.0, slanted)
+    try:
+        imgui.internal.table_angled_headers_row_ex(imgui.get_id("##slanted titles"),
+                                                   imgui.get_style().table_angled_headers_angle, 0.0, slanted)
+    except TypeError:  # imgui-bundle 1.93.101 and older: the call takes one title, not a list
+        imgui.table_angled_headers_row()  # the titles in the text's color
     imgui.table_headers_row()
 
     runs = list(runs)
