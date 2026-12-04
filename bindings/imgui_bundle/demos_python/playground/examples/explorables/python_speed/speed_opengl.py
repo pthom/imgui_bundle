@@ -21,6 +21,7 @@ from speed_shader import FRAGMENT_SHADER, OPENGL_HEADER, VERTEX_SHADER  # noqa: 
 
 
 TILES = 8  # the timing draws up to TILES x TILES pictures side by side, into one large texture, then waits once
+BATCH_SECONDS = 0.02  # and as many of them as last this long, where the texture has room: the wait is small beside
 
 
 class GpuPicture:
@@ -125,16 +126,19 @@ class GpuPicture:
 
     def draw_timed(self, left: float, top: float, pixel_size: float, max_iter: int, min_seconds: float) -> None:
         """Computes the picture again and again, for min_seconds at least, and keeps the time of one in
-        self.seconds. The pictures go by batches, with one wait per batch: a batch that lasts too little for its
-        wait to be small makes the next one twice as large."""
+        self.seconds: the whole time, divided by the pictures drawn. The whole time, not a batch's: a browser's
+        clock may tick every millisecond only, and a fast card draws a full batch in a few of them.
+        The pictures go by batches, with one wait per batch: a batch that lasts too little for its wait to be small
+        makes the next one twice as large."""
         self.draw(left, top, pixel_size, max_iter)  # the picture that the card shows
-        start = time.perf_counter()
+        start, drawn = time.perf_counter(), 0
         while True:
             batch_start = time.perf_counter()
             self.draw_pictures(self.timing_framebuffer, self.pictures, left, top, pixel_size, max_iter)
+            drawn += self.pictures
             now = time.perf_counter()
-            self.seconds = (now - batch_start) / self.pictures
-            if now - batch_start < min_seconds:
+            if now - batch_start < BATCH_SECONDS:
                 self.pictures = min(2 * self.pictures, self.tiles * self.tiles)
             if now - start >= min_seconds:
                 break
+        self.seconds = (now - start) / drawn

@@ -180,7 +180,8 @@ SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window
 REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
 SAMPLE_ROWS = 6  # at the start, plain Python computes one row in this many: its speed, in a fraction of its time
 WARM_UP_ROWS = 20  # and before that, one row in this many, not timed: a browser compiles the interpreter as it runs
-GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
+GPU_TIMING_SECONDS = 0.1  # the GPU computes the picture again and again for this long, and gives the time of one:
+#                           long enough for a browser's clock, which may tick every millisecond only
 GPU_WARM_UP_SECONDS = 2.0  # the GPU step computes this long before it times anything: an idle card is slow at first
 GPU_MAX_SECONDS = 5.0  # then it goes on while its time gets better, up to this long after its start
 CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
@@ -472,6 +473,8 @@ interface shows that texture: the picture never comes back to Python.
 * Waiting costs about as much as one picture on a fast card, and one small picture leaves most of a GPU idle.
   So the step draws many pictures side by side into one large texture, up to 64, then waits once, and divides.
   Side by side, not one over the other: some GPUs skip a picture that the next one covers.
+* A browser's clock may tick every millisecond only, and a fast card draws 64 pictures in five of them. So a time
+  is taken over a tenth of a second of such batches (`GPU_TIMING_SECONDS`).
 * A graphics card that was idle speeds up under load, after a second or so: its first pictures can take twice as
   long as the next ones. So the step first computes pictures without timing them (`GPU_WARM_UP_SECONDS`). Then it
   goes on until half a second brings no better time (`GPU_MAX_SECONDS` at most), and keeps the best.
