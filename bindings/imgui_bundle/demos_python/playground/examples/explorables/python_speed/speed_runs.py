@@ -325,7 +325,7 @@ class Automation:
     Only a driven browser is served: a link must not make a visitor's browser send anything by itself."""
 
     def __init__(self) -> None:
-        self.drives = False  # a script drives this browser: the benchmark waits for no click
+        self.drives = False  # a script drives this browser
         self.sends = False  # and its address asks for the run to be sent
         self.machine, self.tag = "", ""  # of the run it sends, as its address gives them
         self.is_sent = False
