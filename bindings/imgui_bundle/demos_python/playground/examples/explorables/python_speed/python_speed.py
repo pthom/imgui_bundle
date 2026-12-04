@@ -49,7 +49,8 @@ code. **Play with the band** under the cards: it runs all the steps again, at an
 
 r"""::md Info in short
 * *A benchmark of your machine and your browser.* One simple but heavy task, drawing the
-  [Mandelbrot set](https://www.youtube.com/watch?v=NGMRB4O922I): in plain Python first, then sped up six ways.
+  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
+  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)): in plain Python first, then sped up six ways.
 * *A Python program runs this page.* It runs in your browser, thanks to [Pyodide](https://pyodide.org) and
   [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). It starts each step and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to JavaScript, to C++ compiled to WebAssembly, to Web
@@ -60,7 +61,8 @@ r"""::md Info in short
 
 r"""::md Info in short, in the app
 * *A benchmark of your machine.* One simple but heavy task, drawing the
-  [Mandelbrot set](https://www.youtube.com/watch?v=NGMRB4O922I): in plain Python first, then sped up five ways.
+  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
+  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)): in plain Python first, then sped up five ways.
 * *A Python program runs this app.* It is built with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle),
   and also runs in a browser. It starts each step and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to C++ through `ctypes`, to Python threads for all the
