@@ -34,3 +34,49 @@ EXPORT void mandelbrot(double left, double top, double pixel_size, int width, in
             last_abs_z[row * width + col] = (float)std::sqrt(x2 + y2);
         }
 }
+
+// The same pixels, written for the CPU: same arguments, same results as mandelbrot().
+// It computes 8 neighbor pixels together, with no branch inside the loop. The compiler can then use SIMD
+// instructions, which compute several numbers at once (2 doubles with NEON or WebAssembly, 4 with AVX2).
+// A pixel that escaped stops changing, and the 8 pixels go on until all of them escaped. The width: 8 pixels or more.
+EXPORT void mandelbrot_lanes(double left, double top, double pixel_size, int width, int row0, int row1,
+                             int max_iter, int* iterations, float* last_abs_z)
+{
+    const int N = 8;  // the pixels computed together
+    for (int row = row0; row < row1; ++row)
+        for (int col0 = 0; col0 < width; col0 += N)
+        {
+            if (col0 + N > width)  // the last pixels of a row are fewer than N: shift the block left onto them
+                col0 = width - N;
+            double cx[N], cy[N], x[N] = {}, y[N] = {}, x2[N] = {}, y2[N] = {};
+            long long n[N] = {};  // 64 bits, like a double: the compiler packs both kinds into the same registers
+            for (int k = 0; k < N; ++k)
+            {
+                cx[k] = left + (col0 + k) * pixel_size;
+                cy[k] = top - row * pixel_size;
+            }
+            for (int i = 0; i < max_iter; ++i)
+            {
+                long long any_active = 0;
+                for (int k = 0; k < N; ++k)
+                {
+                    long long active = x2[k] + y2[k] <= 256.0;  // 1 or 0: |z| <= 16
+                    double new_y = 2 * x[k] * y[k] + cy[k];
+                    double new_x = x2[k] - y2[k] + cx[k];
+                    x[k] = active ? new_x : x[k];  // a choice, not a branch: both values are computed
+                    y[k] = active ? new_y : y[k];
+                    x2[k] = x[k] * x[k];
+                    y2[k] = y[k] * y[k];
+                    n[k] += active;
+                    any_active |= active;
+                }
+                if (!any_active)
+                    break;
+            }
+            for (int k = 0; k < N; ++k)
+            {
+                iterations[row * width + col0 + k] = (int)n[k];
+                last_abs_z[row * width + col0 + k] = (float)std::sqrt(x2[k] + y2[k]);
+            }
+        }
+}
