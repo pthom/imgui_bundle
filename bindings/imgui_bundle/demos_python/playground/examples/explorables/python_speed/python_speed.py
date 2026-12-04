@@ -1108,6 +1108,14 @@ def accent_button(label: str) -> bool:
     return clicked
 
 
+def accent_switch(str_id: str, current: int, labels: list[str]) -> tuple[bool, int]:
+    """A segmented switch whose current choice is filled with the accent color. Whether it changed, and the choice."""
+    try:
+        return imgui_kit.segmented_switch(str_id, current, labels, imgui.get_color_u32(ACCENT))
+    except TypeError:  # imgui-bundle 1.93.101 and older: no fill color, the choice is filled with the style's
+        return imgui_kit.segmented_switch(str_id, current, labels)
+
+
 def nav_buttons() -> None:
     """The two pages that no card opens: About, and the demo's files"""
     if imgui.button("About"):
@@ -1512,7 +1520,7 @@ def band(width: float, with_nav: bool) -> None:
             play_max_iter = current_race().play_max_iter
             choice = PLAY_MAX_ITERS.index(play_max_iter) if play_max_iter else -1  # -1: no limit is filled
             # The current limit in the accent color, as the Benchmark button when it is the choice: one blue item
-            changed, choice = imgui_kit.segmented_switch("##iterations", choice, labels, imgui.get_color_u32(ACCENT))
+            changed, choice = accent_switch("##iterations", choice, labels)
             if changed:
                 PLAY = Race(PLAY_MAX_ITERS[choice])
             imgui.end_disabled()
@@ -1649,16 +1657,15 @@ def choice_combo(str_id: str, all_label: str, choices: list[str], current: str) 
 def runs_filters(runs: list[speed_runs.Run]) -> list[speed_runs.Run]:
     """The plot's kind, and the filters that the plot and the table share, in a row that wraps. Returns the runs
     that pass the filters."""
-    accent = imgui.get_color_u32(ACCENT)
     with imgui_kit.flow("runs filters"):
         imgui_kit.flow_next()
-        _, kind = imgui_kit.segmented_switch("##plot kind", int(LOOK.lines), ["Dots", "Lines"], accent)
+        _, kind = accent_switch("##plot kind", int(LOOK.lines), ["Dots", "Lines"])
         LOOK.lines = kind == 1
         imgui_kit.flow_next()
-        _, scale = imgui_kit.segmented_switch("##plot scale", int(LOOK.linear), ["Log", "Linear"], accent)
+        _, scale = accent_switch("##plot scale", int(LOOK.linear), ["Log", "Linear"])
         LOOK.linear = scale == 1
         imgui_kit.flow_next()
-        _, LOOK.device = imgui_kit.segmented_switch("##device", LOOK.device, DEVICE_FILTERS, accent)
+        _, LOOK.device = accent_switch("##device", LOOK.device, DEVICE_FILTERS)
         imgui_kit.flow_next()
         LOOK.runs_in = choice_combo("##runs in", "All browsers", sorted({run.runs_in_family() for run in runs}),
                                     LOOK.runs_in)
