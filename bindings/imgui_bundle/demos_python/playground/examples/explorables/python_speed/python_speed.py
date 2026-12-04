@@ -1820,7 +1820,13 @@ def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed | imgui.TableColumnFlags_.no_resize
                              | imgui.TableColumnFlags_.no_sort,
                              max(imgui.calc_text_size(title).x for title in titles))
-    imgui.table_angled_headers_row()
+    # The slanted titles, each in the color of its column's unit (imgui.table_angled_headers_row() draws them all
+    # in the text's color)
+    ground_color = imgui.get_color_u32(imgui.Col_.table_header_bg)
+    slanted = [imgui.internal.TableHeaderData(1 + k, unit_color(unit), ground_color, ground_color)
+               for k, unit in enumerate(SPEED_UNITS_IN_TABLE)]
+    imgui.internal.table_angled_headers_row_ex(imgui.get_id("##slanted titles"),
+                                               imgui.get_style().table_angled_headers_angle, 0.0, slanted)
     imgui.table_headers_row()
 
     runs = list(runs)
