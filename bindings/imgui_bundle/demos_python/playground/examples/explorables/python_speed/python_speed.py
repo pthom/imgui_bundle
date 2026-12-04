@@ -230,6 +230,9 @@ RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
+PLOT_KINDS = ["Dots", "Lines", "You are here"]  # a dot per machine and per step, a line per machine, or this
+#                                                  machine's place among the others, step by step
+AS_DOTS, AS_LINES, YOU_ARE_HERE = range(3)
 DEVICE_FILTERS = ["All", "Mobile", "Computers"]  # the shared runs to show, by device (a tablet is mobile)
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
 SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that fits under its picture
@@ -952,7 +955,8 @@ SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": 
 class RunsLook:
     """How the shared runs are shown: the plot's kind, the filters that the plot and the table share, and the run
     picked in the table"""
-    lines: bool = False  # the plot draws a line per machine. Else a dot per machine and per step
+    kind: int = 0  # the plot's kind, in PLOT_KINDS
+    here_step: str = ""  # "You are here" shows this step alone, by its title ("": all the steps, a line each)
     linear: bool = False  # the plot's scale. Log at the start: the speeds span six decades
     search: str = ""  # the runs to show: those whose machine or tag holds this text ("": all of them)
     device: int = 0  # in DEVICE_FILTERS
@@ -1711,11 +1715,13 @@ def runs_filters(runs: list[speed_runs.Run]) -> list[speed_runs.Run]:
     that pass the filters."""
     with imgui_kit.flow("runs filters"):
         imgui_kit.flow_next()
-        _, kind = accent_switch("##plot kind", int(LOOK.lines), ["Dots", "Lines"])
-        LOOK.lines = kind == 1
+        _, LOOK.kind = accent_switch("##plot kind", LOOK.kind, PLOT_KINDS)
         imgui_kit.flow_next()
-        _, scale = accent_switch("##plot scale", int(LOOK.linear), ["Log", "Linear"])
-        LOOK.linear = scale == 1
+        if LOOK.kind == YOU_ARE_HERE:
+            LOOK.here_step = choice_combo("##here step", "All steps", SPEED_TITLES, LOOK.here_step)
+        else:
+            _, scale = accent_switch("##plot scale", int(LOOK.linear), ["Log", "Linear"])
+            LOOK.linear = scale == 1
         imgui_kit.flow_next()
         _, LOOK.device = accent_switch("##device", LOOK.device, DEVICE_FILTERS)
         imgui_kit.flow_next()
@@ -1773,7 +1779,7 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
         ink = imgui.get_style_color_vec4(imgui.Col_.text)
         crowded = 2 if len(runs) > 300 else 1 if len(runs) > 30 else 0  # the more runs, the fainter each one
         speeds = np.array([[speed or np.nan for speed in run.speeds] for run in runs], np.float64)
-        if LOOK.lines:  # one call for all the lines: a NaN after each run stops its line
+        if LOOK.kind == AS_LINES:  # one call for all the lines: a NaN after each run stops its line
             xs = np.tile(np.append(steps, np.nan), len(runs))
             ys = np.hstack([speeds, np.full((len(runs), 1), np.nan)]).ravel()
             color = ImVec4(ink.x, ink.y, ink.z, (0.55, 0.3, 0.1)[crowded])
@@ -1791,6 +1797,126 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     if own is not None:
         run_line("You", own_speeds, ACCENT)
     implot.end_plot()
+
+
+def share_beaten(speed: float, others: list[float]) -> int | None:
+    """Of the other runs' speeds, the share that this speed beats, in percent (None: no other run)"""
+    return round(100 * sum(other < speed for other in others) / len(others)) if others else None
+
+
+def here_marks(crowded: int) -> tuple[implot.Spec, implot.Spec]:
+    """How "You are here" draws the other runs' dots, the fainter the more they are, and this machine's mark"""
+    ink = imgui.get_style_color_vec4(imgui.Col_.text)
+    color, white = ImVec4(ink.x, ink.y, ink.z, (0.8, 0.55, 0.3)[crowded]), ImVec4(1.0, 1.0, 1.0, 1.0)
+    others = implot.Spec(marker=implot.Marker_.circle, marker_size=em_size((0.25, 0.18, 0.13)[crowded]),
+                         marker_fill_color=color, marker_line_color=color, line_weight=0.0)
+    you = implot.Spec(marker=implot.Marker_.circle, marker_size=em_size(0.42), marker_fill_color=ImVec4(*ACCENT),
+                      marker_line_color=white, line_weight=em_size(0.12))
+    return others, you
+
+
+def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int) -> None:
+    """You are here, on every step at once: a line per step, from its slowest run at the left to its fastest at the
+    right, a dot per run, and this machine's mark, with the share of the other runs that it beats. Under the
+    plot, the average of these shares."""
+    titles = SPEED_TITLES if imgui.get_content_region_avail().x >= em_size(RUNS_PLOT_NAMES_EM) else SPEED_SHORT_TITLES
+    rows = np.arange(len(titles), dtype=np.float64)[::-1]  # the first step at the top
+    shares: list[int] = []
+    flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select | implot.Flags_.no_legend
+    if implot.begin_plot("##you are here", ImVec2(-1, em_size(RUNS_PLOT_EM)), flags):
+        implot.setup_axes("", "", implot.AxisFlags_.no_decorations, implot.AxisFlags_.no_grid_lines)
+        implot.setup_axis_limits(implot.ImAxis_.x1, -0.06, 1.24, implot.Cond_.always)  # room for the shares
+        implot.setup_axis_limits(implot.ImAxis_.y1, -0.6, len(titles) - 0.4, implot.Cond_.always)
+        implot.setup_axis_ticks(implot.ImAxis_.y1, rows[::-1].tolist(), titles[::-1], False)
+        others_spec, you_spec = here_marks(crowded)
+        xs, ys, own_xs, own_ys = [], [], [], []
+        for step, row in enumerate(rows):
+            others = [speed for run in runs if (speed := run.speeds_to_rank()[step])]
+            own = own_speeds[step] if own_speeds else None
+            every = others + ([own] if own else [])
+            if not every:
+                continue
+            slowest, fastest = np.log10(min(every)), np.log10(max(every))
+
+            def place(speed: float, slowest: float = slowest, fastest: float = fastest) -> float:
+                return float((np.log10(speed) - slowest) / (fastest - slowest)) if fastest > slowest else 0.5
+
+            implot.plot_line(f"##line {step}", np.array([0.0, 1.0]), np.array([row, row]),
+                             implot.Spec(line_color=imgui.get_style_color_vec4(imgui.Col_.border)))
+            xs += [place(speed) for speed in others]
+            ys += [float(row)] * len(others)
+            share = share_beaten(own, others) if own else None
+            if own:
+                own_xs.append(place(own))
+                own_ys.append(float(row))
+            if share is not None:
+                shares.append(share)
+                implot.plot_text(f"{share}%", 1.13, float(row))
+        if xs:
+            implot.plot_scatter("Others", np.array(xs), np.array(ys), others_spec)
+        if own_xs:
+            implot.plot_scatter("You", np.array(own_xs), np.array(own_ys), you_spec)
+        implot.end_plot()
+    if own_speeds is None:
+        dimmed_text("Each line runs from the slowest run of a step to its fastest. Your mark comes with your run.")
+    elif shares:
+        imgui.text_wrapped(f"Over these {len(shares)} steps, you are faster than {round(sum(shares) / len(shares))}% of "
+                           "the other runs, on average.")
+        dimmed_text("Each line runs from the slowest run of a step to its fastest. At its right: the share of the "
+                    "other runs that you beat.")
+    else:
+        dimmed_text("No other run to compare with yet.")
+
+
+def here_one_step(step: int, own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int) -> None:
+    """You are here, on one step: every run on a line of speeds, on a log scale. The runs that fall at the same
+    place pile up. Above the plot: this machine's speed, and the share of the other runs that it beats."""
+    others = [speed for run in runs if (speed := run.speeds_to_rank()[step])]
+    own = own_speeds[step] if own_speeds else None
+    share = share_beaten(own, others) if own else None
+    if own and share is not None:
+        imgui.text_wrapped(f"{SPEED_TITLES[step]}: {speed_text(own)} iterations/s, faster than {share}% of the other "
+                           "runs.")
+    elif own:
+        imgui.text_wrapped(f"{SPEED_TITLES[step]}: {speed_text(own)} iterations/s. No other run to compare with yet.")
+    else:
+        dimmed_text(f"{SPEED_TITLES[step]}: no speed of yours for this step" + (" yet." if own_speeds is None else "."))
+    every = others + ([own] if own else [])
+    flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select | implot.Flags_.no_legend
+    if not every or not implot.begin_plot("##you are here", ImVec2(-1, em_size(RUNS_PLOT_EM)), flags):
+        return
+    slowest, fastest = min(every) / 1.25, max(every) * 1.25
+    # Round ticks: 1, 2 and 5 times a power of 10, or the powers of 10 alone where they would be too many
+    ticks = [m * 10.0 ** power for power in range(int(np.floor(np.log10(slowest))), int(np.ceil(np.log10(fastest))) + 1)
+             for m in (1, 2, 5) if slowest <= m * 10.0 ** power <= fastest]
+    if len(ticks) > 5:
+        ticks = [tick for tick in ticks if float(np.log10(tick)).is_integer()]
+    # The runs that fall in the same slot of the line pile up
+    slots = np.floor(60 * (np.log10(others) - np.log10(slowest)) / (np.log10(fastest) - np.log10(slowest))).astype(int)
+    levels = [1 + int(np.sum(slots[:k] == slot)) for k, slot in enumerate(slots)]
+    implot.setup_axes("iterations/s, log scale", "", implot.AxisFlags_.none, implot.AxisFlags_.no_decorations)
+    implot.setup_axis_scale(implot.ImAxis_.x1, implot.Scale_.log10)
+    implot.setup_axis_limits(implot.ImAxis_.x1, slowest, fastest, implot.Cond_.always)
+    implot.setup_axis_limits(implot.ImAxis_.y1, -1.0, max(levels + [6]) + 1.0, implot.Cond_.always)
+    if ticks:
+        implot.setup_axis_ticks(implot.ImAxis_.x1, ticks, [speed_text(tick).replace(".0", "") for tick in ticks], False)
+    others_spec, you_spec = here_marks(crowded)
+    if others:
+        implot.plot_scatter("Others", np.array(others, np.float64), np.array(levels, np.float64), others_spec)
+    if own:
+        implot.plot_scatter("You", np.array([own], np.float64), np.array([0.0]), you_spec)
+    implot.end_plot()
+
+
+def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
+    """You are here: this machine's place among the shared runs that pass the filters, on every step, or on the
+    one chosen"""
+    own_speeds = own_as_run(own).speeds_to_rank() if own is not None else None
+    crowded = 2 if len(runs) > 300 else 1 if len(runs) > 30 else 0  # the more runs, the fainter each one
+    if LOOK.here_step:
+        here_one_step(SPEED_TITLES.index(LOOK.here_step), own_speeds, runs, crowded)
+    else:
+        here_all_steps(own_speeds, runs, crowded)
 
 
 def own_as_run(own: dict[str, Any]) -> speed_runs.Run:
@@ -2058,7 +2184,10 @@ def runs_view() -> None:
     own_run_box(own)
     others = [run for run in RUNS.runs if run.id != RUNS.own_id]  # this machine's former run: the present one shows
     shown = runs_filters(others)
-    runs_plot(own, shown)
+    if LOOK.kind == YOU_ARE_HERE:
+        here_plot(own, shown)
+    else:
+        runs_plot(own, shown)
     imgui.begin_disabled(RUNS.loading is not None)
     if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT + "##load the runs again"):
         RUNS.load()

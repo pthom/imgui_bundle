@@ -30,6 +30,7 @@ MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in charac
 MAX_TYPED_NAME = 24  # a machine's name, as a visitor types it: the list's column is narrow
 MAX_TAG = 10  # a tag: a short word that tells one's runs apart ("pthom", "lab-3")
 TAG_CHARACTER = r"[A-Za-z0-9._-]"  # what a tag may hold
+SOFTWARE_RENDERERS = ("SwiftShader", "llvmpipe", "softpipe")  # they draw a "GPU" step on the processor
 
 
 # ======================================================================================================================
@@ -128,7 +129,7 @@ def short_processor(name: str) -> str:
 def short_gpu(name: str) -> str:
     """A GPU's name without its maker's wrapping: "NVIDIA GeForce RTX 4090/PCIe/SSE2" is "RTX 4090", "Adreno (TM)
     750" is "Adreno 750". A software renderer keeps its own name: "llvmpipe (LLVM 20.1.2, 128 bits)" is "llvmpipe"."""
-    software = re.search(r"SwiftShader|llvmpipe|softpipe", name)  # no card computes
+    software = re.search("|".join(SOFTWARE_RENDERERS), name)  # no card computes
     if software:
         return software.group(0)
     name = re.sub(r"\s*\((?:R|TM)\)", "", name, flags=re.IGNORECASE)
@@ -216,6 +217,14 @@ class Run:
         gave ("iPhone 17 Pro": a browser tells little of some machines), else its hardware."""
         machine = self.name or self.hardware_name()
         return f"{machine} · {self.tag}" if self.tag else machine
+
+    def speeds_to_rank(self) -> list[float | None]:
+        """Its speeds, to rank it among the other runs: a GPU step that the processor computed (a software renderer)
+        is left out, since it says nothing of a GPU"""
+        speeds = list(self.speeds)
+        if short_gpu(self.gpu) in SOFTWARE_RENDERERS:
+            speeds[SPEEDS.index("gpu_speed")] = None
+        return speeds
 
     def runs_in_family(self) -> str:
         """Where it ran, without a version: "Chrome", or "Desktop Python" for a run of the desktop"""
