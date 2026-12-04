@@ -98,8 +98,9 @@ r"""::md About
 * *The best of several runs.* Every step but plain Python runs twice at least, and again until half a second has
   passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
   while it runs.
-* *A GPU that warms up.* A graphics card that was idle speeds up under load. So the GPU step goes on until half a
-  second brings no better time, for 3 seconds at most.
+* *A GPU that warms up.* A graphics card that was idle raises its speed after a second or so under load. So the
+  GPU step first computes pictures for 2 seconds, without timing them. Then it times them, until half a second
+  brings no better time.
 * *A GPU kept busy.* The GPU computes the same pixels as the others, many times side by side before each wait:
   one small picture would time the wait, not the card.
 
@@ -171,7 +172,7 @@ CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its cen
 SLOW_MAX_ITER = 256  # the benchmark's iterations per pixel, at most, for the two slow steps: Python and NumPy
 FAST_MAX_ITER = 4096  # and for the faster ones: at 256, the GPU would finish in a fraction of a millisecond
 PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the steps at the same one
-BENCHMARK_VERSION = 2  # of what the benchmark measures (the picture, the limits, the timing): a shared run compares
+BENCHMARK_VERSION = 3  # of what the benchmark measures (the picture, the limits, the timing): a shared run compares
 #                        with the runs of its version
 ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress bar: it reads in dark and light themes
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
@@ -179,7 +180,8 @@ REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and
 SAMPLE_ROWS = 6  # at the start, plain Python computes one row in this many: its speed, in a fraction of its time
 WARM_UP_ROWS = 20  # and before that, one row in this many, not timed: a browser compiles the interpreter as it runs
 GPU_TIMING_SECONDS = 0.02  # the GPU computes the picture again and again for this long, and gives the time of one
-GPU_MAX_SECONDS = 3.0  # the GPU step goes on while its time gets better, this long at most: a card warms up
+GPU_WARM_UP_SECONDS = 2.0  # the GPU step computes this long before it times anything: an idle card is slow at first
+GPU_MAX_SECONDS = 5.0  # then it goes on while its time gets better, up to this long after its start
 CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
@@ -468,8 +470,9 @@ interface shows that texture: the picture never comes back to Python.
 * Waiting costs about as much as one picture on a fast card, and one small picture leaves most of a GPU idle.
   So the step draws many pictures side by side into one large texture, up to 64, then waits once, and divides.
   Side by side, not one over the other: some GPUs skip a picture that the next one covers.
-* A graphics card that was idle speeds up under load: its first pictures can take twice as long as the next ones.
-  So the step goes on until half a second brings no better time (`GPU_MAX_SECONDS` at most), and keeps the best.
+* A graphics card that was idle speeds up under load, after a second or so: its first pictures can take twice as
+  long as the next ones. So the step first computes pictures without timing them (`GPU_WARM_UP_SECONDS`). Then it
+  goes on until half a second brings no better time (`GPU_MAX_SECONDS` at most), and keeps the best.
 
 *Why 4096 iterations in the benchmark?* A picture has fixed costs: the call, and the wait for the pixel. At 256
 iterations they take most of the time, and two GPUs look alike. Try it with the band under the cards: at a lower
@@ -736,7 +739,8 @@ class Race:
             self.sample = python_sample(self.results[PYTHON], self.max_iter(PYTHON))
         self.run: Progress | None = None
         self.run_seconds = 0.0  # the time of this run, so far
-        self.step_start = 0.0  # when the first run of the running step started
+        self.started: int | None = None  # the step whose first run has started
+        self.step_start = 0.0  # when it started
         self.time_to_beat = 0.0  # the GPU step: its time at its last clear gain
         self.last_gain = 0.0  # the GPU step: when its time last got clearly better
 
@@ -778,8 +782,8 @@ class Race:
                 self.waiting.pop(0)
                 continue
             if self.run is None:
-                if result.best is None:
-                    self.step_start = time.perf_counter()
+                if self.started != i:
+                    self.started, self.step_start = i, time.perf_counter()
                 self.run = step.compute(result.iterations, result.last_abs_z, self.max_iter(i))
                 self.run_seconds = 0.0
             start = time.perf_counter()
@@ -789,6 +793,8 @@ class Race:
                 self.finish(self.run_seconds if step.own_time is None else step.own_time())
                 continue
             result.progress = progress
+            if step.on_gpu:  # its picture is there at once: its card tells how far its warm-up is
+                result.progress = min(1.0, (time.perf_counter() - self.step_start) / GPU_WARM_UP_SECONDS)
             if result.best is None:
                 filling = i
             if step.own_time is not None:
@@ -806,6 +812,11 @@ class Race:
         goes on while its time gets better."""
         i, now = self.waiting[0], time.perf_counter()
         result = self.results[i]
+        if STEPS[i].on_gpu and now - self.step_start < GPU_WARM_UP_SECONDS:
+            # A graphics card that was idle raises its clocks after a second or so of work: until then, its pictures
+            # can take twice the time of the next ones. These first runs warm it up, and do not count.
+            self.run = None
+            return
         if result.best is None:
             self.picture(i)  # the picture is the first run's: the next ones only time it
             if not STEPS[i].on_gpu:
@@ -817,9 +828,7 @@ class Race:
         if i == PYTHON and self.play_max_iter is None:
             Race.python_speed_so_far = self.speed(PYTHON)
         self.run = None
-        if STEPS[i].on_gpu:
-            # A graphics card that was idle speeds up under load: its first pictures can take twice the time of the
-            # next ones. The step ends once REPEAT_SECONDS bring no clear gain.
+        if STEPS[i].on_gpu:  # warm by now. A card may still speed up: the step ends once REPEAT_SECONDS bring no clear gain
             is_done = now - self.last_gain > REPEAT_SECONDS or now - self.step_start > GPU_MAX_SECONDS
         else:
             # Twice at least: a browser optimizes compiled code while it runs, and the first run can take twice the
