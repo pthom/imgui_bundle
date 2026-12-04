@@ -857,6 +857,7 @@ def current_race() -> Race:
 
 
 RUNS = speed_runs.SharedRuns(BENCHMARK_VERSION)  # the runs that visitors shared, and the way to share this machine's
+AUTOMATION = speed_runs.Automation()  # for a script that drives the page: what it asks, and what it is told
 MACHINE: dict[str, Any] = {}  # what the page can tell of this machine (speed_runs.machine): found once
 # A step's speed in a shared run, by the step's section
 SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": "javascript_speed",
@@ -1763,9 +1764,6 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
 def runs_view() -> None:
     """The comparison with other machines: this machine's run, which a button shares, then the runs that others
     shared, in a plot and in a table"""
-    if not RUNS.owner:
-        RUNS.start()
-    RUNS.poll()
     rich_md.render("### Compare with other machines")
     own = own_run()
     own_run_box(own)
@@ -2111,7 +2109,12 @@ def gui() -> None:
     over_a_card = False
     if GPU is None and not GPU_ERROR:
         make_gpu()
-    BENCHMARK.python_waits = READING.welcome  # its full run starts once the visitor leaves the welcome: it is long
+    if not RUNS.owner:
+        RUNS.start()
+    RUNS.poll()  # at each frame, whatever shows: the list arrives while the visitor reads the welcome
+    AUTOMATION.follow(RUNS, own_run())
+    # Plain Python's full run is long: it starts once the visitor leaves the welcome. A script waits for no click.
+    BENCHMARK.python_waits = READING.welcome and not AUTOMATION.drives
     current_race().advance()
     if current_race().is_computing():
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile

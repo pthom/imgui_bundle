@@ -6,6 +6,8 @@ answers at each frame.
 
 A run is the benchmark's speeds, and what the page can tell of the machine. Nothing else is sent, and nothing
 before the visitor asks for it.
+
+A script can drive the page in a browser, to run the benchmark on a fleet of machines: see Automation.
 """
 import json
 import os
@@ -24,6 +26,7 @@ from imgui_bundle import __bundle_pyodide__, hello_imgui, immapp
 RUNS_API = "https://imgui-bundle-api.pthomet.workers.dev/speed_runs"
 SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "gpu_speed"]  # of a run
 MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in characters
+MAX_TAG = 10  # a tag: a short word that tells one's runs apart ("pthom", "lab-3"). Letters, digits, "-", "_", "."
 
 
 # ======================================================================================================================
@@ -167,6 +170,11 @@ def run_from_json(d: dict[str, Any]) -> Run:
                d["cores"], d["threads"], d["gpu"], [d[speed] for speed in SPEEDS], d["created"])
 
 
+def clean_tag(text: str) -> str:
+    """A tag, from what was typed or asked: its characters that a tag may hold, MAX_TAG at most"""
+    return re.sub(r"[^A-Za-z0-9._-]", "", text)[:MAX_TAG]
+
+
 def error_text(download: immapp.Download) -> str:
     """The server's explanation ({"error": ...}), else the failure of the request"""
     try:
@@ -241,3 +249,47 @@ class SharedRuns:
                 self.own_id = json.loads(self.sending.data)["id"]
                 save_pref(f"speed_runs_id_{self.version}", str(self.own_id))
             self.sending = None
+
+
+class Automation:
+    """For a script that drives the page in a browser (WebDriver), to run the benchmark on many machines.
+
+    The page tells it where things stand, in `window.speedBenchmark`: {state, run, id, error}. state: "running",
+    then "done" (run: this machine's run, as it is sent). Its address may ask the page to send the run by itself:
+    `?auto=1&tag=lab-3&machine=i5-13400F, RTX 4090`. The state then goes on to "sent" (id: the run's row in the
+    list) or to "error" (error: the server's message). machine: the hardware, which a browser tells only in part.
+
+    Only a driven browser is served: a link must not make a visitor's browser send anything by itself."""
+
+    def __init__(self) -> None:
+        self.drives = False  # a script drives this browser: the benchmark waits for no click
+        self.sends = False  # and its address asks for the run to be sent
+        self.name = ""  # of the run it sends: the hardware and the tag, as its address gives them
+        self.is_sent = False
+        self.told = ""  # the state that the script was last told
+        if __bundle_pyodide__:
+            from js import URLSearchParams, navigator, window  # type: ignore[import-not-found]
+            asked = URLSearchParams.new(window.location.search)
+            self.drives = bool(getattr(navigator, "webdriver", False))
+            self.sends = self.drives and str(asked.get("auto") or "") == "1"
+            machine, tag = str(asked.get("machine") or "").strip(), clean_tag(str(asked.get("tag") or ""))
+            self.name = (f"{machine} ({tag})" if machine and tag else machine or tag)[:MAX_NAME]
+
+    def follow(self, runs: "SharedRuns", run: dict[str, Any] | None) -> None:
+        """At each frame. run: this machine's run, once the benchmark is done. Sends it, once, when the address
+        asks so, and tells the script each new state."""
+        if not __bundle_pyodide__:
+            return
+        state = "running" if run is None else "done"
+        if run is not None and self.sends:
+            if not self.is_sent:
+                runs.name, self.is_sent = self.name, True
+                runs.send(run)
+            elif runs.sending is None:
+                state = "error" if runs.send_error else "sent"
+        if state != self.told:
+            from js import JSON, window  # type: ignore[import-not-found]
+            told = {"state": state, "run": run, "id": runs.own_id if state == "sent" else None,
+                    "error": runs.send_error if state == "error" else ""}
+            window.speedBenchmark = JSON.parse(json.dumps(told))
+            self.told = state
