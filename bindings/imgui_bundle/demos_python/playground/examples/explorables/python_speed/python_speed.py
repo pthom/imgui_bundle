@@ -1595,12 +1595,21 @@ def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
 
 
 def own_run_box(own: dict[str, Any] | None) -> None:
-    """This machine's run: what the page tells of the machine, an optional tag, and the button that shares it"""
+    """This machine's run: what the page tells of the machine, its name, an optional tag, and the button that shares
+    it. The name is the page's guess from the hardware, in a field: the visitor may type a better one."""
     with tinted_box("own run"):
         if own is None:
             rich_md.render("*Your run.* The benchmark is still running.")
             return
         rich_md.render(f"*Your run.* {speed_runs.machine_text(own)}")
+        guess = speed_runs.run_from_json(own | {"id": 0, "name": "", "created": ""}).hardware_name()
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled(icons_fontawesome_6.ICON_FA_PEN)  # the name can be edited: a filled field reads as fixed
+        imgui.same_line()
+        imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
+        was_typed, typed = imgui.input_text_with_hint("##machine", "a name for this machine", RUNS.name or guess)
+        if was_typed:  # emptied, or typed back as it was: the guess, which the list builds by itself
+            RUNS.name = "" if typed.strip() in ("", guess) else typed.strip()[:speed_runs.MAX_TYPED_NAME]
         imgui.set_next_item_width(em_size(9))
         flags = imgui.InputTextFlags_.callback_char_filter | imgui.InputTextFlags_.callback_always
         _, RUNS.tag = imgui.input_text_with_hint("##tag", "a tag (optional)", RUNS.tag, flags, keep_tag_characters)
@@ -1618,8 +1627,8 @@ def own_run_box(own: dict[str, Any] | None) -> None:
             imgui.text("Shared. Send again to replace it.")
         else:
             imgui.text("")
-        dimmed_text("What is sent: the speeds, the first line above, and the tag. Nothing leaves this machine "
-                    "before your click.")
+        dimmed_text("What is sent: the speeds, the first line above, the name and the tag. Nothing leaves this "
+                    "machine before your click.")
 
 
 def choice_combo(str_id: str, all_label: str, choices: list[str], current: str) -> str:

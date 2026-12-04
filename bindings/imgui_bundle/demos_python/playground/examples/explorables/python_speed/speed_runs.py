@@ -27,6 +27,7 @@ RUNS_API = "https://imgui-bundle-api.pthomet.workers.dev/speed_runs"
 SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "cpp_max_speed",
           "gpu_speed"]  # of a run
 MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in characters
+MAX_TYPED_NAME = 24  # a machine's name, as a visitor types it: the list's column is narrow
 MAX_TAG = 10  # a tag: a short word that tells one's runs apart ("pthom", "lab-3")
 TAG_CHARACTER = r"[A-Za-z0-9._-]"  # what a tag may hold
 
@@ -171,7 +172,7 @@ def machine_text(run: dict[str, Any]) -> str:
 class Run:
     """A run of the list, as the server tells it"""
     id: int
-    name: str  # the machine, as its sender named it. "" for a visitor's run: the page offers a tag only
+    name: str  # the machine, as its sender named it. "": the list shows its hardware, as the page read it
     tag: str  # a short word that tells a sender's runs apart ("": none)
     device: str
     system: str
@@ -201,7 +202,7 @@ class Run:
 
     def shown_name(self) -> str:
         """The machine, then the run's tag: "i5-13400F, RTX 4090 · lab-3". The machine is the name that its sender
-        gave (a script that drives a fleet of machines does), else its hardware."""
+        gave ("iPhone 17 Pro": a browser tells little of some machines), else its hardware."""
         machine = self.name or self.hardware_name()
         return f"{machine} · {self.tag}" if self.tag else machine
 
@@ -255,7 +256,7 @@ class SharedRuns:
         self.owner = ""  # a random key that tells this browser's run apart, kept across runs. Loaded by start()
         self.own_id: int | None = None  # this browser's run in the list, once sent
         self.tag = ""  # typed by the visitor, optional: a short word that tells one's runs apart
-        self.name = ""  # this machine's name, when a script that drives the page gives one (see Automation)
+        self.name = ""  # this machine's name, when the visitor typed one in place of the page's guess ("": the guess)
         self.runs: list[Run] = []
         self.loading: immapp.Download | None = None
         self.load_error = ""
@@ -271,14 +272,16 @@ class SharedRuns:
         own_id = load_pref(f"speed_runs_id_{self.version}")
         self.own_id = int(own_id) if own_id.isdigit() else None
         self.tag = clean_tag(load_pref("speed_runs_tag"))
+        self.name = load_pref("speed_runs_machine")[:MAX_TYPED_NAME]
         self.load()
 
     def load(self) -> None:
         self.loading, self.load_error = immapp.start_download(f"{RUNS_API}?version={self.version}"), ""
 
     def send(self, run: dict[str, Any]) -> None:
-        """Sends this machine's run: what machine() tells and the speeds, with the tag that was typed"""
+        """Sends this machine's run: what machine() tells and the speeds, with the name and the tag that were typed"""
         save_pref("speed_runs_tag", self.tag)
+        save_pref("speed_runs_machine", self.name)
         body = run | {"name": self.name, "tag": self.tag, "version": self.version, "owner": self.owner}
         self.sending, self.send_error = immapp.start_download(RUNS_API, "POST", body), ""
 
