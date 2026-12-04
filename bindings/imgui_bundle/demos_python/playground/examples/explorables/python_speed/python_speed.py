@@ -207,7 +207,7 @@ SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "GPU"]  # of 
 SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "GPU"]  # where the columns are too narrow for them
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
-PLOT_SPEEDS = (2e5, 2e12)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
+PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
 DEVICE_FILTERS = ["All", "Mobile", "Computers"]  # the shared runs to show, by device (a tablet is mobile)
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
@@ -1512,7 +1512,7 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
         ticks = linear_ticks(top)
         implot.setup_axis_limits(implot.ImAxis_.y1, 0.0, top, implot.Cond_.always)
     else:  # a fixed range: a filter leaves the axis in place
-        ticks = [10.0 ** power for power in range(6, 13)]
+        ticks = [10.0 ** power for power in range(6, 14)]
         implot.setup_axis_scale(implot.ImAxis_.y1, implot.Scale_.log10)
         implot.setup_axis_limits(implot.ImAxis_.y1, PLOT_SPEEDS[0], PLOT_SPEEDS[1], implot.Cond_.always)
     names = ["Python" if has_room else "Py", "NumPy", "JS", "C++", "Threads" if has_room else "Thr.", "GPU"]
