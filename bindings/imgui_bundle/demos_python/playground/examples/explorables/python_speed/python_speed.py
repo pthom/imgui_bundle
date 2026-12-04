@@ -228,7 +228,11 @@ PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
 INFO_TITLE_FONT = 1.25  # the info card's title, in multiples of the text's (less on a small card)
-INFO_PICTURE = 0.22  # on the info card's ground, the benchmark's picture: this opaque
+INFO_SUBTITLE_EM = 9  # the info card's subtitle shows on a card at least this wide, in em: narrower, it squeezes the bars
+LADDER_SPEEDS = (1e6, 1e12)  # the info card's bars, one per step: their log scale, in iterations/s, 1 M to 1 T
+LADDER_STUB = 0.04  # a bar's height at least, as a share of the ladder's: a step with no speed yet keeps this stub
+LADDER_ENDS = ["1x", "125 000x"]  # under the first and the last bar: the gains of a run on an Apple M1
+LADDER_GROW_SECONDS = 0.5  # a bar grows to its height in this long, when its step's run ends
 STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
@@ -1307,39 +1311,88 @@ def card_face(i: int, look: CardLook, in_turned_card: bool = False) -> None:
         imgui.pop_text_wrap_pos()
 
 
+ladder_speeds_since: dict[tuple[int, float], float] = {}  # per step and speed: when the ladder first showed it
+
+
+def ladder_speed(i: int) -> float | None:
+    """A step's speed on the info card's ladder: the benchmark's on this machine, once the step's run has ended"""
+    return None if i in BENCHMARK.waiting else BENCHMARK.speed(i)
+
+
+def ladder_share(i: int) -> float:
+    """The height of a step's bar on the info card, as a share of the ladder's: its speed on the log scale. It grows
+    to that height when the step's run ends. No speed yet: a stub."""
+    speed = ladder_speed(i)
+    if not speed:
+        return LADDER_STUB
+    low, high = (math.log10(s) for s in LADDER_SPEEDS)
+    share = float(np.clip((math.log10(speed) - low) / (high - low), LADDER_STUB, 1.0))
+    since = ladder_speeds_since.setdefault((i, speed), imgui.get_time())
+    grown = 1.0 if hello_imgui.prefers_reduced_motion() else min(1.0, (imgui.get_time() - since) / LADDER_GROW_SECONDS)
+    if grown < 1:
+        hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
+    return LADDER_STUB + (share - LADDER_STUB) * eased(grown)
+
+
+def ladder(top: float, bottom: float, width: float) -> None:
+    """The info card's bars, one per step, between two heights of the window, from its cursor's left: the speeds of
+    this machine, on a log scale. Blue for millions of iterations/s, amber for billions, as in the runs' table."""
+    draw, left = imgui.get_window_draw_list(), imgui.get_cursor_screen_pos().x
+    gap = 0.03 * width
+    bar_width = (width - gap * (len(STEPS) - 1)) / len(STEPS)
+    for i in range(len(STEPS)):
+        speed, x = ladder_speed(i), left + i * (bar_width + gap)
+        if speed:
+            color = unit_color("G" if speed >= UNIT_SIZES["G"] else "M")
+        else:
+            color = imgui.get_color_u32(imgui.Col_.text_disabled)
+        draw.add_rect_filled((x, bottom - ladder_share(i) * (bottom - top)), (x + bar_width, bottom), color,
+                             min(em_size(0.15), bar_width / 2), imgui.ImDrawFlags_.round_top)
+    draw.add_line((left, bottom), (left + width, bottom), imgui.get_color_u32(imgui.Col_.text_disabled))
+
+
 def info_face(look: CardLook) -> None:
-    """The info card's front, as large as a step's card: a title, a line under it where the card has room, and the
-    (i) that says it turns"""
+    """The info card's front, as large as a step's card: a title, a line under it where the card has room, the
+    steps' speeds as a ladder of bars, and the (i) that says it turns"""
     ways = {5: "Five", 6: "Six"}.get(len(STEPS) - 1, str(len(STEPS) - 1))  # the steps after plain Python
     title_font = float(np.clip(look.width / em_size(7), 0.8 / INFO_TITLE_FONT, 1.0)) * INFO_TITLE_FONT
+    ends_font = em_size(0.8)
+    imgui.push_font(None, ends_font)
+    ends_width = sum(imgui.calc_text_size(text).x for text in LADDER_ENDS) + em_size(0.5)
+    imgui.pop_font()
     with imgui_ctx.begin_vertical("info card", ImVec2(look.width, step_card_height), 0.0):  # its texts at the left
         imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + look.width)
         imgui.push_font(None, em_size(title_font))
         imgui.text("What's this?")
         imgui.pop_font()
-        if look.width >= em_size(7):
+        if look.width >= em_size(INFO_SUBTITLE_EM):
             imgui.push_font(None, em_size(0.9))
             imgui.text(f"{ways} ways to speed up a hot loop")
             imgui.pop_font()
         imgui.pop_text_wrap_pos()
+        top = imgui.get_cursor_screen_pos().y + imgui.get_style().item_spacing.y
         imgui.spring(1)
+        bottom = imgui.get_cursor_screen_pos().y  # the springs' room, as the layout placed it
+        ladder(top, bottom, look.width)
+        if ends_width <= look.width:
+            imgui.push_font(None, ends_font)
+            imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+            with imgui_ctx.begin_horizontal("ladder ends", ImVec2(look.width, 0)):
+                imgui.text(LADDER_ENDS[0])
+                imgui.spring(1)
+                imgui.text(LADDER_ENDS[1])
+            imgui.pop_style_color()
+            imgui.pop_font()
         with imgui_ctx.begin_horizontal("info mark", ImVec2(look.width, 0)):
             imgui.spring(1)
             info_mark()
 
 
 def info_ground(box: Box) -> None:
-    """The info card's ground, in a box of the current window: a tint of the accent color, and the benchmark's
-    picture, faint. It sets the card apart from the steps' cards, and keeps it in the family."""
-    draw, rounding = imgui.get_window_draw_list(), em_size(0.4)
+    """The info card's ground, in a box of the current window: a tint of the accent color. It sets the card apart
+    from the steps' cards."""
     tint = mix(imgui.get_style_color_vec4(imgui.Col_.window_bg), ImVec4(*ACCENT), FACTS_TINT)
-    draw.add_rect_filled(box[0], box[1], imgui.get_color_u32(tint), rounding)
-    if GPU is not None:  # the GPU step's picture, cut at its sides to the card's shape
-        size = box[1] - box[0]
-        shown = min(1.0, (size.x / size.y) / (WIDTH / HEIGHT))  # the share of the picture's width that shows
-        draw.add_image_rounded(imgui.ImTextureRef(GPU.texture_id), box[0], box[1], ImVec2(0.5 - shown / 2, 0.0),
-                               ImVec2(0.5 + shown / 2, 1.0), imgui.get_color_u32((1.0, 1.0, 1.0, INFO_PICTURE)),
-                               rounding)
+    imgui.get_window_draw_list().add_rect_filled(box[0], box[1], imgui.get_color_u32(tint), em_size(0.4))
 
 
 def card(i: int, look: CardLook) -> None:
