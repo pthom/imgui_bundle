@@ -149,8 +149,8 @@ run. The benchmark's figures stay above it.
 
 ### What would a real project do?
 This demo compiles the C++ at its first run, with `c++`, or with MSVC on Windows. A real project builds it once
-with CMake. It ships the library in its own wheel, or as a [nanobind](https://nanobind.readthedocs.io) module for
-a typed API.
+with CMake. It ships the library in its own wheel, or as a [pybind11](https://github.com/pybind/pybind11) or
+[nanobind](https://nanobind.readthedocs.io) module for a typed API.
 
 In a browser, [Emscripten](https://emscripten.org) compiles the same file to WebAssembly (`build_wasm.sh`), and
 `ctypes` loads it the same way.
@@ -279,18 +279,9 @@ def grid() -> tuple[float, float, float]:
 #    escapes), and |z| at the last one (which smooths the colors).
 # ======================================================================================================================
 r"""::md Python
-Two Python loops compute the pixel values:
-- one over the pixels
-- one over the iterations of each pixel
-
-This is the slowest way, and the reference: the other cards count their speed from it.
-
 > [!TIP]
 > If you can, keep [hot loops](https://en.wikipedia.org/wiki/Hot_spot_(computer_programming)) out of Python.
 > The next step shows the easiest way: NumPy.
-
-*Why is it slow?* Each iteration of each pixel takes several steps of the Python interpreter. It reads the
-instruction, checks the types of the values, and makes a new number object for each result.
 
 *The picture fills in.* A `yield` after each row lets the window draw a frame.
 
@@ -314,23 +305,22 @@ def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
 
 
 r"""::md Python in short
-* *Slow on a hot loop.* The interpreter handles each iteration step by step, with no JIT compiler.
-* *Fast as the glue.* A few expressive lines that hand the heavy work to native code. The other cards do just
-  that.
+* *What it is.* Two plain Python loops: over the pixels, and over each pixel's iterations. Every other card
+  measures its speedup against this one.
+* *Why it is slow.* The interpreter runs each instruction in several steps: it reads it, checks the types, and
+  makes a new object for each number. Unlike JavaScript, it has no JIT compiler.
+* *Where Python shines.* Python is readable, and good at delegating heavy work to native libraries (e.g. NumPy,
+  PyTorch, Dear ImGui Bundle). The next cards show WAYS ways to do it.
+* *Can a Python GUI be fast?* Yes. Here, [Dear ImGui](https://github.com/ocornut/imgui) draws the page on your GPU.
+  Python builds each frame in FRAME_MS ms: without
+  [vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization), that's about FRAME_FPS FPS.
 """
 
 
 r"""::md NumPy
-With [NumPy](https://numpy.org), the computation is written as operations on whole arrays. Each operation is
-[vectorized](https://numpy.org/doc/stable/user/whatisnumpy.html#why-is-numpy-fast): it runs over all the elements
-of an array, in optimized C code.
-
-*All the pixels advance together.* One line of Python computes one iteration for all of them. The pixels that
-escaped leave the arrays, so the later iterations work on fewer and fewer pixels.
-
-> [!NOTE]
-> Its cost: each line makes whole new arrays in memory. A compiled loop keeps the numbers of a pixel in the
-> processor instead: the C++ step.
+*Fewer and fewer pixels.* The pixels that escaped leave the arrays, so the later iterations work on fewer of them.
+Each operation is [vectorized](https://numpy.org/doc/stable/user/whatisnumpy.html#why-is-numpy-fast): it runs over
+all the elements of an array, in optimized C code.
 
 ![[#NumPy#code]]
 ::code
@@ -355,18 +345,29 @@ def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) ->
 
 
 r"""::md NumPy in short
-* *The easiest gain.* No compiler, no other language: the loop over the pixels runs inside NumPy, in C.
-* *Its limits.* Each line builds whole new arrays, and it uses one core.
+* *What it is.* The same computation, written as operations on whole arrays. One line of Python computes one
+  iteration for all the pixels at once.
+* *Why it is faster.* The loop over the pixels runs inside NumPy, in optimized C. Nothing to compile, no other
+  language to learn: it is the easiest gain.
+* *Its limits.* Each line builds whole new arrays in memory, and it uses one core. A compiled loop keeps a pixel's
+  numbers in the processor.
+* *Try the desktop.* The same program runs there, and NumPy is about twice as fast: in a browser, it is compiled
+  to WebAssembly.
+"""
+
+
+r"""::md NumPy in short, in the app
+* *What it is.* The same computation, written as operations on whole arrays. One line of Python computes one
+  iteration for all the pixels at once.
+* *Why it is faster.* The loop over the pixels runs inside NumPy, in optimized C. Nothing to compile, no other
+  language to learn: it is the easiest gain.
+* *Its limits.* Each line builds whole new arrays in memory, and it uses one core. A compiled loop keeps a pixel's
+  numbers in the processor.
+* *Try a browser.* The same program runs there, and NumPy is about half as fast: it is compiled to WebAssembly.
 """
 
 
 r"""::md Cpp
-A small C++ function is compiled into a library, and made available to Python with
-[ctypes](https://docs.python.org/3/library/ctypes.html), from Python's standard library. Python then calls it as
-any function.
-
-In a browser, the same function is compiled to [WebAssembly](https://webassembly.org).
-
 > [!TIP]
 > The C++ stays small: a few dozen lines, no library, no interface. It fills two arrays, and Python does the rest.
 
@@ -378,9 +379,7 @@ In a browser, the same function is compiled to [WebAssembly](https://webassembly
 
 ![[#Cpp#code]]
 
-*Why is it only a few times faster than NumPy?* The C++ computes one pixel at a time, and each iteration needs
-the result of the one before: the core waits for each multiplication. NumPy works on many independent pixels at
-once, and the core overlaps them. The C++ takes the lead on all the cores: the next step.
+The C++ takes the lead on all the cores: the next step.
 
 *Try 64 in the band: the C++ gets faster.*
 * *A pixel is a chain.* Each iteration needs the result of the one before: a loop-carried dependency. The core does
@@ -399,6 +398,9 @@ threads and the GPU feed on the same thing: independent pixels.
 browser, `build_wasm.sh` compiled it beforehand.
 
 ![[#Compile]]
+
+*A real project* would use [pybind11](https://github.com/pybind/pybind11) or
+[nanobind](https://nanobind.readthedocs.io) for a typed API.
 ::code
 """
 def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
@@ -411,25 +413,20 @@ def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 
 
 r"""::md Cpp in short
-* *Fast, on one core.* A compiled loop. It uses one thread, unless you write more.
-* *In a browser, it is WebAssembly*, close to its desktop speed on a loop like this one.
-* *It still waits.* Each iteration needs the one before. Try 64 in the band.
+* *What it is.* The same two loops, in a small C++ function, compiled once before it runs. Python calls it like
+  any function (via [`ctypes`](https://docs.python.org/3/library/ctypes.html)).
+* *Why it is fast.* The compiler turns the loop into machine code, and keeps a pixel's numbers in the processor:
+  no interpreter, no objects. In a browser, it is WebAssembly, within 15% of its desktop speed.
+* *Its limit: one core, and a chain.* Each iteration needs the result of the one before, so the core waits. That
+  is why it is only a few times faster than NumPy.
+* *Try 64 iterations, in the band under the cards.* This card gets faster: the core starts the next pixel while
+  this one still computes.
 """
 
 
 r"""::md Threads
-The C++ function of the previous step fills a *band* of pixel rows. Several threads fill different bands at the same
-time.
-
-> [!NOTE]
-> Threads do not speed up plain Python. In the standard build of Python, only one thread at a time runs Python
-> code: that lock is the [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock). But `ctypes`
-> releases it during a call to C++, so the calls truly run at once, one per core.
-
-*The bands.* There are 4 bands per thread. The rows through the set are slow, and this way the threads share
+*The strips.* There are 4 strips per thread. The rows through the set are slow, and this way the threads share
 them.
-
-In a browser, this step runs in Web Workers instead.
 
 ![[#Threads#code]]
 ::code
@@ -450,25 +447,25 @@ def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, 
 
 
 r"""::md Threads in short
-![[#Web Workers in short]]
+* *What it is.* The C++ of the previous card, on all the cores. The picture is cut into strips of rows, and each
+  core fills some of them.
+* *Why it is faster.* The gain follows the cores, a little under their number: cores are not all equal, and
+  sharing the work has a cost.
+* *On the desktop: Python threads.* Each thread calls the C++ through `ctypes`, which releases the
+  [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock) during the call. So the calls run in
+  parallel, on all the cores.
+* *In a browser.* Web Workers can handle multithreading (about 20% slower).
 """
 
 
 r"""::md Web Workers
-The C++ function of the previous step fills a *band* of pixel rows. Several workers fill different bands at the same
-time.
+*The strips.* There are 4 strips per worker. The rows through the set are slow, and this way the workers share
+them. The page keeps one core for itself: one worker per core but one.
 
-> [!NOTE]
-> In a browser, Python has one thread. The parallel work runs in
-> [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API): one per core but one. They
-> share no memory with the page.
-
-*Each worker has its own copy of the C++*, compiled to WebAssembly. It fills its bands in its own memory, and
-sends them back as messages (`speed_web_workers.py`, `mandel_worker.js`).
+*Each worker fills its strips in its own memory*, and sends them back as messages (`speed_web_workers.py`,
+`mandel_worker.js`).
 
 *The messages arrive between two frames*, and their rows land in the arrays.
-
-On the desktop, this step is a pool of Python threads instead.
 
 ![[#Web Workers#code]]
 ::code
@@ -486,17 +483,19 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, 
 
 
 r"""::md Web Workers in short
-* *The gain follows the cores*, a little under their number. Cores are not all equal, and sharing the work has a
-  cost.
-* *In a browser: Web Workers.* Each one is a thread with its own memory and its own copy of the C++. They answer
-  by messages.
+* *What it is.* The C++ of the previous card, on all the cores. The picture is cut into strips of rows, and each
+  core fills some of them.
+* *Why it is faster.* The gain follows the cores, a little under their number: cores are not all equal, and
+  sharing the work has a cost.
+* *In a browser: [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API).* Python has one
+  thread there. Each worker is a thread with its own memory and its own copy of the C++. It answers by messages.
+* *Try other browsers.* A browser may hide your number of cores, showing fewer than your machine actually has.
 """
 
 
 r"""::md Max
-![[#Max in short]]
-
-*The C++ function.* `mandelbrot_lanes()`, the second function of the file:
+*The C++ function.* `mandelbrot_lanes()`, the second function of the file. A SIMD instruction computes 2 or 4
+numbers at once.
 
 ![[mandel_kernel.cpp]]
 
@@ -513,25 +512,20 @@ def max_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 
 
 r"""::md Max in short
-* *What it is.* The C++ again, on all the cores, with its loop written for the processor: 8 neighbor pixels advance
-  together, with no test inside the loop.
-* *Why it is faster.* One pixel is a chain: each iteration waits for the one before. Eight pixels are eight chains,
-  and a core runs them side by side. The compiler also packs them into SIMD instructions, which compute 2 or 4
-  numbers at once.
-* *The loop matters as much as the cores.* On one core, this loop alone runs about 3.6 times faster than the
-  C++ card's.
-* *Its price.* The 8 pixels go on until the last one escapes: some iterations are computed for nothing.
+* *The core was waiting.* In the threads card, each core computes one pixel, a
+  [chain of steps](https://en.algorithmica.org/hpc/pipelining/) where each waits for the one before. Much of the
+  core sits idle.
+* *Fill the gaps.* This loop runs 4 or 8 neighbor pixels together, with
+  [no branch](https://en.algorithmica.org/hpc/pipelining/branchless/) per pixel: an escaped pixel just stops
+  counting. The core interleaves their chains, and the compiler can pack them into
+  [SIMD](https://en.algorithmica.org/hpc/simd/) instructions.
+* *1.5 to 3.8 times faster*, with the same cores and the same math. The processor and the compiler decide where in
+  that range.
+* *The price.* A group runs until its last pixel escapes, and the loop is harder to read.
 """
 
 
 r"""::md GPU
-The computation runs in a [fragment shader](https://thebookofshaders.com/01/), written in GLSL. A browser runs it
-through [WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API), the desktop through OpenGL: the same
-text for both. A GPU has thousands of small cores: it runs the shader once per pixel, on many pixels at once.
-
-The picture is computed entirely on the GPU. The shader writes its colors straight into a texture, and the
-interface shows that texture: the picture never comes back to Python.
-
 > [!NOTE]
 > The shader computes in float32: WebGL has no 64-bit floats, and the desktop runs the same text. A few pixels
 > on the boundary differ from the other steps, and a deep zoom would need more precision.
@@ -553,6 +547,13 @@ iterations they take most of the time, and two GPUs look alike. Try it with the 
 limit, the GPU's speed drops.
 
 ![[#GPU#code]]
+
+**This only scratches the surface.** WebGL, used here, draws pixels. Its successor,
+[WebGPU](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status), runs general GPU programs, and Chrome, Edge,
+Safari and Firefox now ship it (Firefox not yet on Linux). With it, a web page can run a language model with no
+server ([WebLLM](https://github.com/mlc-ai/web-llm), [Transformers.js](https://huggingface.co/blog/transformersjs-v4)),
+or even train a small network ([jax-js](https://jax-js.com)). PyTorch does not run in the browser yet: Python
+reaches the GPU through JavaScript, as this page does.
 ::code
 """
 def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
@@ -565,20 +566,17 @@ def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 
 
 r"""::md GPU in short
-* *Thousands of small cores.* The shader runs once per pixel, on many pixels at once.
-* *It needs large work.* A picture has a fixed cost: the call, and the wait for the answer. With few iterations,
-  that cost takes most of the time.
+* *What it is.* The same loop as a [GLSL shader](https://thebookofshaders.com/01/), run by
+  [WebGL](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API) in a browser, and by OpenGL on the desktop.
+  The picture stays on the GPU: the page shows the shader's texture.
+* *Why it is fast.* A GPU has thousands of small cores. It runs the shader once per pixel, on many pixels at once.
+* *It shines on heavy work.* Sending the work and waiting for the answer cost the same, however much the GPU
+  computes. At 4096 iterations, that cost is negligible. At 64, it takes most of the time.
+* *Try 64 iterations, in the band under the cards.* The GPU's speed multiplier drops: its fixed cost takes over.
 """
 
 
 r"""::md JavaScript
-The same two loops, written in plain JavaScript: no WebAssembly, no library. Python calls the function through
-[Pyodide](https://pyodide.org).
-
-> [!NOTE]
-> A browser compiles JavaScript while it runs: its JIT (just-in-time compiler) turns a hot loop into machine
-> code. Python has no such help here: Pyodide interprets it.
-
 *The JavaScript file.* The same two loops as in plain Python:
 
 ![[mandel_loop.js]]
@@ -602,9 +600,13 @@ def javascript_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: in
 
 
 r"""::md JavaScript in short
-* *As fast as the C++, here.* The browser's JIT compiles a hot loop to machine code while it runs.
+* *What it is.* The same two loops, written in plain JavaScript: no WebAssembly, no library. Python calls the
+  function through Pyodide.
+* *Why it is fast.* The browser's [JIT](https://en.wikipedia.org/wiki/Just-in-time_compilation) compiles a hot loop
+  to machine code while it runs. Here, it is as fast as the C++.
 * *Years of work.* Browsers have raced on JavaScript's speed since 2008. asm.js, then WebAssembly, came out of
   that race.
+* *Try it on battery.* Chrome's energy saver keeps the JIT in a slower tier: on a laptop, this card lost about 30%.
 """
 
 
@@ -1449,9 +1451,24 @@ def card_back(name: str, note: str, height: float) -> None:
     imgui.set_cursor_pos_y(max(imgui.get_cursor_pos_y(), bottom))
 
 
+APP_NOTES = ("NumPy",)  # the steps whose note differs in the desktop app: the section "<step> in short, in the app"
+
+
+def step_note(i: int) -> str:
+    """A step in four points, in markdown: its card's back, and the opening of its page. A few notes hold figures of
+    this run: the steps after plain Python, and how long Python takes to build a frame of this page."""
+    section = STEPS[i].section
+    in_app = not IN_BROWSER and section in APP_NOTES
+    note = section_text(f"{section} in short, in the app" if in_app else f"{section} in short")
+    ways = {5: "five", 6: "six"}.get(len(STEPS) - 1, str(len(STEPS) - 1))
+    frame_ms = f"{1000 * draw_seconds:.1f}" if draw_seconds else "..."
+    frame_fps = count_text(float(f"{1 / draw_seconds:.2g}")) if draw_seconds else "..."
+    return note.replace("WAYS", ways).replace("FRAME_MS", frame_ms).replace("FRAME_FPS", frame_fps)
+
+
 def step_back(i: int, height: float) -> None:
     """The back of a step's card: its note, and the button that opens its full text"""
-    card_back(STEPS[i].name, section_text(f"{STEPS[i].section} in short"), height)
+    card_back(STEPS[i].name, step_note(i), height)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works"):
         READING.open(step=i)
 
@@ -2326,13 +2343,14 @@ def step_card(i: int) -> None:
 
 
 def step_page(i: int, wide: bool) -> None:
-    """A step's page: its best run, then its text in a column, and its code across the window. On a wide window,
-    the step's card sits beside the start of the text."""
+    """A step's page: its best run, its note (the four points of its card's back), then its text in a column, and
+    its code across the window. On a wide window, the step's card sits beside the start of the text."""
     step, parts = STEPS[i], step_text(STEPS[i].section)
     opening = 1 if parts and not parts[0][0] else 0  # the parts before the first code block: one text, or none
     imgui.dummy(ImVec2(0, em_size(CARD_PAD_EM)))  # the room of the card's frame, above its picture
     with text_column("opening"):
         best_run(i)
+        rich_md.render(step_note(i))
         for _, markdown in parts[:opening]:
             rich_md.render_raw(markdown)
     if wide:
