@@ -24,7 +24,8 @@ from imgui_bundle import __bundle_pyodide__, hello_imgui, immapp
 
 # The server. For local tests (just demos_api_dev): http://localhost:8787/speed_runs
 RUNS_API = "https://imgui-bundle-api.pthomet.workers.dev/speed_runs"
-SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "gpu_speed"]  # of a run
+SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "cpp_max_speed",
+          "gpu_speed"]  # of a run
 MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in characters
 MAX_TAG = 10  # a tag: a short word that tells one's runs apart ("pthom", "lab-3")
 TAG_CHARACTER = r"[A-Za-z0-9._-]"  # what a tag may hold
@@ -212,8 +213,8 @@ class Run:
 def run_from_json(d: dict[str, Any]) -> Run:
     # "tag": a list built by the server before it knew of tags has none
     return Run(d["id"], d["name"], d.get("tag", ""), d["device"], d["system"], d["runs_in"], d["browser"],
-               d["python"], d["processor"], d["cores"], d["threads"], d["gpu"], [d[speed] for speed in SPEEDS],
-               d["created"])
+               d["python"], d["processor"], d["cores"], d["threads"], d["gpu"], [d.get(speed) for speed in SPEEDS],
+               d["created"])  # a run sent before a step existed has no speed for it
 
 
 def clean_tag(text: str) -> str:

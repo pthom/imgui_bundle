@@ -3,7 +3,8 @@
 //
 // Messages it receives:
 //   {wasm}                                                  the module, once
-//   {job, left, top, pixelSize, width, height, maxIter, bands}  bands of rows of a picture to compute
+//   {job, left, top, pixelSize, width, height, maxIter, bands, lanes}  bands of rows of a picture to compute
+//                                                           lanes: with the kernel that computes 8 pixels together
 // Messages it sends, for each band, as soon as it is done:
 //   {job, row0, row1, iterations, lastAbsZ, end}   end: when the band was done, in ms since 1970 (as the page's clock)
 
@@ -34,9 +35,10 @@ function run(job) {
         }
         picture = {bytes, iterations: k.malloc(bytes), lastAbsZ: k.malloc(bytes)};
     }
+    const fill = job.lanes ? k.mandelbrot_lanes : k.mandelbrot;
     for (const [row0, row1] of job.bands) {
-        k.mandelbrot(job.left, job.top, job.pixelSize, job.width, row0, row1, job.maxIter,
-                     picture.iterations, picture.lastAbsZ);
+        fill(job.left, job.top, job.pixelSize, job.width, row0, row1, job.maxIter, picture.iterations,
+             picture.lastAbsZ);
         const start = row0 * job.width * 4, end = row1 * job.width * 4;  // the band, in bytes
         // When it was done: microseconds since 1970, as a string (Safari can corrupt a fractional number in Python)
         const done = String(Math.round((performance.timeOrigin + performance.now()) * 1000));

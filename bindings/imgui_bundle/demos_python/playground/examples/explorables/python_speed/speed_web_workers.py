@@ -59,15 +59,17 @@ class WorkerPool:
             self.workers.append(worker)
 
     def start(self, left: float, top: float, pixel_size: float, max_iter: int, bands: list[tuple[int, int]],
-              iterations: np.ndarray, last_abs_z: np.ndarray) -> Job:
-        """Each worker gets one band out of `size`: the slow bands are shared"""
+              iterations: np.ndarray, last_abs_z: np.ndarray, lanes: bool = False) -> Job:
+        """Each worker gets one band out of `size`: the slow bands are shared.
+        lanes: with the kernel that computes 8 pixels together (mandelbrot_lanes)"""
         self.job_id += 1
         self.job = Job(len(bands), iterations, last_abs_z)
         height, width = iterations.shape
         for k, worker in enumerate(self.workers):
             worker.postMessage(js_object({
                 "job": self.job_id, "left": left, "top": top, "pixelSize": pixel_size, "width": width,
-                "height": height, "maxIter": max_iter, "bands": [list(band) for band in bands[k::self.size]]}))
+                "height": height, "maxIter": max_iter, "bands": [list(band) for band in bands[k::self.size]],
+                "lanes": lanes}))
         return self.job
 
     def received(self, event: Any) -> None:

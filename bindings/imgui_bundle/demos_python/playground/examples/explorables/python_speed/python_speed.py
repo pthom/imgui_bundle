@@ -193,7 +193,7 @@ TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
 BADGE_EM = 1.25  # the diameter of the (i) on a card's front, in em
 TURN_SECONDS = 0.5  # a card turns over in this long
-TURNED_EM = (24.0, 19.0)  # the width and the height of a turned card, in em: room for its note. A small window: less
+TURNED_EM = (26.0, 27.0)  # the width and the height of a turned card, in em: room for its note. A small window: less
 EYE = 3.0  # how far the eye is from a card that turns, in widths of the card: closer, its far side shrinks more
 VEIL = 0.6  # behind a turned card, the other cards fade this far into the window's background
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
@@ -208,8 +208,8 @@ RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name a
 RUNS_TABLE_MIN_EM = 33  # a comparison narrower than this, in em, shows the speeds under each machine, not beside it
 BAR_FILL = 0.3  # in the table, the bar behind a speed: the accent color, this opaque
 SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in em of its font
-SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "GPU"]  # of a shared run's speeds, in the table
-SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "GPU"]  # where the columns are too narrow for them
+SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ max", "GPU"]  # of a shared run's speeds
+SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Max", "GPU"]  # where the columns are too narrow for them
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
@@ -398,14 +398,15 @@ In a browser, this step runs in Web Workers instead.
 ![[#Threads#code]]
 ::code
 """
-def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
-    """The same C++ on all the cores: each thread fills bands of rows"""
+def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
+    """The same C++ on all the cores: each thread fills bands of rows.
+    lanes: with the C++ function that computes 8 pixels together (the step "C++, at its max")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * NB_THREADS + 1).astype(int).tolist()  # 4 bands per thread: slow ones get shared
+    fill = KERNEL.mandelbrot_lanes if lanes else KERNEL.mandelbrot
 
     def band(row0: int, row1: int) -> None:
-        KERNEL.mandelbrot(left, top, pixel_size, WIDTH, row0, row1, max_iter,
-                          iterations.ctypes.data, last_abs_z.ctypes.data)
+        fill(left, top, pixel_size, WIDTH, row0, row1, max_iter, iterations.ctypes.data, last_abs_z.ctypes.data)
 
     list(POOL.map(band, rows[:-1], rows[1:]))
     yield 1.0
@@ -436,12 +437,13 @@ On the desktop, this step is a pool of Python threads instead.
 ![[#Web Workers#code]]
 ::code
 """
-def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
-    """In a browser: the same C++ in Web Workers (speed_web_workers.py). The bands come back between two frames."""
+def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
+    """In a browser: the same C++ in Web Workers (speed_web_workers.py). The bands come back between two frames.
+    lanes: with the C++ function that computes 8 pixels together (the step "C++, at its max")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * WORKERS.size + 1).astype(int).tolist()  # 4 bands per worker
     bands = list(zip(rows[:-1], rows[1:], strict=True))
-    job = WORKERS.start(left, top, pixel_size, max_iter, bands, iterations, last_abs_z)
+    job = WORKERS.start(left, top, pixel_size, max_iter, bands, iterations, last_abs_z, lanes)
     while job.waiting:
         yield 1 - job.waiting / job.total
 # ::endcode
@@ -452,6 +454,37 @@ r"""::md Web Workers in short
   cost.
 * *In a browser: Web Workers.* Each one is a thread with its own memory and its own copy of the C++. They answer
   by messages.
+"""
+
+
+r"""::md Max
+![[#Max in short]]
+
+*The C++ function.* `mandelbrot_lanes()`, the second function of the file:
+
+![[mandel_kernel.cpp]]
+
+*The call.* The step of the previous card, with this function in place of the first one:
+
+![[#Max#code]]
+::code
+"""
+def max_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+    """C++ at its max: all the cores, and the C++ function that computes 8 pixels together"""
+    on_all_cores = workers_step if IN_BROWSER else threads_step
+    yield from on_all_cores(iterations, last_abs_z, max_iter, lanes=True)
+# ::endcode
+
+
+r"""::md Max in short
+* *What it is.* The C++ again, on all the cores, with its loop written for the processor: 8 neighbor pixels advance
+  together, with no test inside the loop.
+* *Why it is faster.* One pixel is a chain: each iteration waits for the one before. Eight pixels are eight chains,
+  and a core runs them side by side. The compiler also packs them into SIMD instructions, which compute 2 or 4
+  numbers at once.
+* *The loop matters as much as the cores.* On one core, this loop alone runs about 3.6 times faster than the
+  C++ card's.
+* *Its price.* The 8 pixels go on until the last one escapes: some iterations are computed for nothing.
 """
 
 
@@ -573,7 +606,7 @@ def load_kernel() -> tuple[Any, str]:
     None and the reason. In a browser: the WebAssembly module that build_wasm.sh compiled."""
     source = HERE / "mandel_kernel.cpp"
     # One library per version of the file, and per platform (an ARM64 and an x64 Python can share a machine)
-    name = f"mandel_kernel_{int(source.stat().st_mtime)}_{sysconfig.get_platform()}"
+    name = f"mandel_kernel_{int(source.stat().st_mtime)}_{sysconfig.get_platform()}_native"
     library = Path(tempfile.gettempdir()) / (name + (".dll" if sys.platform == "win32" else ".so"))
     if IN_BROWSER:
         library = HERE / "mandel_kernel.wasm"
@@ -584,13 +617,14 @@ def load_kernel() -> tuple[Any, str]:
                 return None, "No Visual Studio found: set VISUAL_STUDIO at the top of python_speed.py."
             obj = library.with_suffix(".obj")
             command = f'{setup}cl /O2 /LD /nologo "{source}" /Fe"{library}" /Fo"{obj}"'
-        else:
-            command = f'c++ -O3 -shared -fPIC "{source}" -o "{library}"'
+        else:  # -march=native: for this machine's processor, with its widest SIMD instructions
+            command = f'c++ -O3 -march=native -shared -fPIC "{source}" -o "{library}"'
         compiled = run_command(command)
         if compiled.returncode != 0:
             return None, f"The C++ did not compile:\n{command}\n{compiled.stdout}{compiled.stderr}"
     kernel = ctypes.CDLL(str(library))
-    kernel.mandelbrot.argtypes = [ctypes.c_double] * 3 + [ctypes.c_int] * 4 + [ctypes.c_void_p] * 2
+    for function in (kernel.mandelbrot, kernel.mandelbrot_lanes):
+        function.argtypes = [ctypes.c_double] * 3 + [ctypes.c_int] * 4 + [ctypes.c_void_p] * 2
     return kernel, ""
 # ::endcode Compile
 
@@ -658,6 +692,12 @@ def parallel_step() -> Step:
     return Step(f"C++ {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
 
 
+def max_cpp_step() -> Step:
+    """The C++ at its max: all the cores, and its loop written for the processor (mandelbrot_lanes)"""
+    own_time = (lambda: float(WORKERS.job.seconds())) if IN_BROWSER else None
+    return Step("C++, at its max", max_step, "Max", needs_cpp=True, own_time=own_time)
+
+
 def python_sample(result: "Result", max_iter: int) -> Progress:
     """Plain Python on one row in SAMPLE_ROWS, spread from the top of the picture to its bottom: Python's speed,
     within a few percent, in a fraction of the full run's time. The speedups compare with it until the full run is
@@ -678,6 +718,7 @@ STEPS = [  # from the slowest to the fastest
     Step("NumPy", numpy_step, "NumPy", benchmark_max_iter=SLOW_MAX_ITER),
     Step("C++", cpp_step, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
     parallel_step(),
+    max_cpp_step(),
 ]
 if IN_BROWSER:  # one more step, at its place
     STEPS.insert(2, Step("JavaScript", javascript_step, "JavaScript"))  # its text shows mandel_loop.js
@@ -881,7 +922,8 @@ AUTOMATION = speed_runs.Automation()  # for a script that drives the page: what 
 MACHINE: dict[str, Any] = {}  # what the page can tell of this machine (speed_runs.machine): found once
 # A step's speed in a shared run, by the step's section
 SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": "javascript_speed",
-                "Cpp": "cpp_speed", "Threads": "threads_speed", "Web Workers": "threads_speed", "GPU": "gpu_speed"}
+                "Cpp": "cpp_speed", "Threads": "threads_speed", "Web Workers": "threads_speed",
+                "Max": "cpp_max_speed", "GPU": "gpu_speed"}
 
 
 @dataclass
@@ -1217,7 +1259,8 @@ def card(i: int, look: CardLook) -> None:
     imgui.push_style_var(imgui.StyleVar_.alpha, 0.0 if left_its_place else imgui.get_style().alpha)
     card_face(i, look)
     imgui.pop_style_var()
-    card_frame(i)
+    pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
+    card_boxes[i] = (imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad)
 
 
 def area_button(str_id: str, top_left: ImVec2, bottom_right: ImVec2, under_other_items: bool = False) -> bool:
@@ -1236,23 +1279,22 @@ def area_button(str_id: str, top_left: ImVec2, bottom_right: ImVec2, under_other
     return was_clicked
 
 
-def card_frame(i: int) -> None:
-    """The frame of the card just drawn, lighter under the mouse. A click on the card turns it over. While a card is
-    turned, a click on any card sends it back to its place."""
+def card_frames() -> None:
+    """The cards' frames, each one a button, lighter under the mouse. A click on a card turns it over. While a card
+    is turned, a click on any card sends it back to its place.
+    Called out of the cards' layout: there, a button takes a place, and pushes the next card away."""
     global TURN
-    pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
-    top_left, bottom_right = imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad
-    card_boxes[i] = (top_left, bottom_right)
-    if area_button(f"card {i}", top_left, bottom_right):
-        if TURN is None:
-            TURN = CardTurn(i)
-        else:
-            TURN.turns_back = True
-    # Under a finger, the frame keeps its color: a touch screen has no pointer that hovers
-    under_mouse = imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse
-    lighter = under_mouse and TURN is None
-    color = imgui.get_color_u32(imgui.Col_.text, 0.6) if lighter else imgui.get_color_u32(imgui.Col_.border)
-    imgui.get_window_draw_list().add_rect(top_left, bottom_right, color, em_size(0.4))
+    for i, (top_left, bottom_right) in card_boxes.items():
+        if area_button(f"card {i}", top_left, bottom_right):
+            if TURN is None:
+                TURN = CardTurn(i)
+            else:
+                TURN.turns_back = True
+        # Under a finger, the frame keeps its color: a touch screen has no pointer that hovers
+        under_mouse = imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse
+        lighter = under_mouse and TURN is None
+        color = imgui.get_color_u32(imgui.Col_.text, 0.6) if lighter else imgui.get_color_u32(imgui.Col_.border)
+        imgui.get_window_draw_list().add_rect(top_left, bottom_right, color, em_size(0.4))
 
 
 def eased(share: float) -> float:
@@ -1326,7 +1368,7 @@ def turned_card(turn: CardTurn, in_place: bool) -> None:
     """The card that is turned over, in a window of its own, over the cards. On its way, it turns around its vertical
     axis while it glides to the place of a turned card: it shows its front for the first quarter turn, then its
     back. A click on the back sends it back to its place, and so does a click on the cards behind it.
-    Called out of the cards' layout: the button behind the turned card would take a place in it."""
+    Called out of the cards' layout, as card_frames(): the button behind the turned card would take a place in it."""
     global TURN
     assert card_look is not None
     seconds = min(imgui.get_io().delta_time, 0.05)  # a late frame (the page idles when nothing moves) skips nothing
@@ -1639,7 +1681,8 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
         ticks = [10.0 ** power for power in range(6, 14)]
         implot.setup_axis_scale(implot.ImAxis_.y1, implot.Scale_.log10)
         implot.setup_axis_limits(implot.ImAxis_.y1, PLOT_SPEEDS[0], PLOT_SPEEDS[1], implot.Cond_.always)
-    names = ["Python" if has_room else "Py", "NumPy", "JS", "C++", "Threads" if has_room else "Thr.", "GPU"]
+    names = ["Python" if has_room else "Py", "NumPy", "JS", "C++", "Threads" if has_room else "Thr.", "Max", "GPU"]
+    assert len(names) == len(steps)  # ImPlot reads a name per tick, and does not check that it has one
     implot.setup_axis_ticks(implot.ImAxis_.x1, steps.tolist(), names, False)
     implot.setup_axis_ticks(implot.ImAxis_.y1, ticks,
                             [speed_text(tick).replace(".0", "") if tick else "0" for tick in ticks], False)
@@ -2115,7 +2158,7 @@ def welcome_bar(wide: bool) -> None:
 
 def welcome_text() -> None:
     """What the page says first: its thesis, then what the first runs told"""
-    ways = {5: "five", 6: "six"}.get(len(STEPS), str(len(STEPS)))
+    ways = {6: "six", 7: "seven"}.get(len(STEPS), str(len(STEPS)))
     lines = ["One Python program,", f"{ways} ways to run the same loop."]
     fits = imgui.get_content_region_avail().x / max(imgui.calc_text_size(line).x for line in lines)
     imgui.push_font(None, imgui.get_font_size() * min(THESIS_FONT, fits))
@@ -2205,6 +2248,7 @@ def home(wide: bool) -> None:
     title(nav_beside=wide)
     available = imgui.get_content_region_avail()
     race(available.x * CARDS_SHARE if wide else available.x, available.y, with_nav=not wide)
+    card_frames()
     if TURN is not None:
         # On a wide window, a card turns around its place. On a narrow one, it goes to the middle of the cards.
         turned_card(TURN, in_place=wide)
