@@ -149,6 +149,7 @@ would be slow: the Plain Python step shows how slow.
 import ctypes
 import math
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -617,8 +618,11 @@ def load_kernel() -> tuple[Any, str]:
                 return None, "No Visual Studio found: set VISUAL_STUDIO at the top of python_speed.py."
             obj = library.with_suffix(".obj")
             command = f'{setup}cl /O2 /LD /nologo "{source}" /Fe"{library}" /Fo"{obj}"'
-        else:  # -march=native: for this machine's processor, with its widest SIMD instructions
-            command = f'c++ -O3 -march=native -shared -fPIC "{source}" -o "{library}"'
+        else:
+            # On x86, for this machine's own processor: its widest SIMD instructions (AVX2: 4 doubles at once).
+            # An ARM processor's are always on
+            native = " -march=native" if platform.machine() in ("x86_64", "AMD64") else ""
+            command = f'c++ -O3{native} -shared -fPIC "{source}" -o "{library}"'
         compiled = run_command(command)
         if compiled.returncode != 0:
             return None, f"The C++ did not compile:\n{command}\n{compiled.stdout}{compiled.stderr}"
