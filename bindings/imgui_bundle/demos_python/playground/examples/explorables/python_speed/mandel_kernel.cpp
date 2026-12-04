@@ -45,7 +45,9 @@ EXPORT void mandelbrot_lanes(double left, double top, double pixel_size, int wid
     // The pixels computed together. Their values must fit in the processor's vector registers: 8 pixels fit on ARM
     // (32 registers) and with AVX2 (4 doubles per register). WebAssembly and x86 without AVX2 have 16 registers of
     // 2 doubles: 4 pixels fit. MSVC does not vectorize this loop at all, and 4 pixels already keep a core busy.
-#if defined(__wasm__) || (defined(_MSC_VER) && !defined(__clang__)) || (defined(__x86_64__) && !defined(__AVX2__))
+    // On x86, only clang with AVX2 gains from 8 pixels: gcc does better with 4 (measured).
+#if defined(__wasm__) || (defined(_MSC_VER) && !defined(__clang__)) || \
+    (defined(__x86_64__) && !(defined(__clang__) && defined(__AVX2__)))
     const int N = 4;
 #else
     const int N = 8;
