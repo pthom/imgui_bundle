@@ -1470,7 +1470,7 @@ def turn_drawing(drawn_in: Box, shown_in: Box, angle: float) -> None:
     vertices = draw_list.vtx_buffer
     floats = 5  # the size of a vertex, in floats: its position and its place in the texture, then its color
     memory = (ctypes.c_float * (floats * vertices.size())).from_address(vertices.data_address())
-    positions = np.frombuffer(memory, np.float32).reshape(-1, floats)[:, :2]
+    positions = np.ctypeslib.as_array(memory).reshape(-1, floats)[:, :2]
     drawn_center, drawn_size = (drawn_in[0] + drawn_in[1]) * 0.5, drawn_in[1] - drawn_in[0]
     shown_center, shown_size = (shown_in[0] + shown_in[1]) * 0.5, shown_in[1] - shown_in[0]
     across = (positions[:, 0] - drawn_center.x) / drawn_size.x  # from -0.5, the card's left side, to 0.5, its right
