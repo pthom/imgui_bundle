@@ -181,6 +181,7 @@ import ctypes
 import math
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -195,8 +196,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
 import numpy as np
-from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_ctx, imgui_kit,
-                          immapp, immvision, implot, rich_md)
+from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_color_text_edit,
+                          imgui_ctx, imgui_kit, immapp, immvision, implot, rich_md)
 
 import speed_runs
 
@@ -1034,8 +1035,8 @@ def own_run() -> dict[str, Any] | None:
 
 
 # ======================================================================================================================
-#    The GUI. Home: a title, the steps as cards, a band of controls, and the comparison with other machines.
-#    A page to read covers home: the text of a step with its code, About, or the demo's files.
+#    The GUI. Four places: Benchmark (the title, the steps' rows and their band, with the comparison beside them on
+#    a wide window), Compare, Code (the demo's files) and About. A step's page covers the rows.
 # ======================================================================================================================
 TITLE_LINES = ["How fast can Python", "and your computer be?"]  # the title, as a narrow window shows it
 TITLE = " ".join(TITLE_LINES)
@@ -1637,22 +1638,83 @@ def race(width: float, height: float) -> None:
     imgui.end_group()
 
 
+NARRATIVE_LINES = re.compile(r'^r"""::md (.+)$|^#    ([A-Z][^.:]*)')  # a file's texts, and its code's parts
+DEFINITION_LINE = re.compile(r"^(?:def|class|(?:async )?function|EXPORT \w+) (\w+)")  # a function, or a class
+
+
+@dataclass
+class CodeView:
+    """Code: the editor that shows one of the demo's files, read only"""
+    editor: imgui_color_text_edit.TextEditor = field(default_factory=imgui_color_text_edit.TextEditor)
+    file: str = ""  # the file in the editor ("": none yet)
+    section: str = ""  # the section of the file that the visitor went to ("": none)
+
+
+CODE = CodeView()
+
+
+@cache
+def file_sections(name: str) -> list[tuple[str, int]]:
+    """A file's sections, with their lines (from 0). A file that holds its narrative: its texts, named as the page
+    names its steps, and the parts of its code (the banners). Another file: its functions and its classes."""
+    lines = (read_source(str(HERE / name)) or "").splitlines()
+    step_names = {step.section: step.name for step in STEPS}
+    narrative = []
+    for k, line in enumerate(lines):
+        found = NARRATIVE_LINES.match(line)
+        if found is None:
+            continue
+        text, banner = found.group(1), found.group(2)
+        if text and " in short" not in text:  # the short notes go with their step
+            narrative.append((step_names.get(text, text), k))
+        elif banner and k > 0 and lines[k - 1].startswith("# ==="):
+            narrative.append((f"Code: {banner.strip()}", k))
+    if narrative:
+        return narrative
+    return [(found.group(1), k) for k, line in enumerate(lines) if (found := DEFINITION_LINE.match(line))]
+
+
 def files_view() -> None:
-    """One of the demo's files, in full. Above it: where else the code is, and the list of the files."""
-    rich_md.render(f"""
-        The code of this demo: browse its files below, see them [on GitHub]({GITHUB_URL}), or
-        [edit and run the demo in the playground]({PLAYGROUND_URL}).
-        """)
+    """Code: the demo's files, one at a time, in an editor that fills the room. The page does not scroll: the editor
+    does. A dropdown chooses the file, another one a section in it. Above them: where else the code is."""
+    rich_md.render(f"### The demo's code\n[On GitHub]({GITHUB_URL}) · [Edit and run it in the playground]"
+                   f"({PLAYGROUND_URL})")
     if not IN_BROWSER:
-        dimmed_text(f"On this machine: {HERE}")
-    with imgui_kit.flow("files"):
-        for name in SOURCES:
+        imgui.push_font(None, em_size(0.8))
+        dimmed_text(str(HERE))
+        imgui.pop_font()
+    editor, jump_to = CODE.editor, None
+    with imgui_kit.flow("code choices"):
+        imgui_kit.flow_next()
+        imgui.set_next_item_width(em_size(13))
+        if imgui.begin_combo("##file", NAV.file):
+            for name in SOURCES:
+                if imgui.selectable(name, name == NAV.file)[0]:
+                    NAV.file = name
+            imgui.end_combo()
+        sections = file_sections(NAV.file)
+        if sections:
             imgui_kit.flow_next()
-            if name == NAV.file:
-                accent_button(name)
-            elif imgui.button(name):
-                NAV.file, NAV.just_opened = name, True
-    rich_md.render_file(str(HERE / NAV.file))
+            imgui.set_next_item_width(em_size(13))
+            if imgui.begin_combo("##section", f"Section: {CODE.section}" if CODE.section else "Go to a section"):
+                for title, line in sections:
+                    if imgui.selectable(title, title == CODE.section)[0]:
+                        CODE.section, jump_to = title, line
+                imgui.end_combo()
+    if CODE.file != NAV.file:
+        editor.set_text(read_source(str(HERE / NAV.file)) or "")
+        language = imgui_color_text_edit.TextEditor.lookup_language_by_extension(Path(NAV.file).suffix)
+        editor.set_language(language)
+        editor.set_read_only_enabled(True)
+        editor.set_show_whitespaces_enabled(False)
+        editor.set_palette(imgui_color_text_edit.TextEditor.get_dark_palette())
+        CODE.file, CODE.section = NAV.file, ""
+    if jump_to is not None:
+        editor.scroll_to_line(jump_to, imgui_color_text_edit.TextEditor.Scroll.align_top)
+    code_font = rich_md.get_code_font()  # monospace: the editor lays out its text in columns
+    imgui.push_font(code_font.font, code_font.size)
+    editor.render("##code", ImVec2(0, imgui.get_content_region_avail().y))
+    imgui.pop_font()
 
 
 def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
