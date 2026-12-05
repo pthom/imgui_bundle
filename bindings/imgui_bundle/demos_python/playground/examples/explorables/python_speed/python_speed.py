@@ -47,6 +47,10 @@ interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can
 code. **Play with the band** under the cards: it runs all the steps again, at another limit of iterations.
 """
 
+r"""::md What's this
+WAYS ways to run one hot loop, from plain Python to the GPU. Bars on a log scale. Tap a row to see how it works.
+"""
+
 r"""::md Info in short
 * *A benchmark of your machine and your browser.* One simple but heavy task, drawing the
   [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
@@ -186,7 +190,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from functools import cache, partial
+from functools import cache
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
@@ -225,24 +229,28 @@ NAV_PILL_EM = (3.4, 1.9)  # the pill behind the current place's icon: its width 
 # The page's one theme: Dear ImGui Bundle's dark theme (Darcula, darker), with these colors
 THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#27292d",
                 "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
-NAV_BG, NAV_PILL = "#191a1d", "#2c3d5c"  # the bar's and the rail's ground, and the pill behind the current place
-CARDS_SHARE = 0.56  # the cards' share of a wide window's width
+NAV_BG = "#191a1d"  # the bar's and the rail's ground
+ACCENT_SOFT = "#2c3d5c"  # the accent, softened: the pill behind the current place, and the ground of "What's this?"
+ROWS_SHARE = 0.56  # the rows' share of a wide window's width: the comparison has the rest
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
-BADGE_EM = 1.25  # the diameter of the (i) on a card's front, in em
-TURN_SECONDS = 0.5  # a card turns over in this long
-TURNED_EM = (26.0, 30.0)  # the width and the height of a turned card, in em: room for its note. A small window: less
-EYE = 3.0  # how far the eye is from a card that turns, in widths of the card: closer, its far side shrinks more
-VEIL = 0.6  # behind a turned card, the other cards fade this far into the window's background
+BADGE_EM = 1.25  # the diameter of the (i) of "What's this?", in em
+GROW_SECONDS = 0.3  # a tapped row grows into its step's page in this long
+FADE_SECONDS = 0.25  # then the page's content fades in, in this long
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
-INFO_TITLE_FONT = 1.25  # the info card's title, in multiples of the text's (less on a small card)
-INFO_SUBTITLE_EM = 9  # the info card's subtitle shows on a card at least this wide, in em: narrower, it squeezes the bars
-LADDER_SPEEDS = (1e6, 1e12)  # the info card's bars, one per step: their log scale, in iterations/s, 1 M to 1 T
-LADDER_STUB = 0.04  # a bar's height at least, as a share of the ladder's: a step with no speed yet keeps this stub
-LADDER_ENDS = ["1x", "125 000x"]  # under the first and the last bar: the gains of a run on an Apple M1
-LADDER_GROW_SECONDS = 0.5  # a bar grows to its height in this long, when its step's run ends
+GAINS = (1.0, 125_000.0)  # the rows' bars: their log scale, as gains over plain Python (125 000x: a GPU's, Apple M1)
+GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000]  # the gains named above the bars
+GAIN_STUB = 0.03  # a bar's length at least, as a share of its track: a step with no gain yet keeps this stub
+GAIN_GROW_SECONDS = 0.5  # a bar grows to its length in this long, when its step's run ends
+ROW_GAP_EM = 0.35  # between two rows, in em
+ROW_PAD_EM = 0.35  # inside a row: around its picture, and between its columns, in em
+ROW_MIN_EM = 2.8  # a row's height at least, in em: on a short window, the rows scroll
+ROW_MAX_EM = 6.5  # and at most: on a tall window, the pictures stay small beside the figures
+ROW_PICTURE_SHARE = 0.3  # a row's picture takes this share of its width at most
+ROW_GAIN_FONT = 1.6  # a row's gain over plain Python, in multiples of the text's (less in a low row)
+ROW_BAR_EM = 0.32  # the thickness of a row's bar, in em
 STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
@@ -267,7 +275,6 @@ AS_DOTS, AS_LINES, YOU_ARE_HERE = range(3)
 DEVICE_FILTERS = ["All", "Mobile", "Computers"]  # the shared runs to show, by device (a tablet is mobile)
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
 SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that fits under its picture
-CARD_GAP_EM = 1.2  # between two cards, in em
 CARD_PAD_EM = 0.4  # between a card and its frame, in em
 BAND_CONTRAST = 0.1  # the band's background: the window's, this far towards the text's color
 SHEET_CONTRAST = 0.05  # the sheet under the comparison: the same, a little: it sets it apart from the cards
@@ -1032,7 +1039,6 @@ TITLE = " ".join(TITLE_LINES)
 SUBTITLE = "An impromptu benchmark"
 ROUGHLY = "\u2248"  # before a figure that compares with a speed of Python not final yet. A "~" reads as a minus when small
 THIN_SPACE = "\u2009"  # between the thousands of a count
-CODE_LABEL = f"{icons_fontawesome_6.ICON_FA_CODE}  Code"  # the button that opens the demo's files
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
               "examples/explorables/python_speed")
@@ -1058,29 +1064,31 @@ class Navigation:
     def go(self, place: int, step: int | None = None) -> None:
         self.place, self.step, self.just_opened = place, step, True
 
-    def shows_cards(self) -> bool:
-        return self.place == BENCHMARK_PLACE and self.step is None
-
-
-@dataclass
-class CardTurn:
-    """The card that is turned over, or on its way. It left its place among the cards: a window of its own shows it,
-    over them."""
-    step: int
-    turned: float = 0.0  # how far: from 0, its front in its place, to 1, its back in the place of a turned card
-    turns_back: bool = False  # on its way back to its place
-
 
 Box = tuple[ImVec2, ImVec2]  # a rectangle of the screen: its top left corner, and its bottom right one
 NAV = Navigation()
-INFO_CARD = -1  # the info card, where a step's card has its place in STEPS: in card_boxes, and in CardTurn.step
-TURN: CardTurn | None = None  # None: every card shows its front
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
-band_height = 0.0  # the band's height at the last frame: the cards get the rest
-card_boxes: dict[int, Box] = {}  # the cards' frames at this frame
-card_look: "CardLook | None" = None  # and what the cards share, at this frame (None: no card drawn yet)
-step_card_height = 0.0  # the height of a step's card, at the last frame: the info card takes the same
-info_box: Box | None = None  # the info card's frame, at the last frame
+place_box: Box | None = None  # the room of the current place, at this frame: a step's page fills it
+
+
+@dataclass
+class Opening:
+    """A tapped row that grows into its step's page, then the page's content that fades in"""
+    step: int
+    row: Box  # where the row was
+    since: float  # when it was tapped (imgui.get_time())
+
+    def grown(self) -> float:
+        """How far the row has grown, from 0 to 1"""
+        return min(1.0, (imgui.get_time() - self.since) / GROW_SECONDS)
+
+    def shown(self) -> float:
+        """How far the page's content has faded in, from 0 to 1"""
+        return float(np.clip((imgui.get_time() - self.since - GROW_SECONDS) / FADE_SECONDS, 0.0, 1.0))
+
+
+OPENING: Opening | None = None  # None: no row is opening
+band_height = 0.0  # the band's height at the last frame: the rows get the rest
 
 
 def seconds_text(seconds: float) -> str:
@@ -1166,15 +1174,6 @@ def accent_switch(str_id: str, current: int, labels: list[str]) -> tuple[bool, i
         return imgui_kit.segmented_switch(str_id, current, labels)
 
 
-def nav_buttons() -> None:
-    """On the info card's back: About, and the demo's files"""
-    if imgui.button("About"):
-        NAV.go(ABOUT_PLACE)
-    imgui.same_line()
-    if imgui.button(CODE_LABEL):
-        NAV.go(CODE_PLACE)
-
-
 def hex_color(color: str) -> ImVec4:
     """A color written "#rrggbb", opaque"""
     red, green, blue = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
@@ -1207,7 +1206,7 @@ def place_button(k: int, top_left: ImVec2, size: ImVec2) -> None:
     pill_left = top_left.x + (size.x - pill.x) / 2
     if is_current:
         draw.add_rect_filled(ImVec2(pill_left, pill_top), ImVec2(pill_left + pill.x, pill_top + pill.y),
-                             imgui.get_color_u32(hex_color(NAV_PILL)), pill.y / 2)
+                             imgui.get_color_u32(hex_color(ACCENT_SOFT)), pill.y / 2)
     icon_top, label_top = pill_top + (pill.y - icon_font) / 2, pill_top + pill.y + gap
     for text, font_size, top in ((icon, icon_font, icon_top), (name, label_font, label_top)):
         imgui.push_font(None, font_size)
@@ -1289,21 +1288,6 @@ def progress_bar(top_left: ImVec2, width: float, progress: float) -> None:
                          imgui.get_color_u32(ACCENT))
 
 
-def speedup_font(width: Any) -> Any:
-    """The size of the speedup on a card whose picture has this width (a number, or an array of them), in multiples
-    of the text's: large, as far as the card allows"""
-    return np.clip(width / em_size(4.5), 1.3, SPEEDUP_FONT)
-
-
-@dataclass
-class CardLook:
-    """What the cards share: the size of their pictures, and the wordings that fit under one"""
-    width: float  # of a picture
-    name_font: float  # the names' font, in em: smaller when the longest name is wider than a picture
-    speed_unit: str  # after a speed: the first of SPEED_UNITS that fits
-    play_unit: str | None  # during a play, the unit of the speed on its line. None: no room for the speed
-
-
 def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
     """The two texts of a step in a race: its speedup, and its speed. Until its first run is done: how far it is."""
     result, speed = race.results[i], race.speed(i)
@@ -1322,186 +1306,223 @@ def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
     return "...", "Waiting"
 
 
-def play_text(play: Race, i: int, look: CardLook) -> str:
-    """A card's line during a play: at the play's limit, the step's speedup, and its speed where the card has room"""
-    speedup, speed = card_figures(play, i, look.play_unit or "")
-    with_speed = look.play_unit and play.speed(i)
-    return f"at {play.play_max_iter}: {speedup}" + (f", {speed}" if with_speed else "")
+def play_text(play: Race, i: int) -> str:
+    """A row's line during a play: at the play's limit, the step's gain and its speed"""
+    speedup, speed = card_figures(play, i, "iter/s")
+    return f"at {play.play_max_iter}: {speedup}" + (f", {speed}" if play.speed(i) else "")
 
 
-def speedup_line(text: str, i: int, look: CardLook, alpha: float) -> None:
-    """A card's speedup, in a large font, the story of the demo. At its right end, an (i): the card holds more,
-    on its back. The speedup is drawn smaller where the two are wider than the picture."""
-    font = em_size(float(speedup_font(look.width)))
-    imgui.push_font(None, font)
-    text_width = imgui.calc_text_size(text).x
-    imgui.pop_font()
-    room = look.width - imgui.get_style().item_spacing.x - em_size(BADGE_EM)
-    with imgui_ctx.begin_horizontal(f"speedup {i}", ImVec2(look.width, font), 0.5):  # as wide as the picture
-        imgui.push_font(None, font * min(1.0, 0.98 * room / text_width))
-        imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
-        imgui.push_text_wrap_pos(-1.0)  # on one line: its font makes it fit
-        imgui.text(text)
-        imgui.pop_text_wrap_pos()
-        imgui.pop_style_var()  # the (i) stays bright on a card that waits
-        imgui.pop_font()
-        imgui.spring(1)
-        info_mark()
+bars_since: dict[tuple[int, float], float] = {}  # per step and speed: when its bar started growing to it
 
 
-def play_line(text: str, i: int, look: CardLook) -> None:
-    """A card's line during a play, drawn smaller where it is wider than the picture. Its place keeps the same size
-    on every card, whatever its text: the cards stay level, and as wide as their pictures."""
-    with imgui_ctx.begin_horizontal(f"play {i}", ImVec2(look.width, imgui.get_text_line_height()), 0.5):
-        imgui.push_font(None, em_size(min(1.0, 0.98 * look.width / max(imgui.calc_text_size(text).x, 1.0))))
-        imgui.push_text_wrap_pos(-1.0)  # on one line: its font makes it fit
-        imgui.text(text)
-        imgui.pop_text_wrap_pos()
-        imgui.pop_font()
+def gain(i: int) -> float | None:
+    """A step's gain over plain Python in the benchmark, once its run has ended: the length of its bar"""
+    speed, python_speed = BENCHMARK.speed(i), BENCHMARK.speed(PYTHON) or Race.python_speed_so_far
+    if i in BENCHMARK.waiting or not speed or not python_speed:
+        return None
+    return speed / python_speed
 
 
-def card_face(i: int, look: CardLook, in_turned_card: bool = False) -> None:
-    """A card's front: its step's name, its picture, then the benchmark's figures: its speedup, with the card's (i),
-    and its speed. During a play, one more line gives the play's.
-    in_turned_card: the front as the turned card's window shows it. Its picture is another copy on the GPU."""
-    step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
-    result, width = shown.results[i], look.width
-    computing = shown.running() == i and shown.is_computing() and result.best is None
-    waiting = result.best is None and not computing
-    alpha = imgui.get_style().alpha * (0.45 if waiting else 1.0)
-    with imgui_ctx.begin_vertical(f"card {i}"):
-        imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
-        imgui.push_font(None, em_size(look.name_font))
-        imgui.text(step.name)
-        imgui.pop_font()
-        imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)  # a long text under the picture wraps
-        picture = imgui.get_cursor_screen_pos()
-        if alpha == 0:  # the card that left its place: immvision would draw its picture, whatever the alpha
-            imgui.dummy(ImVec2(int(width), int(width) * HEIGHT // WIDTH))
-        elif step.on_gpu and GPU is not None:
-            imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
-        else:  # also a GPU step that cannot run: its arrays stay as they start, a picture not computed
-            immvision.image_display(f"##{step.name}", result.rgb, (int(width), 0),
-                                    refresh_image=result.changed or in_turned_card)
-        if not in_turned_card:
-            result.changed = False
-        if computing:
-            progress_bar(picture, width, result.progress)
-        imgui.pop_style_var()
-        lack = step_lack(step)
-        speedup, speed = card_figures(BENCHMARK, i, look.speed_unit)
-        speedup_line(lack.in_short if lack else speedup, i, look, alpha)
-        imgui.push_style_var(imgui.StyleVar_.alpha, alpha)
-        imgui.text(lack.reason if lack else speed)
-        # The play's line keeps its place in the benchmark, empty: the cards do not move when a play starts
-        play_line("" if lack or PLAY is None else play_text(PLAY, i, look), i, look)
-        imgui.pop_style_var()
-        imgui.pop_text_wrap_pos()
-
-
-ladder_speeds_since: dict[tuple[int, float], float] = {}  # per step and speed: when the ladder first showed it
-
-
-def ladder_speed(i: int) -> float | None:
-    """A step's speed on the info card's ladder: the benchmark's on this machine, once the step's run has ended"""
-    return None if i in BENCHMARK.waiting else BENCHMARK.speed(i)
-
-
-def ladder_share(i: int) -> float:
-    """The height of a step's bar on the info card, as a share of the ladder's: its speed on the log scale. It grows
-    to that height when the step's run ends. No speed yet: a stub."""
-    speed = ladder_speed(i)
-    if not speed:
-        return LADDER_STUB
-    low, high = (math.log10(s) for s in LADDER_SPEEDS)
-    share = float(np.clip((math.log10(speed) - low) / (high - low), LADDER_STUB, 1.0))
-    since = ladder_speeds_since.setdefault((i, speed), imgui.get_time())
-    grown = 1.0 if hello_imgui.prefers_reduced_motion() else min(1.0, (imgui.get_time() - since) / LADDER_GROW_SECONDS)
+def bar_share(i: int) -> float:
+    """The length of a step's bar, as a share of its track: its gain on the log scale of GAINS. It grows to that
+    length when the step's run ends. No gain yet: a stub."""
+    value, speed = gain(i), BENCHMARK.speed(i)
+    if not value or not speed:
+        return GAIN_STUB
+    low, high = (math.log10(g) for g in GAINS)
+    share = float(np.clip((math.log10(value) - low) / (high - low), GAIN_STUB, 1.0))
+    since = bars_since.setdefault((i, speed), imgui.get_time())
+    grown = 1.0 if hello_imgui.prefers_reduced_motion() else min(1.0, (imgui.get_time() - since) / GAIN_GROW_SECONDS)
     if grown < 1:
         hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
-    return LADDER_STUB + (share - LADDER_STUB) * eased(grown)
+    return GAIN_STUB + (share - GAIN_STUB) * eased(grown)
 
 
-def ladder(top: float, bottom: float, width: float) -> None:
-    """The info card's bars, one per step, between two heights of the window, from its cursor's left: the speeds of
-    this machine, on a log scale. Blue for millions of iterations/s, amber for billions, as in the runs' table."""
-    draw, left = imgui.get_window_draw_list(), imgui.get_cursor_screen_pos().x
-    gap = 0.03 * width
-    bar_width = (width - gap * (len(STEPS) - 1)) / len(STEPS)
-    for i in range(len(STEPS)):
-        speed, x = ladder_speed(i), left + i * (bar_width + gap)
-        if speed:
-            color = unit_color("G" if speed >= UNIT_SIZES["G"] else "M")
-        else:
-            color = imgui.get_color_u32(imgui.Col_.text_disabled)
-        draw.add_rect_filled((x, bottom - ladder_share(i) * (bottom - top)), (x + bar_width, bottom), color,
-                             min(em_size(0.15), bar_width / 2), imgui.ImDrawFlags_.round_top)
-    draw.add_line((left, bottom), (left + width, bottom), imgui.get_color_u32(imgui.Col_.text_disabled))
+@dataclass
+class RowLook:
+    """What the rows share at this frame: their height, the width of their pictures, and their gains' font"""
+    height: float
+    picture_width: float
+    gain_font: float  # in pixels
+    gain_width: float  # the gains' column, at the right of a row
+
+    def track(self, left: float, width: float) -> tuple[float, float]:
+        """In a row at this left and of this width: where its texts and its bar start, and where they end"""
+        pad = em_size(ROW_PAD_EM)
+        return left + 2 * pad + self.picture_width, left + width - 2 * pad - self.gain_width
 
 
-def info_face(look: CardLook) -> None:
-    """The info card's front, as large as a step's card: a title, a line under it where the card has room, the
-    steps' speeds as a ladder of bars, and the (i) that says it turns"""
-    ways = {5: "Five", 6: "Six"}.get(len(STEPS) - 1, str(len(STEPS) - 1))  # the steps after plain Python
-    title_font = float(np.clip(look.width / em_size(7), 0.8 / INFO_TITLE_FONT, 1.0)) * INFO_TITLE_FONT
-    ends_font = em_size(0.8)
-    imgui.push_font(None, ends_font)
-    ends_width = sum(imgui.calc_text_size(text).x for text in LADDER_ENDS) + em_size(0.5)
+def row_look(width: float, height: float) -> RowLook:
+    """The rows' look, for all of them to fit in this room: as high as it allows, from ROW_MIN_EM to ROW_MAX_EM"""
+    gap, pad = em_size(ROW_GAP_EM), em_size(ROW_PAD_EM)
+    row_height = float(np.clip((height - gap * (len(STEPS) - 1)) / len(STEPS), em_size(ROW_MIN_EM),
+                               em_size(ROW_MAX_EM)))
+    picture_width = min((row_height - 2 * pad) * WIDTH / HEIGHT, ROW_PICTURE_SHARE * width)
+    font = min(em_size(ROW_GAIN_FONT), 0.45 * row_height)
+    imgui.push_font(None, font)
+    gain_width = imgui.calc_text_size(f"{ROUGHLY}{count_text(88_800)}x").x
     imgui.pop_font()
-    with imgui_ctx.begin_vertical("info card", ImVec2(look.width, step_card_height), 0.0):  # its texts at the left
-        imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + look.width)
-        imgui.push_font(None, em_size(title_font))
-        imgui.text("What's this?")
-        imgui.pop_font()
-        if look.width >= em_size(INFO_SUBTITLE_EM):
-            imgui.push_font(None, em_size(0.9))
-            imgui.text(f"{ways} ways to speed up a hot loop")
-            imgui.pop_font()
-        imgui.pop_text_wrap_pos()
-        top = imgui.get_cursor_screen_pos().y + imgui.get_style().item_spacing.y
-        imgui.spring(1)
-        bottom = imgui.get_cursor_screen_pos().y  # the springs' room, as the layout placed it
-        ladder(top, bottom, look.width)
-        if ends_width <= look.width:
-            imgui.push_font(None, ends_font)
-            imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
-            with imgui_ctx.begin_horizontal("ladder ends", ImVec2(look.width, 0)):
-                imgui.text(LADDER_ENDS[0])
-                imgui.spring(1)
-                imgui.text(LADDER_ENDS[1])
-            imgui.pop_style_color()
-            imgui.pop_font()
-        with imgui_ctx.begin_horizontal("info mark", ImVec2(look.width, 0)):
-            imgui.spring(1)
-            info_mark()
+    return RowLook(row_height, picture_width, font, gain_width)
 
 
-def info_ground(box: Box) -> None:
-    """The info card's ground, in a box of the current window: a tint of the accent color. It sets the card apart
-    from the steps' cards."""
-    tint = mix(imgui.get_style_color_vec4(imgui.Col_.window_bg), ImVec4(*ACCENT), FACTS_TINT)
-    imgui.get_window_draw_list().add_rect_filled(box[0], box[1], imgui.get_color_u32(tint), em_size(0.4))
+def text_width(text: str, font_size: float) -> float:
+    """A text's width in a font size"""
+    imgui.push_font(None, font_size)
+    width = imgui.calc_text_size(text).x
+    imgui.pop_font()
+    return width
 
 
-def card(i: int, look: CardLook) -> None:
-    """A card, in its place among the others: a step's, or the info card. It is a button: a click turns it over. The
-    card that is turned left its place: its frame stays there, empty."""
-    global step_card_height, info_box
-    left_its_place = TURN is not None and TURN.step == i
-    # With no alpha, the card takes its room and draws nothing
-    imgui.push_style_var(imgui.StyleVar_.alpha, 0.0 if left_its_place else imgui.get_style().alpha)
-    if i == INFO_CARD:
-        if info_box is not None:
-            info_ground(info_box)  # under its texts: at its place of the frame before, known only once it is drawn
-        info_face(look)
-    else:
-        card_face(i, look)
-        step_card_height = imgui.get_item_rect_size().y
+def text_at(top_left: ImVec2, font_size: float, color: int, text: str) -> None:
+    """A text drawn in a font size, out of the layout"""
+    imgui.push_font(None, font_size)
+    imgui.get_window_draw_list().add_text(imgui.get_font(), font_size, top_left, color, text)
+    imgui.pop_font()
+
+
+def fitting_in_font(text: str, width: float, font_size: float) -> str:
+    """fitting(), in a font size"""
+    imgui.push_font(None, font_size)
+    fitted = fitting(text, width)
+    imgui.pop_font()
+    return fitted
+
+
+def step_row(i: int, look: RowLook, width: float) -> None:
+    """A step's row: its picture, its name and its speed over its bar, and its gain over plain Python, large. During
+    a play, the line under the name gives the play's figures. A tap opens the step's page."""
+    step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
+    result = shown.results[i]
+    computing = shown.running() == i and shown.is_computing() and result.best is None
+    alpha = 0.45 if result.best is None and not computing else 1.0  # a step that waits is faint
+    top_left, pad = imgui.get_cursor_screen_pos(), em_size(ROW_PAD_EM)
+    bottom_right = top_left + ImVec2(width, look.height)
+    draw = imgui.get_window_draw_list()
+    draw.add_rect_filled(top_left, bottom_right, imgui.get_color_u32(imgui.Col_.frame_bg), em_size(0.3))
+
+    picture_size = ImVec2(look.picture_width, look.picture_width * HEIGHT / WIDTH)
+    picture = ImVec2(top_left.x + pad, top_left.y + (look.height - picture_size.y) / 2)
+    imgui.set_cursor_screen_pos(picture)
+    imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * alpha)
+    if step.on_gpu and GPU is not None:
+        imgui.image(imgui.ImTextureRef(GPU.texture_id), picture_size)
+    else:  # also a GPU step that cannot run: its arrays stay as they start, a picture not computed
+        immvision.image_display(f"##{step.name}", result.rgb, (int(picture_size.x), 0), refresh_image=result.changed)
+    result.changed = False
     imgui.pop_style_var()
-    pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
-    card_boxes[i] = (imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad)
-    if i == INFO_CARD:
-        info_box = card_boxes[i]
+    if computing:
+        progress_bar(picture, picture_size.x, result.progress)
+
+    lack = step_lack(step)
+    speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
+    line = lack.reason if lack else play_text(PLAY, i) if PLAY is not None else speed
+    left, right = look.track(top_left.x, width)
+    name_font, line_font, bar, gap = em_size(1.0), em_size(0.85), em_size(ROW_BAR_EM), em_size(0.3)
+    texts_top = top_left.y + (look.height - (name_font + line_font + 2 * gap + bar)) / 2
+    ink, faint_ink = imgui.get_color_u32(imgui.Col_.text, alpha), imgui.get_color_u32(imgui.Col_.text_disabled, alpha)
+    text_at(ImVec2(left, texts_top), name_font, ink, fitting_in_font(step.name, right - left, name_font))
+    line_top = texts_top + name_font + gap
+    text_at(ImVec2(left, line_top), line_font, faint_ink, fitting_in_font(line, right - left, line_font))
+    bar_top, bar_bottom = line_top + line_font + gap, line_top + line_font + gap + bar
+    track = imgui.get_color_u32(imgui.Col_.text, 0.12)
+    draw.add_rect_filled(ImVec2(left, bar_top), ImVec2(right, bar_bottom), track, bar / 2)
+    speed_now = BENCHMARK.speed(i)
+    color = unit_color("G" if speed_now and speed_now >= UNIT_SIZES["G"] else "M")
+    if not gain(i):
+        color = imgui.get_color_u32(imgui.Col_.text_disabled)
+    draw.add_rect_filled(ImVec2(left, bar_top), ImVec2(left + bar_share(i) * (right - left), bar_bottom), color,
+                         bar / 2)
+
+    gain_text = lack.in_short if lack else speedup
+    font = look.gain_font * min(1.0, look.gain_width / max(text_width(gain_text, look.gain_font), 1.0))  # "No C++"
+    text_at(ImVec2(bottom_right.x - pad - text_width(gain_text, font), top_left.y + (look.height - font) / 2), font,
+            ink, gain_text)
+
+    if area_button(f"row {i}", top_left, bottom_right):
+        open_step(i, (top_left, bottom_right))
+    # Under a finger, the frame keeps its color: a touch screen has no pointer that hovers
+    under_mouse = imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse
+    border = imgui.get_color_u32(imgui.Col_.text, 0.6) if under_mouse else imgui.get_color_u32(imgui.Col_.border)
+    draw.add_rect(top_left, bottom_right, border, em_size(0.3))
+    imgui.set_cursor_screen_pos(top_left)
+    imgui.dummy(ImVec2(width, look.height))
+
+
+def open_step(i: int, row: Box) -> None:
+    """A tap on a row: it grows into its step's page"""
+    global OPENING
+    if hello_imgui.prefers_reduced_motion():
+        NAV.go(BENCHMARK_PLACE, step=i)
+    else:
+        OPENING = Opening(i, row, imgui.get_time())
+
+
+def growing_row(opening: Opening) -> None:
+    """The tapped row on its way to the place of its step's page: a frame that grows over the rows, from the row's
+    ground to the page's. Once it fills the place, the page shows."""
+    if opening.grown() == 1:
+        NAV.go(BENCHMARK_PLACE, step=opening.step)
+        return
+    assert place_box is not None
+    way, (row, page) = eased(opening.grown()), (opening.row, place_box)
+    top_left, bottom_right = row[0] + (page[0] - row[0]) * way, row[1] + (page[1] - row[1]) * way
+    ground_color = mix(imgui.get_style_color_vec4(imgui.Col_.frame_bg),
+                       imgui.get_style_color_vec4(imgui.Col_.window_bg), way)
+    draw = imgui.get_foreground_draw_list()
+    draw.add_rect_filled(top_left, bottom_right, imgui.get_color_u32(ground_color), em_size(0.3))
+    draw.add_rect(top_left, bottom_right, imgui.get_color_u32(imgui.Col_.border), em_size(0.3))
+    hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
+
+
+def rows_header(width: float) -> None:
+    """Above the rows: "What's this?", what the rows show, and an (i). A tap on it opens About."""
+    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ACCENT_SOFT))
+    imgui.push_style_color(imgui.Col_.border, ACCENT)
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.borders
+    imgui.begin_child("what's this", ImVec2(width, 0), flags)
+    imgui.pop_style_var()
+    imgui.pop_style_color(2)
+    with imgui_ctx.begin_horizontal("what's this title", ImVec2(imgui.get_content_region_avail().x, 0)):
+        imgui.text("What's this?")
+        imgui.spring(1)
+        info_mark()
+    ways = {5: "Six", 6: "Seven"}.get(len(STEPS) - 1, str(len(STEPS)))
+    is_touch = IN_BROWSER and imgui.get_main_viewport().size.x < em_size(WIDE_EM)
+    note = section_text("What's this").replace("WAYS", ways)
+    if not is_touch:
+        note = note.replace("Tap", "Click")
+    imgui.push_font(None, em_size(0.85))
+    imgui.text_wrapped(note.strip())
+    imgui.pop_font()
+    imgui.end_child()
+    if area_button("what's this", imgui.get_item_rect_min(), imgui.get_item_rect_max()):
+        NAV.go(ABOUT_PLACE)
+
+
+def gains_axis(look: RowLook, width: float) -> None:
+    """Above the bars: their log scale, named at each power of ten, from 1x to 100 000x"""
+    font, top_left = em_size(0.75), imgui.get_cursor_screen_pos()
+    left, right = look.track(top_left.x, width)
+    low, high = (math.log10(g) for g in GAINS)
+    color = imgui.get_color_u32(imgui.Col_.text_disabled)
+    texts = [f"{count_text(tick)}x" for tick in GAIN_TICKS]
+    lefts = [max(left, left + (math.log10(tick) - low) / (high - low) * (right - left) - text_width(text, font) / 2)
+             for tick, text in zip(GAIN_TICKS, texts, strict=True)]
+    touch = any(lefts[k] + text_width(texts[k], font) + em_size(0.3) > lefts[k + 1] for k in range(len(texts) - 1))
+    for k in range(0, len(texts), 2 if touch else 1):  # one in two, where they would touch
+        text_at(ImVec2(lefts[k], top_left.y), font, color, texts[k])
+    imgui.dummy(ImVec2(width, font))
+
+
+def step_rows(look: RowLook, width: float, height: float) -> None:
+    """The steps' rows, in a room of this height: it scrolls where they do not fit"""
+    imgui.begin_child("rows", ImVec2(width, height))
+    imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, em_size(ROW_GAP_EM)))
+    for i in range(len(STEPS)):
+        step_row(i, look, width)
+    imgui.pop_style_var()
+    imgui.end_child()
 
 
 def area_button(str_id: str, top_left: ImVec2, bottom_right: ImVec2, under_other_items: bool = False) -> bool:
@@ -1520,77 +1541,15 @@ def area_button(str_id: str, top_left: ImVec2, bottom_right: ImVec2, under_other
     return was_clicked
 
 
-def card_frames() -> None:
-    """The cards' frames, each one a button, lighter under the mouse. A click on a card turns it over. While a card
-    is turned, a click on any card sends it back to its place.
-    Called out of the cards' layout: there, a button takes a place, and pushes the next card away."""
-    global TURN
-    for i, (top_left, bottom_right) in card_boxes.items():
-        if area_button(f"card {i}", top_left, bottom_right):
-            if TURN is None:
-                TURN = CardTurn(i)
-            else:
-                TURN.turns_back = True
-        # Under a finger, the frame keeps its color: a touch screen has no pointer that hovers
-        under_mouse = imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse
-        lighter = under_mouse and TURN is None
-        usual = imgui.get_color_u32((*ACCENT[:3], 0.8)) if i == INFO_CARD else imgui.get_color_u32(imgui.Col_.border)
-        color = imgui.get_color_u32(imgui.Col_.text, 0.6) if lighter else usual  # the info card stands apart
-        imgui.get_window_draw_list().add_rect(top_left, bottom_right, color, em_size(0.4))
-
-
 def eased(share: float) -> float:
     """How far a movement is, from the share of its time that has passed: slow at both ends"""
     return share * share * (3 - 2 * share)
-
-
-def turn_drawing(drawn_in: Box, shown_in: Box, angle: float) -> None:
-    """The 3D turn of a card. What the current window drew so far, in a box, moves into another box, turned by this
-    angle around that box's vertical axis, and seen in perspective.
-    Dear ImGui draws flat triangles, and keeps their corners in one array until the frame ends: NumPy moves them
-    all at once. Past a quarter turn, the card shows its back: the back's left side is the front's right side."""
-    draw_list, viewport = imgui.get_window_draw_list(), imgui.get_main_viewport()
-    # What was drawn leaves its place: nothing may cut it there any more (the window's sides, or a line of a layout)
-    everywhere = ImVec4(viewport.pos.x, viewport.pos.y, viewport.pos.x + viewport.size.x,
-                        viewport.pos.y + viewport.size.y)
-    for n in range(draw_list.cmd_buffer.size()):
-        draw_list.cmd_buffer[n].clip_rect = everywhere
-    vertices = draw_list.vtx_buffer
-    floats = 5  # the size of a vertex, in floats: its position and its place in the texture, then its color
-    memory = (ctypes.c_float * (floats * vertices.size())).from_address(vertices.data_address())
-    positions = np.ctypeslib.as_array(memory).reshape(-1, floats)[:, :2]
-    drawn_center, drawn_size = (drawn_in[0] + drawn_in[1]) * 0.5, drawn_in[1] - drawn_in[0]
-    shown_center, shown_size = (shown_in[0] + shown_in[1]) * 0.5, shown_in[1] - shown_in[0]
-    across = (positions[:, 0] - drawn_center.x) / drawn_size.x  # from -0.5, the card's left side, to 0.5, its right
-    down = (positions[:, 1] - drawn_center.y) / drawn_size.y
-    shows_back = angle > math.pi / 2
-    behind = across * math.sin(angle) * (-1 if shows_back else 1)  # behind the screen, in widths of the card
-    size = EYE / (EYE + behind)  # the perspective: what is farther looks smaller
-    positions[:, 0] = shown_center.x + across * abs(math.cos(angle)) * size * shown_size.x
-    positions[:, 1] = shown_center.y + down * size * shown_size.y
 
 
 @cache
 def section_text(section: str) -> str:
     """A ::md section of this file, as markdown"""
     return rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
-
-
-def card_back(name: str, note: str, height: float) -> None:
-    """A card's back, in a window of this height: a name, and a note, in markdown. It leaves the cursor at the
-    bottom, where the back's buttons go."""
-    imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
-    imgui.text(name)
-    imgui.pop_font()
-    cross = icons_fontawesome_6.ICON_FA_XMARK  # at the right of the name: a click sends the card back to its place
-    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.calc_text_size(cross).x)
-    imgui.text_disabled(cross)
-    imgui.spacing()
-    rich_md.push_selectable_text(False)  # the back is a button: its text takes no click
-    rich_md.render(note)
-    rich_md.pop_selectable_text()
-    bottom = height - imgui.get_frame_height() - imgui.get_style().window_padding.y
-    imgui.set_cursor_pos_y(max(imgui.get_cursor_pos_y(), bottom))
 
 
 APP_NOTES = ("NumPy",)  # the steps whose note differs in the desktop app: the section "<step> in short, in the app"
@@ -1606,146 +1565,6 @@ def step_note(i: int) -> str:
     frame_ms = f"{1000 * draw_seconds:.1f}" if draw_seconds else "..."
     frame_fps = count_text(float(f"{1 / draw_seconds:.2g}")) if draw_seconds else "..."
     return note.replace("WAYS", ways).replace("FRAME_MS", frame_ms).replace("FRAME_FPS", frame_fps)
-
-
-def step_back(i: int, height: float) -> None:
-    """The back of a step's card: its note, and the button that opens its full text"""
-    card_back(STEPS[i].name, step_note(i), height)
-    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works"):
-        NAV.go(BENCHMARK_PLACE, step=i)
-
-
-def info_back(height: float) -> None:
-    """The info card's back: what the page is, in a few points, and the ways to About and to the demo's files. A
-    browser and the desktop app each have their note."""
-    if IN_BROWSER:
-        card_back("What is this page?", section_text("Info in short"), height)
-    else:  # its note names the threads' card as its own title does: with this machine's count
-        threads_card = next(step.name for step in STEPS if step.section == "Threads")
-        note = section_text("Info in short, in the app").replace("C++ N threads", threads_card)
-        card_back("What is this app?", note, height)
-    nav_buttons()
-
-
-def turned_card_box(card_box: Box, cards_box: Box, in_place: bool) -> Box:
-    """Where a turned card shows: as large as a note needs, and never smaller than its card.
-    in_place: around its card, as far as the cards' frames allow. Or in the middle of the cards, where every turned
-    card then shows. Always inside the window."""
-    viewport, margin = imgui.get_main_viewport(), em_size(0.75)
-    window_min, window_max = viewport.pos + ImVec2(margin, margin), viewport.pos + viewport.size - ImVec2(margin, margin)
-    card_size = card_box[1] - card_box[0]
-    size = ImVec2(min(max(em_size(TURNED_EM[0]), card_size.x), window_max.x - window_min.x),
-                  min(max(em_size(TURNED_EM[1]), card_size.y), window_max.y - window_min.y))
-    within = cards_box if in_place else (window_min, window_max)
-    around = card_box if in_place else (ImVec2(max(cards_box[0].x, window_min.x), max(cards_box[0].y, window_min.y)),
-                                        ImVec2(min(cards_box[1].x, window_max.x), min(cards_box[1].y, window_max.y)))
-    top_left = (around[0] + around[1] - size) * 0.5
-    for low, high in ((within[0], within[1] - size), (window_min, window_max - size)):  # the window has the last word
-        top_left = ImVec2(max(low.x, min(top_left.x, high.x)), max(low.y, min(top_left.y, high.y)))
-    return top_left, top_left + size
-
-
-def turned_card(turn: CardTurn, in_place: bool) -> None:
-    """The card that is turned over, in a window of its own, over the cards. On its way, it turns around its vertical
-    axis while it glides to the place of a turned card: it shows its front for the first quarter turn, then its
-    back. A click on the back sends it back to its place, and so does a click on the cards behind it.
-    Called out of the cards' layout, as card_frames(): the button behind the turned card would take a place in it."""
-    global TURN
-    assert card_look is not None
-    seconds = min(imgui.get_io().delta_time, 0.05)  # a late frame (the page idles when nothing moves) skips nothing
-    share = 1.0 if hello_imgui.prefers_reduced_motion() else seconds / TURN_SECONDS
-    turn.turned = min(1.0, max(0.0, turn.turned + (-share if turn.turns_back else share)))
-    if turn.turns_back and turn.turned == 0:
-        TURN = None
-        return
-    on_its_way, way = turn.turned < 1, eased(turn.turned)
-    if on_its_way:
-        hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
-
-    boxes, card_box = list(card_boxes.values()), card_boxes[turn.step]
-    cards_box = (ImVec2(min(box[0].x for box in boxes), min(box[0].y for box in boxes)),
-                 ImVec2(max(box[1].x for box in boxes), max(box[1].y for box in boxes)))
-    veil = imgui.get_style_color_vec4(imgui.Col_.window_bg)
-    imgui.get_window_draw_list().add_rect_filled(*cards_box, imgui.get_color_u32((veil.x, veil.y, veil.z, VEIL * way)))
-    if area_button("the cards behind the turned one", *cards_box):  # between the cards: each card has its own button
-        turn.turns_back = True
-
-    turned_box = turned_card_box(card_box, cards_box, in_place)
-    shows_back = way > 0.5
-    drawn_in = turned_box if shows_back else card_box  # the window's own place: where its content is laid out
-    shown_in = (card_box[0] + (turned_box[0] - card_box[0]) * way, card_box[1] + (turned_box[1] - card_box[1]) * way)
-    padding = em_size(0.9 if shows_back else CARD_PAD_EM)
-    imgui.set_next_window_pos(drawn_in[0])
-    imgui.set_next_window_size(drawn_in[1] - drawn_in[0])
-    imgui.push_style_var(imgui.StyleVar_.window_rounding, em_size(0.4))
-    imgui.push_style_var(imgui.StyleVar_.window_border_size, em_size(0.1))
-    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(padding, padding))
-    if shows_back:
-        imgui.push_style_color(imgui.Col_.window_bg, ground(SHEET_CONTRAST))
-        imgui.push_style_color(imgui.Col_.border, ACCENT)
-    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings
-             | imgui.WindowFlags_.no_focus_on_appearing | imgui.WindowFlags_.no_nav)
-    imgui.begin("##the turned card", None, flags)
-    is_info = turn.step == INFO_CARD
-    if shows_back:
-        if area_button("back", *drawn_in, under_other_items=True):
-            turn.turns_back = True
-        back, height = info_back if is_info else partial(step_back, turn.step), drawn_in[1].y - drawn_in[0].y
-        back(height)
-    elif is_info:
-        info_ground(drawn_in)
-        info_face(card_look)
-    else:
-        card_face(turn.step, card_look, in_turned_card=True)
-    if on_its_way:
-        turn_drawing(drawn_in, shown_in, math.pi * way)
-    imgui.end()
-    if shows_back:
-        imgui.pop_style_color(2)
-    imgui.pop_style_var(3)
-
-
-def cards_fit(width: float, height: float) -> tuple[int, float]:
-    """How many cards per row, and the width of their pictures: the largest pictures that show all the cards in
-    this width and this height, in one, two or three rows"""
-    gap, pad, spacing = em_size(CARD_GAP_EM), em_size(CARD_PAD_EM), imgui.get_style().item_spacing.y
-    rows = np.array([1, 2, 3])
-    per_rows = -(-(1 + len(STEPS)) // rows)  # the cards per row, rounded up: the steps', and the info card
-    widths = by_width = (width - 2 * pad - gap * (per_rows - 1)) / per_rows
-    card_heights = (height - 2 * pad - gap * (rows - 1)) / rows
-    lines = 3  # of text, beside the speedup: its name, its speed, a play's line (the cards stay put when one starts)
-    for _ in range(3):  # a card's texts depend a little on its width, through the speedup's font: it settles fast
-        texts = em_size() * (lines + speedup_font(widths)) + (lines + 1) * spacing
-        widths = np.minimum(by_width, (card_heights - texts) * WIDTH / HEIGHT)
-    best = int(widths.argmax())
-    return int(per_rows[best]), max(float(widths[best]), em_size(2))
-
-
-def cards(width: float, height: float) -> None:
-    """The info card, then the steps' cards, in rows centered in this width"""
-    global card_look
-    card_boxes.clear()
-    per_row, picture_width = cards_fit(width, height)
-    # The names keep to one line: all smaller together, when the longest is wider than a picture
-    name_font = min(1.0, 0.95 * picture_width / max(imgui.calc_text_size(step.name).x for step in STEPS))
-
-    def fits(text: str) -> bool:  # on one line, under a picture
-        return imgui.calc_text_size(text).x <= picture_width
-
-    speed_unit = next((unit for unit in SPEED_UNITS if fits(f"888 M {unit}")), SPEED_UNITS[-1])
-    widest = f"at {max(PLAY_MAX_ITERS)}: {ROUGHLY}{count_text(88_800)}x, 888 M"  # a play's line, at its longest
-    play_units = (unit for unit in SPEED_UNITS if fits(f"{widest} {unit}"))
-    look = card_look = CardLook(picture_width, name_font, speed_unit, play_unit=next(play_units, None))
-    in_order = [INFO_CARD, *range(len(STEPS))]
-    for first in range(0, len(in_order), per_row):
-        imgui.spring(0, em_size(CARD_GAP_EM if first else CARD_PAD_EM))  # between two rows, or above the first
-        with imgui_ctx.begin_horizontal(f"row {first}", ImVec2(width, 0)):
-            imgui.spring(1, 0)
-            for place, i in enumerate(in_order[first:first + per_row]):
-                if place > 0:
-                    imgui.spring(0, em_size(CARD_GAP_EM))
-                card(i, look)
-            imgui.spring(1, 0)
 
 
 def band(width: float) -> None:
@@ -1797,13 +1616,22 @@ def band(width: float) -> None:
 
 
 def race(width: float, height: float) -> None:
-    """The cards, and the band at the bottom of this height"""
+    """"What's this?", the steps' rows under their scale, and the band at the bottom of this room"""
     global band_height
-    with imgui_ctx.begin_vertical("race", ImVec2(width, height)):
-        cards(width, height - band_height - em_size(CARD_GAP_EM))
-        imgui.spring()
-        band(width)
-        band_height = imgui.get_item_rect_size().y
+    imgui.begin_group()
+    top_left, spacing = imgui.get_cursor_screen_pos(), imgui.get_style().item_spacing.y
+    rows_header(width)
+    axis_height = em_size(0.75) + spacing
+    room = height - (imgui.get_cursor_screen_pos().y - top_left.y) - axis_height - band_height - 2 * spacing
+    look = row_look(width, room)
+    gains_axis(look, width)
+    rows_height = len(STEPS) * look.height + (len(STEPS) - 1) * em_size(ROW_GAP_EM)
+    step_rows(look, width, max(min(room, rows_height), look.height))
+    band_top = max(imgui.get_cursor_screen_pos().y, top_left.y + height - band_height)
+    imgui.set_cursor_screen_pos(ImVec2(top_left.x, band_top))
+    band(width)
+    band_height = imgui.get_item_rect_size().y
+    imgui.end_group()
 
 
 def files_view() -> None:
@@ -2619,11 +2447,7 @@ def home(wide: bool) -> None:
     The cards and the band always fit in the window."""
     title()
     available = imgui.get_content_region_avail()
-    race(available.x * CARDS_SHARE if wide else available.x, available.y)
-    card_frames()
-    if TURN is not None:
-        # On a wide window, a card turns around its place. On a narrow one, it goes to the middle of the cards.
-        turned_card(TURN, in_place=wide)
+    race(available.x * ROWS_SHARE if wide else available.x, available.y)
     if wide:
         imgui.same_line()
         # The comparison is a sheet: a ground of its own, with a frame
@@ -2655,7 +2479,7 @@ def place_content(wide: bool) -> None:
 def gui() -> None:
     """The current place, with the bar at the bottom of a narrow window, or the rail at the left of a wide one. The
     race goes on whatever the place."""
-    global draw_seconds, TURN
+    global draw_seconds, place_box, OPENING
     if GPU is None and not GPU_ERROR:
         make_gpu()
     if not RUNS.owner:
@@ -2665,8 +2489,6 @@ def gui() -> None:
     current_race().advance()
     if current_race().is_computing():
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
-    if not NAV.shows_cards():
-        TURN = None  # the cards are out of view: a turned card is back in its place when they show again
     start = time.perf_counter()
     page = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
     wide = imgui.get_content_region_avail().x >= em_size(WIDE_EM)
@@ -2676,8 +2498,20 @@ def gui() -> None:
     height = imgui.get_content_region_avail().y - (0 if wide else em_size(NAV_BAR_EM))
     if NAV.just_opened:
         imgui.set_next_window_scroll((0, 0))
+    if NAV.place != BENCHMARK_PLACE or (OPENING is not None and OPENING.shown() == 1):
+        OPENING = None  # another place, or the page has faded in
     imgui.begin_child(f"place {NAV.place}", ImVec2(0, height))  # a place keeps its own scroll
+    place_box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
+    fading = OPENING is not None and NAV.step == OPENING.step
+    if fading:
+        assert OPENING is not None
+        imgui.push_style_var(imgui.StyleVar_.alpha, OPENING.shown())
+        hello_imgui.request_refresh()
     place_content(wide)
+    if fading:
+        imgui.pop_style_var()
+    elif OPENING is not None:
+        growing_row(OPENING)
     imgui.end_child()
     if not wide:
         nav_bar(page)
