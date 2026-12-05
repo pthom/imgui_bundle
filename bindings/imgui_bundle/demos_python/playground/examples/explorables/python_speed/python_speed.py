@@ -1064,13 +1064,44 @@ class Navigation:
     step: int | None = None  # on Benchmark: the step whose page covers the cards (None: the cards)
     file: str = SOURCES[0]  # the file that Code shows
     just_opened: bool = False  # it changed since the last frame: the page shows from its top
+    in_history: bool = False  # a place and a page go into the browser's history: its Back button returns to them
 
     def go(self, place: int, step: int | None = None) -> None:
+        self.show(place, step)
+        if self.in_history:
+            from js import window  # type: ignore[import-not-found]
+            window.history.pushState(f"{place} {step}", "")
+
+    def show(self, place: int, step: int | None = None) -> None:
         self.place, self.step, self.just_opened = place, step, True
 
 
 Box = tuple[ImVec2, ImVec2]  # a rectangle of the screen: its top left corner, and its bottom right one
 NAV = Navigation()
+
+
+def follow_browser_history() -> None:
+    """On the page of its own, in a browser: the browser's Back and Forward buttons move between the places and the
+    steps' pages that the visitor went to. Not in the playground: the demo runs inside the playground's own page."""
+    from js import window  # type: ignore[import-not-found]
+    from pyodide.ffi import create_proxy  # type: ignore[import-not-found]
+    if "/playground/" in str(window.location.pathname):
+        return
+
+    def went_back_or_forward(event: Any) -> None:
+        global OPENING
+        place, step = str(event.state or f"{BENCHMARK_PLACE} None").split()
+        NAV.show(int(place), None if step == "None" else int(step))
+        OPENING = None  # a row on its way to its page stops there
+        hello_imgui.request_refresh()
+
+    window.history.replaceState(f"{BENCHMARK_PLACE} None", "")  # the page's first entry: the benchmark
+    window.addEventListener("popstate", create_proxy(went_back_or_forward))
+    NAV.in_history = True
+
+
+if IN_BROWSER:
+    follow_browser_history()
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
 place_box: Box | None = None  # the room of the current place, at this frame: a step's page fills it
 
