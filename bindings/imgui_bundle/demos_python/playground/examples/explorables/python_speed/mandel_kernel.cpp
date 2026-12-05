@@ -8,6 +8,7 @@
 #define EXPORT extern "C"
 #endif
 
+// ::code One pixel at a time
 // Fills the rows [row0, row1) of two images of `width` pixels per row:
 //   iterations[i]: the number of iterations before |z| > 16 (max_iter when the pixel never escapes)
 //   last_abs_z[i]: |z| at the last iteration (Python uses it to smooth the colors)
@@ -34,7 +35,9 @@ EXPORT void mandelbrot(double left, double top, double pixel_size, int width, in
             last_abs_z[row * width + col] = (float)std::sqrt(x2 + y2);
         }
 }
+// ::endcode
 
+// ::code Several pixels at once
 // The same pixels, written for the CPU: same arguments, same results as mandelbrot().
 // It computes 4 or 8 neighbor pixels together, with no branch inside the loop. The compiler can then use SIMD
 // instructions, which compute several numbers at once (2 doubles with NEON or WebAssembly, 4 with AVX2).
@@ -89,3 +92,4 @@ EXPORT void mandelbrot_lanes(double left, double top, double pixel_size, int wid
             }
         }
 }
+// ::endcode

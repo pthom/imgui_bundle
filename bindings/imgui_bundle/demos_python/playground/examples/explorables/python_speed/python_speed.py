@@ -397,7 +397,7 @@ r"""::md Cpp
 
 *The C++ file.* The same two loops as in plain Python:
 
-![[mandel_kernel.cpp]]
+![[mandel_kernel.cpp#One pixel at a time]]
 
 *The call.* Python passes the addresses of two NumPy arrays. The C++ writes into them directly, with no copy.
 
@@ -521,7 +521,7 @@ r"""::md Max
 *The C++ function.* `mandelbrot_lanes()`, the second function of the file. A SIMD instruction computes 2 or 4
 numbers at once.
 
-![[mandel_kernel.cpp]]
+![[mandel_kernel.cpp#Several pixels at once]]
 
 *The call.* The step of the previous card, with this function in place of the first one:
 
