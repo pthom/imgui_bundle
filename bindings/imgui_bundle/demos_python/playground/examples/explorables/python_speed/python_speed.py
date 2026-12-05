@@ -2178,11 +2178,13 @@ def runs_view(wide: bool) -> None:
     shown = [run for run in others if LOOK.shows(run)]
     count = filters_count()
     filters_label = f"Filters ({count})" if count else "Filters"
-    with imgui_ctx.begin_horizontal("views", ImVec2(imgui.get_content_region_avail().x, 0), 0.5):
+    with imgui_kit.flow("views"):  # the chip goes under the switch where they do not fit side by side
+        imgui_kit.flow_next()
         _, LOOK.view = accent_switch("##view", LOOK.view, COMPARE_VIEWS)
-        imgui.spring(1)
-        wants_filters = chip(f"{filters_label}###filters", count > 0)  # ###: one id, whatever the count
-        chip_corner = ImVec2(imgui.get_item_rect_max().x, imgui.get_item_rect_max().y)
+        imgui_kit.flow_next()
+        with imgui_kit.aligned_group("filters chip", 1.0):  # at the right of its line
+            wants_filters = chip(f"{filters_label}###filters", count > 0)  # ###: one id, whatever the count
+            chip_corner = ImVec2(imgui.get_item_rect_max().x, imgui.get_item_rect_max().y)
     if wants_filters:
         imgui.open_popup("filters")  # out of the layout, which has an id of its own: in the sheet's id stack
     if RUNS.load_error:
