@@ -251,7 +251,8 @@ ROW_MAX_EM = 6.5  # and at most: on a tall window, the pictures stay small besid
 ROW_PICTURE_SHARE = 0.3  # a row's picture takes this share of its width at most
 ROW_GAIN_FONT = 1.6  # a row's gain over plain Python, in multiples of the text's (less in a low row)
 ROW_BAR_EM = 0.32  # the thickness of a row's bar, in em
-STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em
+STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em at most
+STEP_PICTURE_SHARE = 0.45  # and as a share of the page's width at most: its figures stand beside it
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
 RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name and six speeds are wide
@@ -277,7 +278,6 @@ SHEET_EM = 26  # the width of the filters' sheet on a wide window, in em (a narr
 DEVICE_FILTERS = ["All", "Mobile", "Computers"]  # the shared runs to show, by device (a tablet is mobile)
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
 SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that fits under its picture
-CARD_PAD_EM = 0.4  # between a card and its frame, in em
 BAND_CONTRAST = 0.1  # the band's background: the window's, this far towards the text's color
 SHEET_CONTRAST = 0.05  # the sheet under the comparison: the same, a little: it sets it apart from the cards
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16 (2 would do, 16 gives smoother colors)
@@ -1655,35 +1655,6 @@ def files_view() -> None:
     rich_md.render_file(str(HERE / NAV.file))
 
 
-@contextmanager
-def tinted_box(str_id: str) -> Iterator[None]:
-    """A box as wide as the room it has, and as tall as what is drawn in it, on a tint of the accent color"""
-    imgui.push_style_color(imgui.Col_.child_bg, mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), FACTS_TINT))
-    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
-    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
-    imgui.begin_child(str_id, ImVec2(0, 0), flags)
-    imgui.pop_style_var()
-    imgui.pop_style_color()
-    try:
-        yield
-    finally:
-        imgui.end_child()
-
-
-def best_run(i: int) -> None:
-    """Under a step's title: its best run in the race that the cards show, worked out from the pixels to the speed.
-    Nothing until that run is done."""
-    race = current_race()
-    max_iter, best, speed = race.max_iter(i), race.results[i].best, race.speed(i)
-    if not best or not speed:
-        return
-    with tinted_box("best run"):
-        rich_md.render(f"*Its best run.* The picture has {count_text(WIDTH * HEIGHT)} pixels. Each one is iterated "
-                       f"until it escapes, {max_iter} times at most. That makes **{speed_text(WORK[max_iter])} "
-                       f"iterations**, done in "
-                       f"**{seconds_text(best)}**: {speed_text(speed)} iterations per second.")
-
-
 def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
     """The callback of the tag's text input, for each character typed and at each frame: it keeps the characters
     that a tag may hold, and no more of them than a tag's length"""
@@ -2251,51 +2222,86 @@ def text_column(str_id: str) -> Iterator[None]:
         imgui.end_child()
 
 
-def step_card(i: int) -> None:
-    """On a step's page: its picture and its figures, as on its card. The cards are out of view while one reads."""
-    step, result, width = STEPS[i], current_race().results[i], em_size(STEP_CARD_EM)
-    with imgui_ctx.begin_vertical(f"step card {i}"):
-        if step.on_gpu and GPU is not None:
-            imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
-        else:  # its picture may still fill in: the race goes on behind the page
-            immvision.image_display(f"##page {step.name}", result.rgb, (int(width), 0),
-                                    refresh_image=current_race().running() is not None)
-        lack = step_lack(step)
-        speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
-        imgui.push_font(None, em_size(SPEEDUP_FONT))
-        imgui.text(lack.in_short if lack else speedup)
-        imgui.pop_font()
-        imgui.text(lack.reason if lack else speed)
-    pad = ImVec2(em_size(CARD_PAD_EM), em_size(CARD_PAD_EM))
-    imgui.get_window_draw_list().add_rect(imgui.get_item_rect_min() - pad, imgui.get_item_rect_max() + pad,
-                                          imgui.get_color_u32(imgui.Col_.border), em_size(0.4))
+SNIPPET_LANGUAGES = {"python": immapp.snippets.SnippetLanguage.python, "cpp": immapp.snippets.SnippetLanguage.cpp,
+                     "glsl": immapp.snippets.SnippetLanguage.glsl, "js": immapp.snippets.SnippetLanguage.javascript,
+                     "sh": immapp.snippets.SnippetLanguage.shell}  # by a code block's language, or a file's suffix
+step_files_shown: dict[int, str] = {}  # per step: the file of its own that its page shows ("": its first one)
 
 
-def step_page(i: int, wide: bool) -> None:
-    """A step's page: its best run, its note (the four points of its card's back), then its text in a column, and
-    its code across the window. On a wide window, the step's card sits beside the start of the text."""
+def code_block(code: str, language: str) -> None:
+    """Code at its full height, across the room: the page scrolls, never the code (sideways only)"""
+    highlight = SNIPPET_LANGUAGES.get(language, immapp.snippets.SnippetLanguage.plain_text)
+    data = immapp.snippets.SnippetData(code, highlight, show_cursor_position=False, max_height_in_lines=0)
+    immapp.snippets.show_code_snippet(data, imgui.get_content_region_avail().x)
+
+
+def fenced_code_block(markdown: str) -> None:
+    """A fenced code block of a step's text (```cpp ... ```), at its full height"""
+    lines = markdown.splitlines()
+    fence = lines[0][:len(lines[0]) - len(lines[0].lstrip("`"))]
+    end = -1 if lines[-1].strip() == fence else len(lines)
+    code_block("\n".join(lines[1:end]), lines[0].lstrip("`").strip())
+
+
+def step_header(i: int) -> None:
+    """At the top of a step's page: its picture and, beside it, its gain over plain Python, its speed, and the time of
+    its picture in the benchmark"""
+    step, result = STEPS[i], BENCHMARK.results[i]
+    width = min(em_size(STEP_CARD_EM), STEP_PICTURE_SHARE * imgui.get_content_region_avail().x)
+    if step.on_gpu and GPU is not None:
+        imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
+    else:  # its picture may still fill in: the race goes on behind the page
+        shown = current_race().results[i]
+        immvision.image_display(f"##page {step.name}", shown.rgb, (int(width), 0),
+                                refresh_image=current_race().running() is not None)
+    imgui.same_line(0, em_size(1))
+    imgui.begin_group()
+    lack = step_lack(step)
+    speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
+    imgui.push_font(None, em_size(SPEEDUP_FONT))
+    imgui.text(lack.in_short if lack else speedup)
+    imgui.pop_font()
+    imgui.push_text_wrap_pos(0.0)
+    dimmed_text(lack.reason if lack else speed)
+    if result.best and not lack:
+        dimmed_text(f"the picture in {seconds_text(result.best)}")
+    imgui.pop_text_wrap_pos()
+    imgui.end_group()
+
+
+def step_page(i: int) -> None:
+    """A step's page, in one scroll: its picture and its figures, its four points (folded), its text with its code
+    (open), then the files of its own, one at a time. The code shows at its full height."""
     step, parts = STEPS[i], step_text(STEPS[i].section)
-    opening = 1 if parts and not parts[0][0] else 0  # the parts before the first code block: one text, or none
-    imgui.dummy(ImVec2(0, em_size(CARD_PAD_EM)))  # the room of the card's frame, above its picture
-    with text_column("opening"):
-        best_run(i)
-        rich_md.render(step_note(i))
-        for _, markdown in parts[:opening]:
-            rich_md.render_raw(markdown)
-    if wide:
-        imgui.same_line(0, em_size(3))
-        step_card(i)
-    for k, (is_code, markdown) in enumerate(parts[opening:]):
-        if is_code:
-            rich_md.render_raw(markdown)
-        else:
-            with text_column(f"text {k}"):
-                rich_md.render_raw(markdown)
-    if step.on_gpu:
-        rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
-    for name in step.files:
-        if imgui.collapsing_header(name):
-            rich_md.render_file(str(HERE / name))
+    step_header(i)
+    imgui.spacing()
+    if imgui.collapsing_header("In short"):
+        with text_column("in short"):
+            rich_md.render(step_note(i))
+    if imgui.collapsing_header("Details", imgui.TreeNodeFlags_.default_open):
+        for k, (is_code, markdown) in enumerate(parts):
+            if is_code:
+                fenced_code_block(markdown)
+            else:
+                with text_column(f"text {k}"):
+                    rich_md.render_raw(markdown)
+        if step.on_gpu:
+            with text_column("shader"):
+                rich_md.render("The shader, for one pixel:")
+            code_block(FRAGMENT_SHADER, "glsl")
+    if step.files:
+        imgui.spacing()
+        shown = step_files_shown.get(i) or step.files[0]
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled("Its files:")
+        imgui.same_line()
+        imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
+        if imgui.begin_combo("##step files", shown):
+            for name in step.files:
+                if imgui.selectable(name, name == shown)[0]:
+                    step_files_shown[i] = name
+            imgui.end_combo()
+        code_block(read_source(str(HERE / shown)) or "", Path(shown).suffix.lstrip("."))
 
 
 def reading_bar(name: str) -> None:
@@ -2379,7 +2385,7 @@ def about_page(wide: bool) -> None:
         imgui.end_child()
 
 
-def step_reading(i: int, wide: bool) -> None:
+def step_reading(i: int) -> None:
     """A step's page: its bar, then its content, which scrolls under the bar"""
     reading_bar(STEPS[i].name)
     if NAV.step is None:
@@ -2387,7 +2393,7 @@ def step_reading(i: int, wide: bool) -> None:
     if NAV.just_opened:
         imgui.set_next_window_scroll((0, 0))
     imgui.begin_child(f"step page {i}")
-    step_page(i, wide)
+    step_page(i)
     imgui.end_child()
 
 
@@ -2414,7 +2420,7 @@ def place_content(wide: bool) -> None:
     """What the current place shows, in the room left by the bar or the rail"""
     if NAV.place == BENCHMARK_PLACE:
         if NAV.step is not None:
-            step_reading(NAV.step, wide)
+            step_reading(NAV.step)
         else:
             home(wide)
     elif NAV.place == COMPARE_PLACE:
