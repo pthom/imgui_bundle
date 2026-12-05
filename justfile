@@ -362,6 +362,12 @@ api_pictures *args:
 playground_screenshots *names:
     python ci_scripts/playground_screenshots.py {{names}}
 
+# Playground: a Python demo in a window of a phone's size, its phone layout on the desktop
+# (`just phone_size bindings/.../python_speed.py 322x571`; default 402x714)
+[group('pyodide')]
+phone_size demo size="402x714":
+    python ci_scripts/run_at_phone_size.py {{demo}} {{size}}
+
 # Playground: the C++ loops of the "Mandelbrot engines" example, compiled to the WebAssembly modules of the browser:
 # one loaded with ctypes, one for its Web Workers (commit both with mandel_kernels.cpp). It needs emsdk (~/emsdk), in
 # the version of the Pyodide build
