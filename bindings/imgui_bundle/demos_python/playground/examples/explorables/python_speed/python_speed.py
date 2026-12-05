@@ -1669,8 +1669,12 @@ def race(width: float, height: float) -> None:
     imgui.end_group()
 
 
-NARRATIVE_LINES = re.compile(r'^r"""::md (.+)$|^#    ([A-Z][^.:]*)')  # a file's texts, and its code's parts
 DEFINITION_LINE = re.compile(r"^(?:def|class|(?:async )?function|EXPORT \w+) (\w+)")  # a function, or a class
+# In python_speed.py, after its steps: the places of its code that a reader looks for, with their function or class
+LANDMARKS = [("Loading the C++", "load_kernel"), ("The race, the steps in turn", "Race"),
+             ("The colors of the picture", "colors"), ("A step's row", "step_row"), ("The comparison", "runs_view"),
+             ("The whole GUI", "gui")]
+TOP_OF_FILE = "Top of the file"
 
 
 @dataclass
@@ -1678,36 +1682,52 @@ class CodeView:
     """Code: the editor that shows one of the demo's files, read only"""
     editor: imgui_color_text_edit.TextEditor = field(default_factory=imgui_color_text_edit.TextEditor)
     file: str = ""  # the file in the editor ("": none yet)
-    section: str = ""  # the section of the file that the visitor went to ("": none)
+    place: str = TOP_OF_FILE  # the place of the file that the visitor went to last: the editor does not follow it
 
 
 CODE = CodeView()
 
 
+@dataclass
+class CodePlace:
+    """A place to go to in a file: its name, the function or the class there ("": the name is one), and its line"""
+    name: str
+    definition: str
+    line: int  # from 0
+
+
 @cache
-def file_sections(name: str) -> list[tuple[str, int]]:
-    """A file's sections, with their lines (from 0). A file that holds its narrative: its texts, named as the page
-    names its steps, and the parts of its code (the banners). Another file: its functions and its classes."""
+def code_places(name: str) -> list[CodePlace]:
+    """The places of a file. In this one: the steps' functions, named as their rows, then the LANDMARKS. In another
+    one: its functions and its classes, in order."""
     lines = (read_source(str(HERE / name)) or "").splitlines()
-    step_names = {step.section: step.name for step in STEPS}
-    narrative = []
-    for k, line in enumerate(lines):
-        found = NARRATIVE_LINES.match(line)
-        if found is None:
-            continue
-        text, banner = found.group(1), found.group(2)
-        if text and " in short" not in text:  # the short notes go with their step
-            narrative.append((step_names.get(text, text), k))
-        elif banner and k > 0 and lines[k - 1].startswith("# ==="):
-            narrative.append((f"Code: {banner.strip()}", k))
-    if narrative:
-        return narrative
-    return [(found.group(1), k) for k, line in enumerate(lines) if (found := DEFINITION_LINE.match(line))]
+    definitions = {found.group(1): k for k, line in enumerate(lines) if (found := DEFINITION_LINE.match(line))}
+    if name != Path(__file__).name:
+        return [CodePlace(definition, "", line) for definition, line in definitions.items()]
+    named = [(step.name, step.compute.__name__) for step in STEPS] + LANDMARKS
+    return [CodePlace(title, definition, definitions[definition]) for title, definition in named]
+
+
+def code_place_choice(places: list[CodePlace]) -> int | None:
+    """The dropdown of a file's places, "Top of the file" first: the line to go to, when one is chosen"""
+    chosen = None
+    imgui.set_next_item_width(em_size(15))
+    imgui.begin_disabled(not places)  # a file without functions (a shell script)
+    if imgui.begin_combo("##place", CODE.place):
+        for k, place in enumerate([CodePlace(TOP_OF_FILE, "", 0), *places]):
+            if imgui.selectable(f"{place.name}##{k}", place.name == CODE.place)[0]:
+                CODE.place, chosen = place.name, place.line
+            if place.definition:
+                imgui.same_line()
+                imgui.text_disabled(place.definition)
+        imgui.end_combo()
+    imgui.end_disabled()
+    return chosen
 
 
 def files_view() -> None:
     """Code: the demo's files, one at a time, in an editor that fills the room. The page does not scroll: the editor
-    does. A dropdown chooses the file, another one a section in it. Above them: where else the code is."""
+    does. A dropdown chooses the file, another one a place in it. Above them: where else the code is."""
     rich_md.render(f"### The demo's code\n[On GitHub]({GITHUB_URL}) · [Edit and run it in the playground]"
                    f"({PLAYGROUND_URL})")
     if not IN_BROWSER:
@@ -1723,15 +1743,8 @@ def files_view() -> None:
                 if imgui.selectable(name, name == NAV.file)[0]:
                     NAV.file = name
             imgui.end_combo()
-        sections = file_sections(NAV.file)
-        if sections:
-            imgui_kit.flow_next()
-            imgui.set_next_item_width(em_size(13))
-            if imgui.begin_combo("##section", f"Section: {CODE.section}" if CODE.section else "Go to a section"):
-                for title, line in sections:
-                    if imgui.selectable(title, title == CODE.section)[0]:
-                        CODE.section, jump_to = title, line
-                imgui.end_combo()
+        imgui_kit.flow_next()
+        jump_to = code_place_choice(code_places(NAV.file))
     if CODE.file != NAV.file:
         editor.set_text(read_source(str(HERE / NAV.file)) or "")
         language = imgui_color_text_edit.TextEditor.lookup_language_by_extension(Path(NAV.file).suffix)
@@ -1739,7 +1752,7 @@ def files_view() -> None:
         editor.set_read_only_enabled(True)
         editor.set_show_whitespaces_enabled(False)
         editor.set_palette(imgui_color_text_edit.TextEditor.get_dark_palette())
-        CODE.file, CODE.section = NAV.file, ""
+        CODE.file, CODE.place = NAV.file, TOP_OF_FILE
     if jump_to is not None:
         editor.scroll_to_line(jump_to, imgui_color_text_edit.TextEditor.Scroll.align_top)
     code_font = rich_md.get_code_font()  # monospace: the editor lays out its text in columns
