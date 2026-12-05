@@ -255,7 +255,6 @@ STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
 RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
 RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name and six speeds are wide
-RUNS_TABLE_MIN_EM = 33  # a comparison narrower than this, in em, shows the speeds under each machine, not beside it
 SPEED_UNITS_IN_TABLE = ["M", "M", "M", "M", "G", "G", "G"]  # the unit of each speed's column: millions, or billions
 UNIT_SIZES = {"M": 1e6, "G": 1e9}  # in iterations per second
 UNIT_COLORS = {"M": "#6ea6f5", "G": "#f2b84b"}  # a unit's color, for its bars and its titles: blue, amber
@@ -269,9 +268,12 @@ RUNS_PLOT_TIGHT_EM = 22  # a plot narrower than this, in em, draws its texts in 
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
-PLOT_KINDS = ["Dots", "Lines", "You are here"]  # a dot per machine and per step, a line per machine, or this
-#                                                  machine's place among the others, step by step
-AS_DOTS, AS_LINES, YOU_ARE_HERE = range(3)
+COMPARE_VIEWS = ["You are here", "All runs", "Table"]  # the views of the shared runs: this machine's place among
+#                                                       them, step by step; their plot; their table
+HERE_VIEW, ALL_RUNS_VIEW, TABLE_VIEW = range(3)
+PLOT_KINDS = ["Dots", "Lines"]  # All runs: a dot per machine and per step, or a line per machine
+AS_DOTS, AS_LINES = range(2)
+SHEET_EM = 26  # the width of the filters' sheet on a wide window, in em (a narrow one: the window's)
 DEVICE_FILTERS = ["All", "Mobile", "Computers"]  # the shared runs to show, by device (a tablet is mobile)
 SPEEDUP_FONT = 2.4  # the size of "477x" on a card, in multiples of the text's (less on a small card)
 SPEED_UNITS = ["iterations/s", "iter/s"]  # after a card's speed: the first that fits under its picture
@@ -993,18 +995,19 @@ SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": 
 
 @dataclass
 class RunsLook:
-    """How the shared runs are shown: the plot's kind, the filters that the plot and the table share, and the run
-    picked in the table"""
-    kind: int = 0  # the plot's kind, in PLOT_KINDS
-    here_step: str = ""  # "You are here" shows this step alone, by its title ("": all the steps, a line each)
+    """How the shared runs are shown: the view, the plot's kind, the filters that the views share, and the run picked
+    in the table"""
+    view: int = HERE_VIEW  # in COMPARE_VIEWS
+    kind: int = AS_DOTS  # the plot's kind, in PLOT_KINDS
     linear: bool = False  # the plot's scale. Log at the start: the speeds span six decades
     search: str = ""  # the runs to show: those whose machine or tag holds this text ("": all of them)
     device: int = 0  # in DEVICE_FILTERS
     runs_in: str = ""  # a browser's name, or "Desktop Python" ("": all of them)
     system: str = ""  # "": all of them
     picked_id: int | None = None
-    sort_step: int | None = None  # the two-line table: the step whose speed sorts it (None: the newest run first)
-    fastest_first: bool = True  # the two-line table: the order of a sort
+    sort_step: int | None = None  # the table: the step whose speed sorts it (None: the newest run first)
+    fastest_first: bool = True  # the table: the order of a sort
+    own_unfolded: bool = False  # this machine's run shows its box: the name and the tag to edit, and what is sent
 
     def shows(self, run: speed_runs.Run) -> bool:
         """This run passes the filters"""
@@ -1691,74 +1694,153 @@ def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
     return 0
 
 
-def own_run_box(own: dict[str, Any] | None) -> None:
-    """This machine's run: what the page tells of the machine, its name, an optional tag, and the button that shares
-    it. The name is the page's guess from the hardware, in a field: the visitor may type a better one."""
-    with tinted_box("own run"):
-        if own is None:
-            rich_md.render("*Your run.* The benchmark is still running.")
-            return
-        rich_md.render(f"*Your run.* {speed_runs.machine_text(own)}")
+def own_run_line(own: dict[str, Any] | None) -> None:
+    """This machine's run, on the accent's tint: in one line, its name in the list, a pen, and the button that
+    shares it. The pen unfolds the box: the name and the tag to edit, and what is sent."""
+    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ACCENT_SOFT))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
+    imgui.begin_child("own run", ImVec2(0, 0), flags)
+    imgui.pop_style_var()
+    imgui.pop_style_color()
+    if own is None:
+        rich_md.render("*Your run.* The benchmark is still running.")
+        imgui.end_child()
+        return
+    send_label = "Sending..." if RUNS.sending is not None else "Sent" if RUNS.own_id is not None else "Send"
+    style = imgui.get_style()
+    send_width = imgui.calc_text_size("Sending...").x + 2 * style.frame_padding.x
+    pen = icons_fontawesome_6.ICON_FA_PEN if not LOOK.own_unfolded else icons_fontawesome_6.ICON_FA_CHECK
+    pen_width = imgui.calc_text_size(pen).x + 2 * style.frame_padding.x
+    with imgui_ctx.begin_horizontal("own run line", ImVec2(imgui.get_content_region_avail().x, 0), 0.5):
+        name_room = imgui.get_content_region_avail().x - send_width - pen_width - 3 * style.item_spacing.x
+        imgui.text("Your run:")
+        imgui.text(fitting(own_as_run(own).shown_name(), name_room - imgui.calc_text_size("Your run:").x))
+        if imgui.small_button(f"{pen}##edit the run"):
+            LOOK.own_unfolded = not LOOK.own_unfolded
+        imgui.spring(1)
+        imgui.begin_disabled(RUNS.sending is not None)
+        if accent_button(f"{send_label}##send"):
+            RUNS.send(own)
+        imgui.end_disabled()
+    if RUNS.send_error:
+        imgui.text_colored(ImVec4(1.0, 0.45, 0.45, 1.0), f"Not sent: {RUNS.send_error}")
+    if LOOK.own_unfolded:
+        dimmed_text(speed_runs.machine_text(own))
         guess = speed_runs.run_from_json(own | {"id": 0, "name": "", "created": ""}).hardware_name()
-        imgui.align_text_to_frame_padding()
-        imgui.text_disabled(icons_fontawesome_6.ICON_FA_PEN)  # the name can be edited: a filled field reads as fixed
-        imgui.same_line()
         imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
         was_typed, typed = imgui.input_text_with_hint("##machine", "a name for this machine", RUNS.name or guess)
         if was_typed:  # emptied, or typed back as it was: the guess, which the list builds by itself
             RUNS.name = "" if typed.strip() in ("", guess) else typed.strip()[:speed_runs.MAX_TYPED_NAME]
         imgui.set_next_item_width(em_size(9))
-        flags = imgui.InputTextFlags_.callback_char_filter | imgui.InputTextFlags_.callback_always
-        _, RUNS.tag = imgui.input_text_with_hint("##tag", "a tag (optional)", RUNS.tag, flags, keep_tag_characters)
-        dimmed_text(f"In the list: {own_as_run(own).shown_name()}")  # plain text: a tag may hold markdown's signs
-        imgui.begin_disabled(RUNS.sending is not None)
-        if accent_button("Send my results"):
-            RUNS.send(own)
-        imgui.end_disabled()
-        imgui.same_line()
-        if RUNS.sending is not None:
-            imgui.text("Sending...")
-        elif RUNS.send_error:
-            imgui.text_colored(ImVec4(1.0, 0.4, 0.4, 1.0), f"Not sent: {RUNS.send_error}")
-        elif RUNS.own_id is not None:
-            imgui.text("Shared. Send again to replace it.")
-        else:
-            imgui.text("")
-        dimmed_text("What is sent: the speeds, the first line above, the name and the tag. Nothing leaves this "
-                    "machine before your click.")
+        tag_flags = imgui.InputTextFlags_.callback_char_filter | imgui.InputTextFlags_.callback_always
+        _, RUNS.tag = imgui.input_text_with_hint("##tag", "a tag (optional)", RUNS.tag, tag_flags, keep_tag_characters)
+        dimmed_text("What is sent: the speeds, the line above, the name and the tag. Nothing leaves this machine "
+                    "before your click.")
+    imgui.end_child()
 
 
-def choice_combo(str_id: str, all_label: str, choices: list[str], current: str) -> str:
-    """A list of choices that drops down, the first one for all of them (its value is ""). Returns the choice."""
-    imgui.set_next_item_width(em_size(9))
-    if imgui.begin_combo(str_id, current or all_label):
-        for choice in ["", *choices]:
-            if imgui.selectable(choice or all_label, choice == current)[0]:
-                current = choice
-        imgui.end_combo()
+def chip(label: str, is_on: bool) -> bool:
+    """A choice as a chip: rounded, on the accent's tint when it is on. Whether it was tapped."""
+    on_color, off_color = hex_color(ACCENT_SOFT), imgui.get_style_color_vec4(imgui.Col_.frame_bg)
+    for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
+        imgui.push_style_color(col, on_color if is_on else off_color)
+    imgui.push_style_color(imgui.Col_.border, ACCENT if is_on else imgui.get_style_color_vec4(imgui.Col_.border))
+    imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(1.0))
+    imgui.push_style_var(imgui.StyleVar_.frame_border_size, 1.0)
+    clicked = imgui.button(label)
+    imgui.pop_style_var(2)
+    imgui.pop_style_color(4)
+    return clicked
+
+
+def chips(str_id: str, labels: list[str], current: int) -> int:
+    """Chips in a row that wraps, one of them on: the choice"""
+    with imgui_kit.flow(str_id):
+        for k, label in enumerate(labels):
+            imgui_kit.flow_next()
+            if chip(f"{label}##{str_id}", k == current):
+                current = k
     return current
 
 
-def runs_filters(runs: list[speed_runs.Run]) -> list[speed_runs.Run]:
-    """The plot's kind, and the filters that the plot and the table share, in a row that wraps. Returns the runs
-    that pass the filters."""
-    with imgui_kit.flow("runs filters"):
-        imgui_kit.flow_next()
-        _, LOOK.kind = accent_switch("##plot kind", LOOK.kind, PLOT_KINDS)
-        imgui_kit.flow_next()
-        if LOOK.kind == YOU_ARE_HERE:
-            LOOK.here_step = choice_combo("##here step", "All steps", SPEED_TITLES, LOOK.here_step)
+def sheet_label(text: str) -> None:
+    """A group's name in the filters' sheet: small, dimmed"""
+    imgui.push_font(None, em_size(0.75))
+    imgui.text_disabled(text.upper())
+    imgui.pop_font()
+
+
+def filters_count() -> int:
+    """How many filters are on"""
+    return sum([LOOK.device != 0, bool(LOOK.runs_in), bool(LOOK.system), bool(LOOK.search.strip())])
+
+
+def filters_text(shown: int, total: int) -> str:
+    """The line that says which runs show"""
+    device = ["every device", "mobiles", "computers"][LOOK.device]
+    searched = f', "{LOOK.search.strip()}"' if LOOK.search.strip() else ""
+    return (f"Showing {shown} of {total} runs: {device}, {LOOK.runs_in or 'every browser'}, "
+            f"{LOOK.system or 'every system'}{searched}.")
+
+
+def filters_sheet(runs: list[speed_runs.Run], wide: bool, chip_corner: ImVec2) -> None:
+    """The filters, in a sheet over the comparison: by device, browser and system, and a search. On a narrow window,
+    it rises from the bottom of the place, over a shade. On a wide one, it drops from its chip. "Done", or a tap
+    out of it, closes it."""
+    if not imgui.is_popup_open("filters"):
+        return
+    assert place_box is not None
+    if wide:
+        imgui.set_next_window_pos(chip_corner, imgui.Cond_.always, ImVec2(1.0, 0.0))
+        imgui.set_next_window_size(ImVec2(em_size(SHEET_EM), 0))
+    else:
+        imgui.get_window_draw_list().add_rect_filled(place_box[0], place_box[1],
+                                                     imgui.get_color_u32((0.0, 0.0, 0.0, 0.45)))
+        imgui.set_next_window_pos(ImVec2(place_box[0].x, place_box[1].y), imgui.Cond_.always, ImVec2(0.0, 1.0))
+        imgui.set_next_window_size(ImVec2(place_box[1].x - place_box[0].x, 0))
+    imgui.push_style_var(imgui.StyleVar_.popup_rounding, em_size(0.9))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(em_size(0.9), em_size(0.7)))
+    is_open = imgui.begin_popup("filters", imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings)
+    imgui.pop_style_var(2)
+    if not is_open:
+        return
+    sheet_label("Devices")
+    LOOK.device = chips("devices", DEVICE_FILTERS, LOOK.device)
+    for label, values, current in (("Browser", sorted({run.runs_in_family() for run in runs}), LOOK.runs_in),
+                                   ("System", sorted({run.system for run in runs}), LOOK.system)):
+        sheet_label(label)
+        choice = chips(label, ["All", *values], values.index(current) + 1 if current in values else 0)
+        chosen = values[choice - 1] if choice else ""
+        if label == "Browser":
+            LOOK.runs_in = chosen
         else:
-            _, scale = accent_switch("##plot scale", int(LOOK.linear), ["Log", "Linear"])
-            LOOK.linear = scale == 1
+            LOOK.system = chosen
+    sheet_label("Search")
+    imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
+    _, LOOK.search = imgui.input_text_with_hint("##search", "a machine or a tag", LOOK.search)
+    sheet_label("All runs: the plot")
+    with imgui_kit.flow("plot look"):
         imgui_kit.flow_next()
-        _, LOOK.device = accent_switch("##device", LOOK.device, DEVICE_FILTERS)
+        LOOK.kind = chips("kind", PLOT_KINDS, LOOK.kind)
         imgui_kit.flow_next()
-        LOOK.runs_in = choice_combo("##runs in", "All browsers", sorted({run.runs_in_family() for run in runs}),
-                                    LOOK.runs_in)
-        imgui_kit.flow_next()
-        LOOK.system = choice_combo("##system", "All systems", sorted({run.system for run in runs}), LOOK.system)
-    return [run for run in runs if LOOK.shows(run)]
+        LOOK.linear = chips("scale", ["Log", "Linear"], int(LOOK.linear)) == 1
+    imgui.spacing()
+    with imgui_ctx.begin_horizontal("sheet end", ImVec2(imgui.get_content_region_avail().x, 0)):
+        imgui.begin_disabled(RUNS.loading is not None)
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT}  Load the runs again"):
+            RUNS.load()
+        imgui.end_disabled()
+        imgui.spring(1)
+        if accent_button("Done"):
+            imgui.close_current_popup()
+    imgui.end_popup()
+
+
+def plot_height() -> float:
+    """A plot's height: the room left, with a few lines under it, from RUNS_PLOT_EM to twice that"""
+    room = imgui.get_content_region_avail().y - 4 * imgui.get_text_line_height_with_spacing()
+    return float(np.clip(room, em_size(RUNS_PLOT_EM), em_size(2 * RUNS_PLOT_EM)))
 
 
 def run_line(label: str, speeds: list[float | None], color: tuple[float, float, float, float]) -> None:
@@ -1783,7 +1865,7 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     has_room = imgui.get_content_region_avail().x >= em_size(RUNS_PLOT_NAMES_EM)  # for the steps' names in full
     is_tight = imgui.get_content_region_avail().x < em_size(RUNS_PLOT_TIGHT_EM)  # even their short names touch
     imgui.push_font(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
-    if not implot.begin_plot("##shared runs plot", ImVec2(-1, em_size(RUNS_PLOT_EM)), flags):
+    if not implot.begin_plot("##shared runs plot", ImVec2(-1, plot_height()), flags):
         imgui.pop_font()
         return
     steps = np.arange(len(speed_runs.SPEEDS), dtype=np.float64)
@@ -1856,7 +1938,7 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
     rows = np.arange(len(titles), dtype=np.float64)[::-1]  # the first step at the top
     shares: list[int] = []
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select | implot.Flags_.no_legend
-    if implot.begin_plot("##you are here", ImVec2(-1, em_size(RUNS_PLOT_EM)), flags):
+    if implot.begin_plot("##you are here", ImVec2(-1, plot_height()), flags):
         implot.setup_axes("", "", implot.AxisFlags_.no_decorations, implot.AxisFlags_.no_grid_lines)
         implot.setup_axis_limits(implot.ImAxis_.x1, -0.06, 1.24, implot.Cond_.always)  # room for the shares
         implot.setup_axis_limits(implot.ImAxis_.y1, -0.6, len(titles) - 0.4, implot.Cond_.always)
@@ -1901,55 +1983,11 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
         dimmed_text("No other run to compare with yet.")
 
 
-def here_one_step(step: int, own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int) -> None:
-    """You are here, on one step: every run on a line of speeds, on a log scale. The runs that fall at the same
-    place pile up. Above the plot: this machine's speed, and the share of the other runs that it beats."""
-    others = [speed for run in runs if (speed := run.speeds_to_rank()[step])]
-    own = own_speeds[step] if own_speeds else None
-    share = share_beaten(own, others) if own else None
-    if own and share is not None:
-        imgui.text_wrapped(f"{SPEED_TITLES[step]}: {speed_text(own)} iterations/s, faster than {share}% of the other "
-                           "runs.")
-    elif own:
-        imgui.text_wrapped(f"{SPEED_TITLES[step]}: {speed_text(own)} iterations/s. No other run to compare with yet.")
-    else:
-        dimmed_text(f"{SPEED_TITLES[step]}: no speed of yours for this step" + (" yet." if own_speeds is None else "."))
-    every = others + ([own] if own else [])
-    flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select | implot.Flags_.no_legend
-    if not every or not implot.begin_plot("##you are here", ImVec2(-1, em_size(RUNS_PLOT_EM)), flags):
-        return
-    slowest, fastest = min(every) / 1.25, max(every) * 1.25
-    # Round ticks: 1, 2 and 5 times a power of 10, or the powers of 10 alone where they would be too many
-    ticks = [m * 10.0 ** power for power in range(int(np.floor(np.log10(slowest))), int(np.ceil(np.log10(fastest))) + 1)
-             for m in (1, 2, 5) if slowest <= m * 10.0 ** power <= fastest]
-    if len(ticks) > 5:
-        ticks = [tick for tick in ticks if float(np.log10(tick)).is_integer()]
-    # The runs that fall in the same slot of the line pile up
-    slots = np.floor(60 * (np.log10(others) - np.log10(slowest)) / (np.log10(fastest) - np.log10(slowest))).astype(int)
-    levels = [1 + int(np.sum(slots[:k] == slot)) for k, slot in enumerate(slots)]
-    implot.setup_axes("iterations/s, log scale", "", implot.AxisFlags_.none, implot.AxisFlags_.no_decorations)
-    implot.setup_axis_scale(implot.ImAxis_.x1, implot.Scale_.log10)
-    implot.setup_axis_limits(implot.ImAxis_.x1, slowest, fastest, implot.Cond_.always)
-    implot.setup_axis_limits(implot.ImAxis_.y1, -1.0, max(levels + [6]) + 1.0, implot.Cond_.always)
-    if ticks:
-        implot.setup_axis_ticks(implot.ImAxis_.x1, ticks, [speed_text(tick).replace(".0", "") for tick in ticks], False)
-    others_spec, you_spec = here_marks(crowded)
-    if others:
-        implot.plot_scatter("Others", np.array(others, np.float64), np.array(levels, np.float64), others_spec)
-    if own:
-        implot.plot_scatter("You", np.array([own], np.float64), np.array([0.0]), you_spec)
-    implot.end_plot()
-
-
 def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
-    """You are here: this machine's place among the shared runs that pass the filters, on every step, or on the
-    one chosen"""
+    """You are here: this machine's place among the shared runs that pass the filters, on every step"""
     own_speeds = own_as_run(own).speeds_to_rank() if own is not None else None
     crowded = 2 if len(runs) > 300 else 1 if len(runs) > 30 else 0  # the more runs, the fainter each one
-    if LOOK.here_step:
-        here_one_step(SPEED_TITLES.index(LOOK.here_step), own_speeds, runs, crowded)
-    else:
-        here_all_steps(own_speeds, runs, crowded)
+    here_all_steps(own_speeds, runs, crowded)
 
 
 def own_as_run(own: dict[str, Any]) -> speed_runs.Run:
@@ -2010,99 +2048,6 @@ def speed_cell(top_left: ImVec2, width: float, speed: float, unit: str, at_right
                          imgui.get_color_u32(imgui.Col_.text, 0.15), rounding)  # the track
     draw.add_rect_filled(ImVec2(top_left.x, bar_top), ImVec2(top_left.x + share * width, bar_bottom),
                          unit_color(unit), rounding)
-
-
-def sort_from_slanted_title(slanted: range, sorted_column: int, direction: imgui.SortDirection) -> None:
-    """A click on a slanted title sorts by its column: the fastest first, then the slowest first, then no more.
-    Dear ImGui sorts from the row under these titles only. Called inside the table, once its titles are drawn.
-    slanted: the columns with a slanted title. sorted_column, direction: the table's present sort (-1: none)."""
-    column = imgui.table_get_hovered_column()  # under a slanted title, it follows the slant
-    is_over_slanted_titles = imgui.internal.table_get_hovered_row() == 0  # their row is the table's first
-    if not (is_over_slanted_titles and imgui.is_mouse_clicked(0) and column in slanted):
-        return
-    order = [imgui.SortDirection.descending, imgui.SortDirection.ascending, imgui.SortDirection.none]
-    following = order[(order.index(direction) + 1) % len(order)] if column == sorted_column else order[0]
-    imgui.internal.table_set_column_sort_direction(column, following, False)
-
-
-def runs_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
-    """The runs in a table, a machine per row: its name, over its system and its browser, then its speeds, each
-    over its bar. A column has one unit, told in its title: its cells hold numbers only. This machine's run comes
-    first, shared or not. A click on another row picks its run: the plot draws its line. The speeds' titles are
-    slanted, over columns as narrow as a speed, and the Machine column takes the room they leave. A click on a title
-    sorts the table."""
-    flags = (imgui.TableFlags_.sortable | imgui.TableFlags_.sort_tristate | imgui.TableFlags_.row_bg
-             | imgui.TableFlags_.borders_inner | imgui.TableFlags_.no_borders_in_body | imgui.TableFlags_.scroll_y
-             | imgui.TableFlags_.sizing_fixed_fit)
-    height = max(imgui.get_content_region_avail().y, em_size(RUNS_TABLE_EM))
-    if not imgui.begin_table("##shared runs", 1 + len(SPEED_TITLES) + 1, flags, ImVec2(0, height)):
-        return
-    imgui.table_setup_scroll_freeze(0, 2)  # the titles stay in view: the slanted ones, and the row under them
-    imgui.table_setup_column("Machine", imgui.TableColumnFlags_.width_stretch)
-    speed_flags = (imgui.TableColumnFlags_.angled_header | imgui.TableColumnFlags_.no_resize
-                   | imgui.TableColumnFlags_.prefer_sort_descending | imgui.TableColumnFlags_.width_fixed)
-    titles = [f"{title} ({unit}/s)" for title, unit in zip(SPEED_TITLES, SPEED_UNITS_IN_TABLE, strict=True)]
-    speed_width = imgui.calc_text_size(count_text(8880)).x  # the widest number: four digits
-    for title in titles:
-        imgui.table_setup_column(title, speed_flags, speed_width)
-    # An empty last column: the last slanted title leans over it, by less than the longest title's width
-    imgui.table_setup_column("", imgui.TableColumnFlags_.width_fixed | imgui.TableColumnFlags_.no_resize
-                             | imgui.TableColumnFlags_.no_sort,
-                             max(imgui.calc_text_size(title).x for title in titles))
-    # The slanted titles, each in the color of its column's unit (imgui.table_angled_headers_row() draws them all
-    # in the text's color)
-    ground_color = imgui.get_color_u32(imgui.Col_.table_header_bg)
-    slanted = [imgui.internal.TableHeaderData(1 + k, unit_color(unit), ground_color, ground_color)
-               for k, unit in enumerate(SPEED_UNITS_IN_TABLE)]
-    try:
-        imgui.internal.table_angled_headers_row_ex(imgui.get_id("##slanted titles"),
-                                                   imgui.get_style().table_angled_headers_angle, 0.0, slanted)
-    except TypeError:  # imgui-bundle 1.93.101 and older: the call takes one title, not a list
-        imgui.table_angled_headers_row()  # the titles in the text's color
-    imgui.table_headers_row()
-
-    runs = list(runs)
-    sorted_column, direction = -1, imgui.SortDirection.none  # as the server lists them: the newest first
-    specs = imgui.table_get_sort_specs()
-    if specs is not None and specs.specs_count > 0:
-        spec = specs.get_specs(0)
-        sorted_column, direction = spec.column_index, spec.get_sort_direction()
-        by_name = lambda run: run.shown_name().lower()  # noqa: E731
-        by_speed = lambda run: run.speeds[sorted_column - 1] or 0.0  # noqa: E731
-        runs.sort(key=by_name if sorted_column == 0 else by_speed, reverse=direction == imgui.SortDirection.descending)
-    sort_from_slanted_title(range(1, 1 + len(SPEED_TITLES)), sorted_column, direction)
-    if own is not None:
-        runs.insert(0, own_as_run(own))
-
-    line_height, text = imgui.get_text_line_height(), imgui.get_style_color_vec4(imgui.Col_.text)
-    ink = imgui.get_color_u32(text)
-    faint_ink = imgui.get_color_u32(ImVec4(text.x, text.y, text.z, 0.65 * text.w))  # under the name: still easy to read
-    clipper = imgui.ListClipper()  # only the rows in view are drawn: the list can hold a thousand
-    clipper.begin(len(runs))
-    while clipper.step():
-        for row in range(clipper.display_start, clipper.display_end):
-            run, is_own = runs[row], own is not None and row == 0
-            imgui.table_next_row()
-            imgui.table_next_column()
-            corner, width = imgui.get_cursor_screen_pos(), imgui.get_content_region_avail().x
-            two_lines = ImVec2(0, 2 * line_height)
-            if is_own:
-                tint = mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), 2 * FACTS_TINT)
-                imgui.table_set_bg_color(imgui.TableBgTarget_.row_bg0, imgui.get_color_u32(tint))
-                imgui.dummy(ImVec2(width, two_lines.y))
-            elif imgui.selectable(f"##{run.id}", run.id == LOOK.picked_id, imgui.SelectableFlags_.span_all_columns,
-                                  two_lines)[0]:
-                LOOK.picked_id = None if run.id == LOOK.picked_id else run.id
-            # The machine's two lines are drawn over its row, which is one item to click
-            draw_list = imgui.get_window_draw_list()
-            draw_list.add_text(corner, ink, fitting(("You: " if is_own else "") + run.shown_name(), width))
-            draw_list.add_text(corner + ImVec2(0, line_height), faint_ink, fitting(where_it_ran(run), width))
-            for speed, unit in zip(run.speeds, SPEED_UNITS_IN_TABLE, strict=True):
-                imgui.table_next_column()
-                if speed:  # beside the middle of the machine's two lines
-                    centered = imgui.get_cursor_screen_pos() + ImVec2(0, (two_lines.y - speed_cell_height()) / 2)
-                    speed_cell(centered, imgui.get_content_region_avail().x, speed, unit, at_right=True)
-    imgui.end_table()
 
 
 def two_line_columns(width: float, shape: tuple[list[str], bool] | None = None
@@ -2222,37 +2167,39 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
     imgui.pop_style_var()
 
 
-def runs_view() -> None:
-    """The comparison with other machines: this machine's run, which a button shares, then the runs that others
-    shared, in a plot and in a table"""
+def runs_view(wide: bool) -> None:
+    """The comparison with other machines: this machine's run in a line, with its button to share it, then the
+    view of the runs that others shared, chosen with a switch: You are here, All runs, or Table. Their filters are
+    in a sheet."""
     rich_md.render("### Compare with other machines")
     own = own_run()
-    own_run_box(own)
+    own_run_line(own)
     others = [run for run in RUNS.runs if run.id != RUNS.own_id]  # this machine's former run: the present one shows
-    shown = runs_filters(others)
-    if LOOK.kind == YOU_ARE_HERE:
-        here_plot(own, shown)
-    else:
-        runs_plot(own, shown)
-    imgui.begin_disabled(RUNS.loading is not None)
-    if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT + "##load the runs again"):
-        RUNS.load()
-    imgui.end_disabled()
-    imgui.same_line()
-    imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
-    _, LOOK.search = imgui.input_text_with_hint("##search", "Search a machine", LOOK.search)
+    shown = [run for run in others if LOOK.shows(run)]
+    count = filters_count()
+    filters_label = f"Filters ({count})" if count else "Filters"
+    with imgui_ctx.begin_horizontal("views", ImVec2(imgui.get_content_region_avail().x, 0), 0.5):
+        _, LOOK.view = accent_switch("##view", LOOK.view, COMPARE_VIEWS)
+        imgui.spring(1)
+        wants_filters = chip(f"{filters_label}###filters", count > 0)  # ###: one id, whatever the count
+        chip_corner = ImVec2(imgui.get_item_rect_max().x, imgui.get_item_rect_max().y)
+    if wants_filters:
+        imgui.open_popup("filters")  # out of the layout, which has an id of its own: in the sheet's id stack
     if RUNS.load_error:
         dimmed_text(f"The shared runs are not available for now ({RUNS.load_error}).")
     else:
-        dimmed_text(f"{len(shown)} of {len(others)} machines, and you. Speeds in iterations per second: M for "
-                    "millions, G for billions. A click on a title sorts the table, a click on a row draws its line.")
-    has_room_for_table = imgui.get_content_region_avail().x >= em_size(RUNS_TABLE_MIN_EM)
-    imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
-    if has_room_for_table:
-        runs_table(own, shown)
+        dimmed_text(filters_text(len(shown), len(others)))
+    if LOOK.view == HERE_VIEW:
+        here_plot(own, shown)
+    elif LOOK.view == ALL_RUNS_VIEW:
+        runs_plot(own, shown)
+        dimmed_text("Each dot is a shared run. Yours is the blue line" +
+                    (", and the run picked in the table the orange one." if LOOK.picked_id else "."))
     else:
+        imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
         runs_two_lines(own, shown)
-    imgui.pop_font()
+        imgui.pop_font()
+    filters_sheet(others, wide, chip_corner)
 
 
 def read_source(path: str) -> str | None:
@@ -2457,7 +2404,7 @@ def home(wide: bool) -> None:
         imgui.begin_child("comparison", ImVec2(0, 0), flags)
         imgui.pop_style_var()
         imgui.pop_style_color()
-        runs_view()
+        runs_view(wide)
         imgui.end_child()
 
 
@@ -2469,7 +2416,7 @@ def place_content(wide: bool) -> None:
         else:
             home(wide)
     elif NAV.place == COMPARE_PLACE:
-        runs_view()
+        runs_view(wide)
     elif NAV.place == CODE_PLACE:
         files_view()
     else:
