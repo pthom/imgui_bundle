@@ -203,7 +203,7 @@ FAST_MAX_ITER = 4096  # and for the faster ones: at 256, the GPU would finish in
 PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the steps at the same one
 BENCHMARK_VERSION = 4  # of what the benchmark measures (the picture, the limits, the timing): a shared run compares
 #                        with the runs of its version
-ACCENT = (0.24, 0.45, 0.78, 1.0)  # the selected card's frame, and the progress bar: it reads in dark and light themes
+ACCENT = (0.247, 0.478, 0.839, 1.0)  # the selected choice, the info card's frame, and the progress bar
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
 SAMPLE_ROWS = 6  # at the start, plain Python computes one row in this many: its speed, in a fraction of its time
@@ -215,7 +215,17 @@ GPU_MAX_SECONDS = 5.0  # then it goes on while its time gets better, up to this 
 CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
-WIDE_EM = 56  # a window at least this wide, in em, shows the comparison beside the cards. A narrower one: under them
+WIDE_EM = 56  # a window at least this wide, in em, has a rail at its left, and the comparison beside the cards. A
+#               narrower one: a bar at its bottom, and the comparison in a place of its own
+NAV_BAR_EM = 3.8  # the height of the bar at the bottom of a narrow window, in em
+RAIL_EM = 5.5  # the width of the rail at the left of a wide window, in em
+NAV_ICON_FONT = 1.3  # a place's icon, in the bar or the rail, in multiples of the text's
+NAV_LABEL_FONT = 0.8  # and its name, under the icon
+NAV_PILL_EM = (3.4, 1.9)  # the pill behind the current place's icon: its width and its height, in em
+# The page's one theme: Dear ImGui Bundle's dark theme (Darcula, darker), with these colors
+THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#27292d",
+                "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
+NAV_BG, NAV_PILL = "#191a1d", "#2c3d5c"  # the bar's and the rail's ground, and the pill behind the current place
 CARDS_SHARE = 0.56  # the cards' share of a wide window's width
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
@@ -240,8 +250,7 @@ RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name a
 RUNS_TABLE_MIN_EM = 33  # a comparison narrower than this, in em, shows the speeds under each machine, not beside it
 SPEED_UNITS_IN_TABLE = ["M", "M", "M", "M", "G", "G", "G"]  # the unit of each speed's column: millions, or billions
 UNIT_SIZES = {"M": 1e6, "G": 1e9}  # in iterations per second
-# A unit's color, for its bars and its titles: on a dark theme, then on a light one
-UNIT_COLORS = {"M": ((0.26, 0.59, 0.98), (0.18, 0.50, 0.88)), "G": ((0.82, 0.55, 0.10), (0.69, 0.47, 0.0))}
+UNIT_COLORS = {"M": "#6ea6f5", "G": "#f2b84b"}  # a unit's color, for its bars and its titles: blue, amber
 BAR_SPEEDS = (1e6, 1e13)  # the log scale of the bars under the speeds, the same for every column: 1 M to 10 T
 BAR_EM = 0.3  # the thickness of such a bar, in em of the table's font
 SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in em of its font
@@ -1031,24 +1040,26 @@ SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py",
                  key=lambda name: (name != "python_speed.py", name))  # the files of the demo, this one first
 
 
+# The page's places, with their icons: the bar at the bottom of a narrow window switches them, or the rail of a wide one
+PLACES = [("Benchmark", icons_fontawesome_6.ICON_FA_CHART_SIMPLE), ("Compare", icons_fontawesome_6.ICON_FA_CHART_LINE),
+          ("Code", icons_fontawesome_6.ICON_FA_CODE), ("About", icons_fontawesome_6.ICON_FA_CIRCLE_INFO)]
+BENCHMARK_PLACE, COMPARE_PLACE, CODE_PLACE, ABOUT_PLACE = range(len(PLACES))
+
+
 @dataclass
-class Reading:
-    """The page to read that covers the window: the text of a step with its code, About, or one of the demo's
-    files. None of them: home, the cards with the comparison."""
-    step: int | None = None  # the step whose text shows (None: another page, or home)
-    file: str = ""  # the file shown ("": none)
-    about: bool = False
-    just_opened: bool = False  # it changed since the last frame: it shows from its top
+class Navigation:
+    """Where the visitor is: one of the PLACES. On Benchmark, a step's page may cover the cards: the text of a step,
+    with its code."""
+    place: int = BENCHMARK_PLACE
+    step: int | None = None  # on Benchmark: the step whose page covers the cards (None: the cards)
+    file: str = SOURCES[0]  # the file that Code shows
+    just_opened: bool = False  # it changed since the last frame: the page shows from its top
 
-    def open(self, step: int | None = None, file: str = "", about: bool = False) -> None:
-        self.step, self.file, self.about, self.just_opened = step, file, about, True
+    def go(self, place: int, step: int | None = None) -> None:
+        self.place, self.step, self.just_opened = place, step, True
 
-    def close(self) -> None:
-        """Back to home"""
-        self.open()
-
-    def is_open(self) -> bool:
-        return self.step is not None or bool(self.file) or self.about
+    def shows_cards(self) -> bool:
+        return self.place == BENCHMARK_PLACE and self.step is None
 
 
 @dataclass
@@ -1061,7 +1072,7 @@ class CardTurn:
 
 
 Box = tuple[ImVec2, ImVec2]  # a rectangle of the screen: its top left corner, and its bottom right one
-READING = Reading()
+NAV = Navigation()
 INFO_CARD = -1  # the info card, where a step's card has its place in STEPS: in card_boxes, and in CardTurn.step
 TURN: CardTurn | None = None  # None: every card shows its front
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
@@ -1156,30 +1167,107 @@ def accent_switch(str_id: str, current: int, labels: list[str]) -> tuple[bool, i
 
 
 def nav_buttons() -> None:
-    """The two pages that no card opens: About, and the demo's files"""
+    """On the info card's back: About, and the demo's files"""
     if imgui.button("About"):
-        READING.open(about=True)
+        NAV.go(ABOUT_PLACE)
     imgui.same_line()
     if imgui.button(CODE_LABEL):
-        READING.open(file=SOURCES[0])
+        NAV.go(CODE_PLACE)
 
 
-def title(nav_beside: bool) -> None:
-    """The title and the subtitle. A window too narrow for the title in a large font shows it on two lines.
-    nav_beside: About and Code at the right of the title's line, on a wide window (a narrow one has them in the band)."""
-    style, available = imgui.get_style(), imgui.get_content_region_avail().x
-    nav_width = (imgui.calc_text_size("About").x + imgui.calc_text_size(CODE_LABEL).x + 4 * style.frame_padding.x
-                 + style.item_spacing.x)
-    room = available - (nav_width + em_size(1) if nav_beside else 0)
+def hex_color(color: str) -> ImVec4:
+    """A color written "#rrggbb", opaque"""
+    red, green, blue = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
+    return ImVec4(red, green, blue, 1.0)
+
+
+def tuned_theme() -> None:
+    """The page's one theme: Dear ImGui Bundle's dark one, with THEME_COLORS. The pictures shine on a dark ground."""
+    tweaked_theme = hello_imgui.get_runner_params().imgui_window_params.tweaked_theme
+    tweaked_theme.theme = hello_imgui.ImGuiTheme_.darcula_darker
+    hello_imgui.apply_tweaked_theme(tweaked_theme)
+    style = imgui.get_style()
+    for name, color in THEME_COLORS.items():
+        style.set_color_(getattr(imgui.Col_, name), hex_color(color))
+
+
+def place_button(k: int, top_left: ImVec2, size: ImVec2) -> None:
+    """A place in the bar or the rail, in this box: its icon on a pill when it is the current place, its name under
+    it. A tap goes there. Tapped again, Benchmark closes a step's page."""
+    name, icon = PLACES[k]
+    if area_button(f"place {name}", top_left, top_left + size):
+        NAV.go(k)
+    is_current = NAV.place == k
+    draw = imgui.get_window_draw_list()
+    ink = imgui.get_color_u32(imgui.Col_.text if is_current else imgui.Col_.text_disabled)
+    icon_font, label_font = em_size(NAV_ICON_FONT), em_size(NAV_LABEL_FONT)
+    pill = ImVec2(em_size(NAV_PILL_EM[0]), em_size(NAV_PILL_EM[1]))
+    gap = em_size(0.25)
+    pill_top = top_left.y + (size.y - pill.y - gap - label_font) / 2
+    pill_left = top_left.x + (size.x - pill.x) / 2
+    if is_current:
+        draw.add_rect_filled(ImVec2(pill_left, pill_top), ImVec2(pill_left + pill.x, pill_top + pill.y),
+                             imgui.get_color_u32(hex_color(NAV_PILL)), pill.y / 2)
+    icon_top, label_top = pill_top + (pill.y - icon_font) / 2, pill_top + pill.y + gap
+    for text, font_size, top in ((icon, icon_font, icon_top), (name, label_font, label_top)):
+        imgui.push_font(None, font_size)
+        width = imgui.calc_text_size(text).x
+        draw.add_text(imgui.get_font(), font_size, ImVec2(top_left.x + (size.x - width) / 2, top), ink, text)
+        imgui.pop_font()
+
+
+@contextmanager
+def nav_window(str_id: str, top_left: ImVec2, size: ImVec2) -> Iterator[None]:
+    """A window of its own, over the page, for the bar or the rail: on their ground, without padding"""
+    imgui.set_next_window_pos(top_left)
+    imgui.set_next_window_size(size)
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(0, 0))
+    imgui.push_style_var(imgui.StyleVar_.window_border_size, 0.0)
+    imgui.push_style_var(imgui.StyleVar_.window_rounding, 0.0)
+    imgui.push_style_color(imgui.Col_.window_bg, hex_color(NAV_BG))
+    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings
+             | imgui.WindowFlags_.no_focus_on_appearing | imgui.WindowFlags_.no_nav
+             | imgui.WindowFlags_.no_scroll_with_mouse)
+    imgui.begin(str_id, None, flags)
+    imgui.pop_style_color()
+    imgui.pop_style_var(3)
+    try:
+        yield
+    finally:
+        imgui.end()
+
+
+def nav_bar(page: Box) -> None:
+    """The bar at the bottom of a narrow page: the places side by side, a line above them"""
+    height = em_size(NAV_BAR_EM)
+    top_left = ImVec2(page[0].x, page[1].y - height)
+    with nav_window("##places bar", top_left, ImVec2(page[1].x - page[0].x, height)):
+        width = (page[1].x - page[0].x) / len(PLACES)
+        for k in range(len(PLACES)):
+            place_button(k, top_left + ImVec2(k * width, 0), ImVec2(width, height))
+        imgui.get_window_draw_list().add_line(top_left, ImVec2(page[1].x, top_left.y),
+                                              imgui.get_color_u32(imgui.Col_.border))
+
+
+def nav_rail(page: Box) -> None:
+    """The rail at the left of a wide page: the places one under the other, from its top, a line at its right"""
+    width = em_size(RAIL_EM)
+    with nav_window("##places rail", page[0], ImVec2(width, page[1].y - page[0].y)):
+        height, top = em_size(NAV_BAR_EM), em_size(1)
+        for k in range(len(PLACES)):
+            place_button(k, page[0] + ImVec2(0, top + k * height), ImVec2(width, height))
+        imgui.get_window_draw_list().add_line(ImVec2(page[0].x + width - 1, page[0].y),
+                                              ImVec2(page[0].x + width - 1, page[1].y),
+                                              imgui.get_color_u32(imgui.Col_.border))
+
+
+def title() -> None:
+    """The title and the subtitle. A window too narrow for the title in a large font shows it on two lines."""
+    room = imgui.get_content_region_avail().x
 
     def fit(text: str) -> float:  # the font that fills the room with this text, in multiples of the text's font
         return room / imgui.calc_text_size(text).x
 
-    if nav_beside:
-        start = imgui.get_cursor_pos()
-        imgui.set_cursor_pos_x(start.x + available - nav_width)
-        nav_buttons()
-        imgui.set_cursor_pos(start)
     on_one_line = fit(TITLE) >= NARROW_TITLE_FONT
     lines = [TITLE] if on_one_line else TITLE_LINES
     largest = TITLE_FONT if on_one_line else NARROW_TITLE_FONT
@@ -1524,7 +1612,7 @@ def step_back(i: int, height: float) -> None:
     """The back of a step's card: its note, and the button that opens its full text"""
     card_back(STEPS[i].name, step_note(i), height)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works"):
-        READING.open(step=i)
+        NAV.go(BENCHMARK_PLACE, step=i)
 
 
 def info_back(height: float) -> None:
@@ -1615,8 +1703,6 @@ def turned_card(turn: CardTurn, in_place: bool) -> None:
     if shows_back:
         imgui.pop_style_color(2)
     imgui.pop_style_var(3)
-    if READING.is_open():  # a button of the back opened a page: the card is in its place when home shows again
-        TURN = None
 
 
 def cards_fit(width: float, height: float) -> tuple[int, float]:
@@ -1662,9 +1748,8 @@ def cards(width: float, height: float) -> None:
             imgui.spring(1, 0)
 
 
-def band(width: float, with_nav: bool) -> None:
-    """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again.
-    with_nav: About and Code at its right, on a narrow window (a wide one has them beside the title)."""
+def band(width: float) -> None:
+    """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again"""
     global PLAY
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
@@ -1706,22 +1791,18 @@ def band(width: float, with_nav: bool) -> None:
             if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT):
                 current_race().start()
             imgui.set_item_tooltip("Run again")
-            if with_nav:
-                imgui_kit.flow_next()
-                with imgui_kit.aligned_group("nav", 1.0):  # at the right of its line
-                    nav_buttons()
     imgui.end_child()
     imgui.pop_style_var()
     imgui.pop_style_color()
 
 
-def race(width: float, height: float, with_nav: bool) -> None:
+def race(width: float, height: float) -> None:
     """The cards, and the band at the bottom of this height"""
     global band_height
     with imgui_ctx.begin_vertical("race", ImVec2(width, height)):
         cards(width, height - band_height - em_size(CARD_GAP_EM))
         imgui.spring()
-        band(width, with_nav)
+        band(width)
         band_height = imgui.get_item_rect_size().y
 
 
@@ -1736,11 +1817,11 @@ def files_view() -> None:
     with imgui_kit.flow("files"):
         for name in SOURCES:
             imgui_kit.flow_next()
-            if name == READING.file:
+            if name == NAV.file:
                 accent_button(name)
             elif imgui.button(name):
-                READING.open(file=name)
-    rich_md.render_file(str(HERE / READING.file))
+                NAV.file, NAV.just_opened = name, True
+    rich_md.render_file(str(HERE / NAV.file))
 
 
 @contextmanager
@@ -2068,10 +2149,8 @@ def where_it_ran(run: speed_runs.Run) -> str:
 
 
 def unit_color(unit: str) -> int:
-    """A unit's color, on the present theme: blue for the millions, amber for the billions"""
-    background = imgui.get_style_color_vec4(imgui.Col_.window_bg)
-    is_dark = background.x + background.y + background.z < 1.5
-    return imgui.get_color_u32((*UNIT_COLORS[unit][0 if is_dark else 1], 1.0))
+    """A unit's color: blue for the millions, amber for the billions"""
+    return imgui.get_color_u32(hex_color(UNIT_COLORS[unit]))
 
 
 def speed_in_unit(speed: float, unit: str) -> str:
@@ -2443,15 +2522,15 @@ def step_page(i: int, wide: bool) -> None:
 
 
 def reading_bar(name: str) -> None:
-    """At the top of a page to read: the way back to home, and the page's name"""
+    """At the top of a step's page: the way back to the cards, and the step's name"""
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
     if imgui.begin_child("reading bar", ImVec2(0, 0), flags):
         with imgui_kit.flow("reading bar"):
             imgui_kit.flow_next()
-            if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back to the benchmark"):
-                READING.close()
+            if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back"):
+                NAV.go(BENCHMARK_PLACE)
             imgui_kit.flow_next()
             beside_button = (imgui.get_frame_height() - imgui.get_font_size() * PAGE_NAME_FONT) / 2
             imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
@@ -2501,11 +2580,6 @@ def about_text() -> None:
 def about_page(wide: bool) -> None:
     """About: the thesis, the demos to see next, then what the page is and how it measures. On a wide window, the
     text scrolls beside the pictures, which stay in view."""
-    reading_bar("About")
-    if not READING.is_open():
-        return  # the bar's button was clicked: home shows at the next frame
-    if READING.just_opened:
-        imgui.set_next_window_scroll((0, 0))
     if wide:
         gap = em_size(3)
         text_width = min(em_size(PROSE_EM) + imgui.get_style().scrollbar_size, imgui.get_content_region_avail().x / 2)
@@ -2528,33 +2602,24 @@ def about_page(wide: bool) -> None:
         imgui.end_child()
 
 
-def reading(wide: bool) -> None:
-    """The page to read: its bar, then its content, which scrolls under the bar"""
-    step = READING.step
-    if READING.just_opened:
-        imgui.set_scroll_y(0)  # a narrow window may have scrolled down home
-    if READING.about or (step is None and not READING.file):
-        about_page(wide)
-        return
-    reading_bar(STEPS[step].name if step is not None else "The demo's files")
-    if not READING.is_open():
-        return  # the bar's button was clicked: home shows at the next frame
-    if READING.just_opened:
+def step_reading(i: int, wide: bool) -> None:
+    """A step's page: its bar, then its content, which scrolls under the bar"""
+    reading_bar(STEPS[i].name)
+    if NAV.step is None:
+        return  # the bar's button was clicked: the cards show at the next frame
+    if NAV.just_opened:
         imgui.set_next_window_scroll((0, 0))
-    imgui.begin_child("reading")
-    if READING.file:
-        files_view()
-    elif step is not None:
-        step_page(step, wide)
+    imgui.begin_child(f"step page {i}")
+    step_page(i, wide)
     imgui.end_child()
 
 
 def home(wide: bool) -> None:
-    """The title, the cards with their band, and the comparison with other machines: beside the cards on a wide
-    window, under them on a narrow one. The cards and the band always fit in the window."""
-    title(nav_beside=wide)
+    """The title, the cards with their band and, on a wide window, the comparison with other machines beside them.
+    The cards and the band always fit in the window."""
+    title()
     available = imgui.get_content_region_avail()
-    race(available.x * CARDS_SHARE if wide else available.x, available.y, with_nav=not wide)
+    race(available.x * CARDS_SHARE if wide else available.x, available.y)
     card_frames()
     if TURN is not None:
         # On a wide window, a card turns around its place. On a narrow one, it goes to the middle of the cards.
@@ -2570,19 +2635,27 @@ def home(wide: bool) -> None:
         imgui.pop_style_color()
         runs_view()
         imgui.end_child()
-    else:
-        imgui.dummy(ImVec2(0, imgui.get_style().window_padding.y))  # the sheet starts under the window's bottom
-        # The sheet: from here to the bottom of the window, across its whole width. The comparison ends the page.
-        sheet_top, corner = imgui.get_cursor_screen_pos().y, imgui.get_window_pos() + imgui.get_window_size()
-        imgui.get_window_draw_list().add_rect_filled((imgui.get_window_pos().x, sheet_top), corner,
-                                                     imgui.get_color_u32(ground(SHEET_CONTRAST)))
-        imgui.spacing()
+
+
+def place_content(wide: bool) -> None:
+    """What the current place shows, in the room left by the bar or the rail"""
+    if NAV.place == BENCHMARK_PLACE:
+        if NAV.step is not None:
+            step_reading(NAV.step, wide)
+        else:
+            home(wide)
+    elif NAV.place == COMPARE_PLACE:
         runs_view()
+    elif NAV.place == CODE_PLACE:
+        files_view()
+    else:
+        about_page(wide)
 
 
 def gui() -> None:
-    """Home, or the page to read that covers it. The race goes on behind a page."""
-    global draw_seconds
+    """The current place, with the bar at the bottom of a narrow window, or the rail at the left of a wide one. The
+    race goes on whatever the place."""
+    global draw_seconds, TURN
     if GPU is None and not GPU_ERROR:
         make_gpu()
     if not RUNS.owner:
@@ -2592,13 +2665,23 @@ def gui() -> None:
     current_race().advance()
     if current_race().is_computing():
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
+    if not NAV.shows_cards():
+        TURN = None  # the cards are out of view: a turned card is back in its place when they show again
     start = time.perf_counter()
+    page = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
     wide = imgui.get_content_region_avail().x >= em_size(WIDE_EM)
-    if READING.is_open():
-        reading(wide)
-    else:
-        home(wide)
-    READING.just_opened = False
+    if wide:
+        nav_rail(page)
+        imgui.set_cursor_pos_x(em_size(RAIL_EM) + imgui.get_style().window_padding.x)
+    height = imgui.get_content_region_avail().y - (0 if wide else em_size(NAV_BAR_EM))
+    if NAV.just_opened:
+        imgui.set_next_window_scroll((0, 0))
+    imgui.begin_child(f"place {NAV.place}", ImVec2(0, height))  # a place keeps its own scroll
+    place_content(wide)
+    imgui.end_child()
+    if not wide:
+        nav_bar(page)
+    NAV.just_opened = False
     draw_seconds = 0.95 * draw_seconds + 0.05 * (time.perf_counter() - start)
 
 
@@ -2606,6 +2689,7 @@ def main() -> None:
     params = hello_imgui.RunnerParams()
     params.callbacks.show_gui = gui
     params.callbacks.default_icon_font = hello_imgui.DefaultIconFont.font_awesome6  # the open book is not in version 4
+    params.callbacks.setup_imgui_style = tuned_theme
     params.app_window_params.window_title = TITLE
     params.app_window_params.window_geometry.size = (1600, 860)
     immapp.run(params, immapp.AddOnsParams(with_markdown=True, with_implot=True))

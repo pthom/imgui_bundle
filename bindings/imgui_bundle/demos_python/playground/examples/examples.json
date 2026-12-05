@@ -138,6 +138,7 @@
         {
             "label": "How fast can Python and your computer be? An impromptu benchmark",
             "filename": "explorables/python_speed/python_speed.py",
+            "own_theme": true,
             "category": "Interactive science",
             "hides_code": true,
             "bundle_folders": [
