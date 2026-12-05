@@ -236,7 +236,9 @@ ROWS_SHARE = 0.56  # the rows' share of a wide window's width: the comparison ha
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
 BADGE_EM = 1.25  # the diameter of the (i) of "What's this?", in em
-GROW_SECONDS = 0.3  # a tapped row grows into its step's page in this long
+NOTE_EM = 24  # the width of a short note's popover on a wide window, in em (a narrow one: a sheet, the window's)
+SWIPE_EM = 3  # a sheet swiped down this far, in em, closes
+GROW_SECONDS = 0.3  # a short note grows into its step's page in this long
 FADE_SECONDS = 0.25  # then the page's content fades in, in this long
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
@@ -1474,7 +1476,7 @@ def step_row(i: int, look: RowLook, width: float) -> None:
             ink, gain_text)
 
     if area_button(f"row {i}", top_left, bottom_right):
-        open_step(i, (top_left, bottom_right))
+        show_short_note(i, (top_left, bottom_right))
     # Under a finger, the frame keeps its color: a touch screen has no pointer that hovers
     under_mouse = imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse
     border = imgui.get_color_u32(imgui.Col_.text, 0.6) if under_mouse else imgui.get_color_u32(imgui.Col_.border)
@@ -1483,8 +1485,14 @@ def step_row(i: int, look: RowLook, width: float) -> None:
     imgui.dummy(ImVec2(width, look.height))
 
 
+def show_short_note(step: int | None, anchor: Box) -> None:
+    """A tap on a row, or on "What's this?" (step None): its short note shows"""
+    global SHORT_NOTE
+    SHORT_NOTE = ShortNote(step, anchor)
+
+
 def open_step(i: int, row: Box) -> None:
-    """A tap on a row: it grows into its step's page"""
+    """How it works, in a short note: the note grows into its step's page"""
     global OPENING
     if hello_imgui.prefers_reduced_motion():
         NAV.go(BENCHMARK_PLACE, step=i)
@@ -1530,9 +1538,11 @@ def rows_header(width: float) -> None:
     imgui.push_font(None, em_size(0.85))
     imgui.text_wrapped(note.strip())
     imgui.pop_font()
+    # The whole box is the button: in its own window, which takes the pointer over the parent's items
+    box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
+    if area_button("what's this", *box, under_other_items=True):
+        show_short_note(None, box)
     imgui.end_child()
-    if area_button("what's this", imgui.get_item_rect_min(), imgui.get_item_rect_max()):
-        NAV.go(ABOUT_PLACE)
 
 
 def gains_axis(look: RowLook, width: float) -> None:
@@ -1600,6 +1610,117 @@ def step_note(i: int) -> str:
     frame_ms = f"{1000 * draw_seconds:.1f}" if draw_seconds else "..."
     frame_fps = count_text(float(f"{1 / draw_seconds:.2g}")) if draw_seconds else "..."
     return note.replace("WAYS", ways).replace("FRAME_MS", frame_ms).replace("FRAME_FPS", frame_fps)
+
+
+@dataclass
+class ShortNote:
+    """The short note that a tap on a row, or on "What's this?", shows over the rows: in a sheet on a narrow window,
+    in a popover beside the row on a wide one"""
+    step: int | None  # the row's step (None: "What's this?")
+    anchor: Box  # what was tapped: the popover points at it
+    is_open: bool = False  # its popup was opened: once it closes, the note goes
+    height: float = 0.0  # its window's height at the last frame: the popover stays in the window
+
+
+SHORT_NOTE: ShortNote | None = None  # None: no short note shows
+
+
+def info_note() -> tuple[str, str]:
+    """ "What's this?" in short: its title, and its points. A browser and the desktop app each have their note."""
+    if IN_BROWSER:
+        return "What is this page?", section_text("Info in short")
+    threads_row = next(step.name for step in STEPS if step.section == "Threads")  # with this machine's count
+    return "What is this app?", section_text("Info in short, in the app").replace("C++ N threads", threads_row)
+
+
+def short_note_content(note: ShortNote) -> None:
+    """The note's title and its ×, the step's figures, its points, and its buttons: How it works, or About and Code"""
+    i = note.step
+    title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
+    cross = icons_fontawesome_6.ICON_FA_XMARK
+    imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
+    imgui.text(title_text)
+    imgui.pop_font()
+    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height())
+    if imgui.button(f"{cross}##close the note", ImVec2(imgui.get_frame_height(), 0)):
+        imgui.close_current_popup()
+    if i is not None:
+        lack = step_lack(STEPS[i])
+        speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
+        imgui.push_font(None, em_size(1.6))
+        imgui.text(lack.in_short if lack else speedup)
+        imgui.pop_font()
+        imgui.same_line()
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled(lack.reason if lack else speed)
+    imgui.spacing()
+    rich_md.render(points)
+    imgui.spacing()
+    if i is not None:
+        if accent_button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works###how it works"):
+            imgui.close_current_popup()
+            open_step(i, (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()))
+    else:
+        for label, place in (("About", ABOUT_PLACE), (f"{icons_fontawesome_6.ICON_FA_CODE}  Code", CODE_PLACE)):
+            if imgui.button(label):
+                imgui.close_current_popup()
+                NAV.go(place)
+            imgui.same_line()
+        imgui.new_line()
+
+
+def short_note(wide: bool) -> None:
+    """The short note, if a tap asked for one. On a narrow window: a sheet that rises from the bottom of the place,
+    over a light veil. On a wide one: a popover beside the row, pointing at it. A tap out of it, Esc, its × or a
+    swipe down close it."""
+    global SHORT_NOTE
+    note = SHORT_NOTE
+    if note is None:
+        return
+    assert place_box is not None
+    if not note.is_open:
+        imgui.open_popup("short note")
+        note.is_open = True
+    room = place_box[1] - place_box[0]
+    if wide:
+        width = min(em_size(NOTE_EM), room.x / 2)
+        middle = (note.anchor[0].y + note.anchor[1].y) / 2
+        half = note.height / 2  # 0 at its first frame: it may move a little at the second
+        top = min(max(middle - half, place_box[0].y), place_box[1].y - note.height)
+        left = min(note.anchor[1].x + em_size(1.0), place_box[1].x - width)
+        imgui.set_next_window_pos(ImVec2(left, top))
+        imgui.set_next_window_size(ImVec2(width, 0))
+    else:
+        imgui.get_window_draw_list().add_rect_filled(place_box[0], place_box[1],
+                                                     imgui.get_color_u32((0.0, 0.0, 0.0, 0.3)))
+        imgui.set_next_window_pos(ImVec2(place_box[0].x, place_box[1].y), imgui.Cond_.always, ImVec2(0.0, 1.0))
+        imgui.set_next_window_size(ImVec2(room.x, 0))
+    imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(room.x, 0.9 * room.y))
+    imgui.push_style_var(imgui.StyleVar_.popup_rounding, em_size(0.9))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(em_size(1.0), em_size(0.8)))
+    is_open = imgui.begin_popup("short note", imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings)
+    imgui.pop_style_var(2)
+    if not is_open:
+        SHORT_NOTE = None  # closed by a tap out of it
+        return
+    short_note_content(note)
+    swiped_down = (imgui.is_window_hovered() and imgui.is_mouse_dragging(0)
+                   and imgui.get_mouse_drag_delta(0).y > em_size(SWIPE_EM))
+    if imgui.is_key_pressed(imgui.Key.escape) or (swiped_down and not wide):
+        imgui.close_current_popup()
+    position, size = imgui.get_window_pos(), imgui.get_window_size()
+    note.height = size.y
+    if wide:  # the popover's point, towards the row
+        middle = min(max((note.anchor[0].y + note.anchor[1].y) / 2, position.y + em_size(1.2)),
+                     position.y + size.y - em_size(1.2))
+        tip, half = em_size(0.7), em_size(0.6)
+        draw = imgui.get_foreground_draw_list()
+        points = (ImVec2(position.x - tip, middle), ImVec2(position.x + 1, middle - half),
+                  ImVec2(position.x + 1, middle + half))
+        draw.add_triangle_filled(*points, imgui.get_color_u32(imgui.Col_.popup_bg))
+        draw.add_line(points[0], points[1], imgui.get_color_u32(imgui.Col_.border))
+        draw.add_line(points[0], points[2], imgui.get_color_u32(imgui.Col_.border))
+    imgui.end_popup()
 
 
 def band(width: float) -> None:
@@ -2504,11 +2625,12 @@ def step_reading(i: int) -> None:
 
 
 def home(wide: bool) -> None:
-    """The title, the cards with their band and, on a wide window, the comparison with other machines beside them.
-    The cards and the band always fit in the window."""
+    """The title, the steps' rows with their band and, on a wide window, the comparison with other machines beside
+    them. The rows and the band fit in the window. Over them, the short note of a tapped row."""
     title()
     available = imgui.get_content_region_avail()
     race(available.x * ROWS_SHARE if wide else available.x, available.y)
+    short_note(wide)
     if wide:
         imgui.same_line()
         # The comparison is a sheet: a ground of its own, with a frame
