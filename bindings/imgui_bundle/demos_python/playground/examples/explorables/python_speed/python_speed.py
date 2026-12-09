@@ -680,6 +680,11 @@ r"""::md Max in short
 
 
 r"""::md GPU
+*A program per pixel.* The loop becomes a small [GLSL](https://thebookofshaders.com/01/) program, a fragment shader,
+which the GPU runs once for each pixel, on thousands of pixels at once. Python sends the view's numbers (the corner,
+the pixel size, the limit), draws one triangle that covers the picture, and the GPU fills it. In a browser, Python
+reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes through PyOpenGL.
+
 > [!NOTE]
 > The shader computes in float32: WebGL has no 64-bit floats, and the desktop runs the same text. A few pixels
 > on the boundary differ from the other strategies, and a deep zoom would need more precision.
@@ -699,6 +704,11 @@ r"""::md GPU
 *Why 4096 iterations in the benchmark?* A picture has fixed costs: the call, and the wait for the pixel. At 256
 iterations they take most of the time, and two GPUs look alike. Try it with the band under the tracks: at a lower
 limit, the GPU's speed drops.
+
+*How close to the card's ceiling?* An RTX 4090 runs this loop at 1.5 T iterations per second: at least 15 T
+operations. With all its cores busy, it could do about 41 T. So the shader uses about 40% of the card. The rest is
+lost in two places: a pixel that escapes early waits for its neighbors, and the square root is slower than a
+multiplication.
 
 ![[#GPU#code]]
 
