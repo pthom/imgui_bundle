@@ -687,16 +687,23 @@ r"""::md GPU in short
 
 
 r"""::md JavaScript
-*The JavaScript file.* The same two loops as in plain Python:
+*Plain JavaScript.* No WebAssembly, no library: the browser's
+[JIT](https://en.wikipedia.org/wiki/Just-in-time_compilation) compiles this function while it runs. It is the C++
+loop, line for line. JavaScript has no complex numbers, so z is written as x and y, and |z| is compared without a
+square root.
 
 ![[mandel_loop.js]]
 
-*The call.* The function fills two typed arrays, and Python copies them into its NumPy arrays. The time includes
-that copy.
+*Why the JIT does well here.* Every value in the loop is a number, and the arrays are typed arrays. Since the types
+never change, the JIT can compile the loop to machine code close to what a C++ compiler makes.
+
+*The call from Python.* Pyodide lets Python call a JavaScript function like a Python one. The function fills two
+typed arrays, and Python copies them into its NumPy arrays. The time includes that copy.
 
 ![[#JavaScript#code]]
 
-*Each browser has its own JIT:* V8 in Chrome, SpiderMonkey in Firefox, JavaScriptCore in Safari.
+*Each browser has its own JIT:* V8 in Chrome, SpiderMonkey in Firefox, JavaScriptCore in Safari. Try this page in
+another browser.
 ::code
 """
 def javascript_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
