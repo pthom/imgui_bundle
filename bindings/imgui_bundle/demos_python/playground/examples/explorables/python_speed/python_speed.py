@@ -1118,7 +1118,8 @@ def follow_browser_history() -> None:
 
 if IN_BROWSER:
     follow_browser_history()
-draw_seconds = 0.0  # the time to draw the page, averaged over the last frames
+draw_seconds = 0.0  # the time to draw the page, averaged over the last frames drawn while the page did not idle
+idles_by_default: bool | None = None  # whether the page idles when nothing moves, as its runner was set (None: unknown)
 place_box: Box | None = None  # the room of the current place, at this frame: a step's page fills it
 
 
@@ -2945,6 +2946,22 @@ def place_content(wide: bool) -> None:
         about_page(wide)
 
 
+def shows_frame_time() -> bool:
+    """A text in view gives the time Python takes to build a frame: the info note, the baseline's note or page, or
+    About"""
+    note_shows_it = SHORT_NOTE is not None and SHORT_NOTE.step in (None, PYTHON)
+    return note_shows_it or NAV.step == PYTHON or NAV.place == ABOUT_PLACE
+
+
+def keep_frames_coming(idling: hello_imgui.FpsIdling) -> None:
+    """While a text gives the time of a frame, the page does not idle: it would slow the frames, and the figure with
+    them. Once the text leaves, the page idles as its runner was set."""
+    global idles_by_default
+    if idles_by_default is None:
+        idles_by_default = idling.enable_idling
+    idling.enable_idling = idles_by_default and not shows_frame_time()
+
+
 def gui() -> None:
     """The current place, with the bar at the bottom of a narrow window, or the rail at the left of a wide one. The
     race goes on whatever the place."""
@@ -2985,7 +3002,10 @@ def gui() -> None:
     if not wide:
         nav_bar(page)
     NAV.just_opened = False
-    draw_seconds = 0.95 * draw_seconds + 0.05 * (time.perf_counter() - start)
+    idling = hello_imgui.get_runner_params().fps_idling
+    if not idling.is_idling:  # an idling page draws few frames, and a processor at rest draws them slower
+        draw_seconds = 0.95 * draw_seconds + 0.05 * (time.perf_counter() - start)
+    keep_frames_coming(idling)
 
 
 def main() -> None:
