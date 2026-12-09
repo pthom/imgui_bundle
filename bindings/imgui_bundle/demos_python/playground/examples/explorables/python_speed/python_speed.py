@@ -63,6 +63,9 @@ r"""::md Info in short
   Workers for all the cores, or to the GPU through WebGL.
 * *Are the numbers fair?* Each engine runs the loop as it would for a plain web page. Python only starts it and
   waits for the answer.
+
+This page: each frame built in FRAME_MS ms by Python, about FRAME_FPS FPS without
+[vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization).
 """
 
 r"""::md Info in short, in the app
@@ -76,6 +79,9 @@ r"""::md Info in short, in the app
 * *Do threads help Python?* Multithreading in pure Python does not speed up CPU-bound tasks (see the
   [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock)). However, native code called by
   Python can use multithreading at full speed (see the card "C++ N threads").
+
+This app: each frame built in FRAME_MS ms by Python, about FRAME_FPS FPS without
+[vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization).
 """
 
 r"""::md Welcome
@@ -1617,9 +1623,15 @@ def step_note(i: int) -> str:
     in_app = not IN_BROWSER and section in APP_NOTES
     note = section_text(f"{section} in short, in the app" if in_app else f"{section} in short")
     ways = {5: "five", 6: "six"}.get(len(STEPS) - 1, str(len(STEPS) - 1))
+    return with_frame_time(note.replace("WAYS", ways))
+
+
+def with_frame_time(note: str) -> str:
+    """A note with how long Python takes to build a frame of this page, in place of FRAME_MS, and the frames per
+    second that makes, in place of FRAME_FPS"""
     frame_ms = f"{1000 * draw_seconds:.1f}" if draw_seconds else "..."
     frame_fps = count_text(float(f"{1 / draw_seconds:.2g}")) if draw_seconds else "..."
-    return note.replace("WAYS", ways).replace("FRAME_MS", frame_ms).replace("FRAME_FPS", frame_fps)
+    return note.replace("FRAME_MS", frame_ms).replace("FRAME_FPS", frame_fps)
 
 
 @dataclass
@@ -1636,11 +1648,13 @@ SHORT_NOTE: ShortNote | None = None  # None: no short note shows
 
 
 def info_note() -> tuple[str, str]:
-    """ "What's this?" in short: its title, and its points. A browser and the desktop app each have their note."""
+    """ "What's this?" in short: its title, and its points, then the time of a frame. A browser and the desktop app
+    each have their note."""
     if IN_BROWSER:
-        return "What is this page?", section_text("Info in short")
+        return "What is this page?", with_frame_time(section_text("Info in short"))
     threads_row = next(step.name for step in STEPS if step.section == "Threads")  # with this machine's count
-    return "What is this app?", section_text("Info in short, in the app").replace("C++ N threads", threads_row)
+    note = section_text("Info in short, in the app").replace("C++ N threads", threads_row)
+    return "What is this app?", with_frame_time(note)
 
 
 def short_note_content(note: ShortNote, max_height: float) -> None:
