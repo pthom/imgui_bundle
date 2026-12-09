@@ -131,7 +131,7 @@ r"""::md Code view
 One Python program runs the page. The other files are what it hands the loop to.
 
 * [[python_speed.py]]: the page itself: its interface, the seven strategies, their timing, and all its texts.
-* [[mandel_kernel.cpp]]: the C++ of C++, C++ N threads and C++ tuned.
+* [[mandel_kernel.cpp]]: the C++ loops, simple and tuned.
 * [[build_wasm.sh]]: compiles that C++ to WebAssembly, for the browser.
 * [[mandel_loop.js]]: the JavaScript strategy (in a browser only).
 * [[speed_web_workers.py]] and [[mandel_worker.js]]: the C++ on all the cores, in Web Workers (in a browser only).
