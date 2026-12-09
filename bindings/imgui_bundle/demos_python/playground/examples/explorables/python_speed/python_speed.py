@@ -1228,8 +1228,9 @@ def accent_switch(str_id: str, current: int, labels: list[str]) -> tuple[bool, i
         return imgui_kit.segmented_switch(str_id, current, labels)
 
 
+@cache
 def hex_color(color: str) -> ImVec4:
-    """A color written "#rrggbb", opaque"""
+    """A color written "#rrggbb", opaque. The same object for the same text: not to be changed."""
     red, green, blue = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
     return ImVec4(red, green, blue, 1.0)
 
@@ -2510,16 +2511,18 @@ def speed_cell_height() -> float:
     return imgui.get_text_line_height() + (0.15 + BAR_EM) * imgui.get_font_size()
 
 
-def speed_cell(top_left: ImVec2, width: float, speed: float, unit: str, at_right: bool) -> None:
-    """A speed in a table: its number, in its column's unit, and under it a thin bar on its track. The bar is the
-    longer the faster, on one log scale for every column (BAR_SPEEDS): from Python to the GPU, the jump shows as a
-    length. Its color tells the unit. at_right: the number at the right of this width, as numbers in a column."""
+def speed_share(speed: float) -> float:
+    """The length of a speed's bar, as a share of its track: on one log scale for every column (BAR_SPEEDS), from
+    Python to the GPU, the jump shows as a length. A slow speed still shows a little."""
+    slowest, fastest = (math.log10(speed) for speed in BAR_SPEEDS)
+    return min(1.0, max(0.015, (math.log10(speed) - slowest) / (fastest - slowest)))
+
+
+def speed_cell(top_left: ImVec2, width: float, number: str, share: float, unit: str) -> None:
+    """A speed in a table: its number, in its column's unit, and under it a thin bar on its track, this share of it
+    long (speed_share). Its color tells the unit."""
     draw, font_size = imgui.get_window_draw_list(), imgui.get_font_size()
-    number = speed_in_unit(speed, unit)
-    x = top_left.x + (width - imgui.calc_text_size(number).x if at_right else 0.0)
-    draw.add_text(ImVec2(x, top_left.y), imgui.get_color_u32(imgui.Col_.text), number)
-    slowest, fastest = np.log10(BAR_SPEEDS)
-    share = float(np.clip((np.log10(speed) - slowest) / (fastest - slowest), 0.015, 1.0))  # a slow one still shows
+    draw.add_text(top_left, imgui.get_color_u32(imgui.Col_.text), number)
     bar_top = top_left.y + imgui.get_text_line_height() + 0.15 * font_size
     bar_bottom, rounding = bar_top + BAR_EM * font_size, 0.07 * font_size
     draw.add_rect_filled(ImVec2(top_left.x, bar_top), ImVec2(top_left.x + width, bar_bottom),
@@ -2587,6 +2590,34 @@ def sort_titles(titles: list[str], unit_under: bool, edges: list[float]) -> None
             draw.add_triangle_filled(points[0], points[1], points[2], imgui.get_color_u32(imgui.Col_.text))
 
 
+@dataclass
+class RowTexts:
+    """A machine's texts in the table, laid out for a width and a font: what changes only with its run"""
+    name: str  # what the machine is, given way to where it ran, at the room's width
+    name_width: float
+    where: str  # where it ran: its system, and its browser or its Python
+    speeds: list[tuple[int, str, float]]  # for each step with a speed: the step, its number, its bar's share
+
+
+row_texts_kept: dict[tuple[Any, ...], RowTexts] = {}  # by run, width and font: the table lays them out once
+
+
+def row_texts(run: speed_runs.Run, is_own: bool, width: float) -> RowTexts:
+    """A machine's texts in the table, as kept until its run, the table's width or its font changes"""
+    name = ("You: " if is_own else "") + run.shown_name()
+    key = (name, run.id, tuple(run.speeds), where_it_ran(run), width, imgui.get_font_size())
+    texts = row_texts_kept.get(key)
+    if texts is None:
+        if len(row_texts_kept) > 4000:  # a page left open for long: widths and fonts tried, runs come and go
+            row_texts_kept.clear()
+        where = f", {where_it_ran(run)}"
+        fitted = fitting(name, width - imgui.calc_text_size(where).x)  # the name gives way: the rest is short
+        speeds = [(step, speed_in_unit(speed, SPEED_UNITS_IN_TABLE[step]), speed_share(speed))
+                  for step, speed in enumerate(run.speeds) if speed]
+        texts = row_texts_kept[key] = RowTexts(fitted, imgui.calc_text_size(fitted).x, where, speeds)
+    return texts
+
+
 def table_row_height() -> float:
     """The height of a machine in the table, in the current font: its name's line, then its speeds over their bars"""
     return imgui.get_text_line_height() + speed_cell_height() + 0.5 * imgui.get_font_size()
@@ -2644,16 +2675,12 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
                     LOOK.hovered_id = run.id
                     draw_list.add_rect(corner, corner + size, imgui.get_color_u32(imgui.Col_.text, 0.6))
             # The texts are drawn over the machine's two lines, which are one item to click
-            where = f", {where_it_ran(run)}"
-            name = ("You: " if is_own else "") + run.shown_name()
-            name = fitting(name, width - imgui.calc_text_size(where).x)  # the name gives way: the rest is short
-            draw_list.add_text(corner + ImVec2(0, margin), ink, name)
-            draw_list.add_text(corner + ImVec2(imgui.calc_text_size(name).x, margin), faint_ink, where)
-            for step, speed in enumerate(run.speeds):
-                if speed:
-                    at = corner + ImVec2(edges[step], margin + line_height)
-                    speed_cell(at, edges[step + 1] - edges[step] - 2 * margin, speed, SPEED_UNITS_IN_TABLE[step],
-                               at_right=False)
+            texts = row_texts(run, is_own, width)
+            draw_list.add_text(corner + ImVec2(0, margin), ink, texts.name)
+            draw_list.add_text(corner + ImVec2(texts.name_width, margin), faint_ink, texts.where)
+            for step, number, share in texts.speeds:
+                at = corner + ImVec2(edges[step], margin + line_height)
+                speed_cell(at, edges[step + 1] - edges[step] - 2 * margin, number, share, SPEED_UNITS_IN_TABLE[step])
     imgui.end_child()
     imgui.pop_style_var()
 
