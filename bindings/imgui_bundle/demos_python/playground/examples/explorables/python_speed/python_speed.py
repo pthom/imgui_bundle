@@ -27,26 +27,6 @@ This file is its own narrative (narrative programming, see imgui_rich_md): the :
 of the short notes and of the strategies' pages, next to the code they explain.
 """
 
-r"""::md Intro
-### What is this page?
-Each track computes a picture of the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), with a
-different strategy. Its large number tells how many times faster than plain Python, the baseline, it is.
-
-The picture has 480 x 320 pixels. Each pixel repeats `z = z*z + c` until z escapes: at most 256 times for Python
-and NumPy, 4096 times for the faster strategies. So a track shows a speed, in iterations per second, and the
-large number compares the speeds.
-
-One iteration takes about ten operations: additions, multiplications and tests. A processor's clock ticks a few
-billion times a second. The C++ strategy does about one operation per tick, and plain Python one every few dozen ticks.
-
-In a browser, the program runs on [Pyodide](https://pyodide.org), which is Python compiled to WebAssembly. Its
-interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can edit it and run it in the
-[playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed).
-
-**Choose a track**: its short note tells how the strategy works. "How it works" opens its page, with the code.
-**Play with the band** under the tracks: it runs them all again, at another limit of iterations.
-"""
-
 r"""::md What's this
 WAYS ways to run one hot loop, from plain Python to the GPU. Each track shows one strategy and its speedup over the
 baseline (plain Python), on a log scale.
@@ -103,44 +83,6 @@ r"""::md Info in short, in the app
   *The benchmark is running: the page may stutter until it ends.*
 """
 
-r"""::md Welcome
-Python is the glue. It draws this page, starts each strategy and times it. Only the loop over the pixels changes
-hands, from the interpreter to your GPU.
-
-Run it on your desktop:
-```bash
-uvx mandelbench
-```
-
-##### What the first runs told us
-* **Firefox runs this Python about three times slower than Safari**, on the same machine. Each browser has its own
-  WebAssembly engine.
-* **C++ in a browser is close to native**: about 15% slower on this loop. Python loses more: it runs 2 to 3 times
-  faster on the desktop.
-* **A browser may hide your cores.** On a Mac with 14 cores, Firefox told this page 4, and Safari 8.
-* **On battery, Chrome's JavaScript ran about 30% slower.** Its energy saver keeps the JIT in a slower tier.
-"""
-
-r"""::md The guide
-![A view of the Mandelbrot guide, deep in the set](https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg)
-
-**The same idea at work:** a guided tour of the Mandelbrot set. Python steers, and the GPU draws, down to a zoom of
-10^28. [Take the full tour](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines)
-"""
-
-r"""::md Medical imaging
-![The medical imaging demo: a chest scan and its lung, measured](https://imgui-bundle.pages.dev/resources/playground/medical_imaging.jpg)
-
-[Medical imaging](https://imgui-bundle.pages.dev/playground/?demo=medical_imaging): a chest scan, measured in 3D
-"""
-
-r"""::md Rotor monitor
-![The rotor monitor: its signals, their spectra and a spectrogram](https://imgui-bundle.pages.dev/resources/playground/rotor_dashboard.jpg)
-
-[A rotor's run-up monitor](https://imgui-bundle.pages.dev/playground/?demo=rotor_dashboard): live signals and
-spectra
-"""
-
 r"""::md Code view
 One Python program runs the page. The other files are what it hands the loop to.
 
@@ -157,68 +99,84 @@ One Python program runs the page. The other files are what it hands the loop to.
 """
 
 r"""::md About
-![[#Intro]]
+### Speeding up a hot loop, from plain Python to the GPU
+Made by [Pascal Thomet](https://github.com/pthom) with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle).
+In a browser, it runs on [Pyodide](https://pyodide.org), which brings Python to the browser via WebAssembly.
 
-### How are the speeds measured?
+This benchmark is also available in Dear ImGui Bundle's
+[playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed), where you can edit and run it directly.
+
+You may also run this benchmark on your desktop:
+```bash
+uvx mandelbench
+```
+
+What did the first runs of this benchmark reveal? [Read the article](ARTICLE_URL).
+
+To hack the code, clone [pthom/mandelbench](https://github.com/pthom/mandelbench).
+
+New to the Mandelbrot set?
+* [Its Wikipedia page](https://en.wikipedia.org/wiki/Mandelbrot_set).
+* [Holly Krieger explains it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I) (video).
+* [A guided tour of the set](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines), by the same author,
+  with Dear ImGui Bundle.
+"""
+
+r"""::md About, the method
+### How does the benchmark try to provide fair comparisons?
 * *The same pixels.* Every strategy computes the same 480 x 320 pixels.
-* *Two limits.* Python and NumPy repeat a pixel's iteration 256 times at most: about 9 million iterations in all.
-  The faster strategies go up to 4096: about 124 million. At 256, the GPU would finish in a fraction of a millisecond,
-  too little to time well.
-* *A speed.* It is the iterations of a strategy's picture, divided by its time. Plain Python has about the same
-  speed at both limits, so the faster strategies can be compared with it.
-* *One at a time.* The strategies run in turn, never at once: they would share the cores.
-* *A sample of Python first.* At the start, plain Python computes one row in 6, spread over the picture: its speed
-  is known within a few percent, in a sixth of its time. The other strategies then run, from NumPy to the GPU, and
-  compare with it: their speedups start with "≈". The full Python run comes last, and makes them exact.
-* *The computation only.* A time does not count the frames drawn meanwhile.
-* *The best of several runs.* Every strategy but plain Python runs twice at least, and again until half a second
-  has passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
-  while it runs.
-* *A GPU that warms up.* A graphics card that was idle raises its speed after a second or so under load. So the
-  GPU strategy first computes pictures for 2 seconds, without timing them. Then it times them, until half a second
-  brings no better time.
-* *A GPU kept busy.* The GPU computes the same pixels as the others, many times side by side before each wait:
-  one small picture would time the wait, not the card.
+* *The number of iterations depends on the strategy.* Plain Python and NumPy stop at 256 iterations per pixel (to
+  keep the measure fast). The faster strategies go up to 4096.
+* *Speed is measured in iterations per second.* Plain Python's speed is about the same at both limits, so every
+  strategy compares with it. An iteration (`z = z^2 + c`) is worth about ten operations, most of them on
+  floating-point numbers.
+* *One strategy at a time.* The strategies run in turn, never at once: they would share the cores.
+* *Plain Python is sampled first.* It first computes one row in 6, which gives its speed within a few percent, in a
+  sixth of its time. The speedups start with "≈" until its full run, which comes last.
+* *The best of several runs.* Every strategy but plain Python runs again until half a second has passed, and keeps
+  its best time. The frames drawn meanwhile are not counted.
+* *The GPU, warmed up and kept busy.* It first computes for 2 seconds without timing, since an idle card is slow at
+  first. Then it draws many pictures side by side before each wait: one small picture would time the wait, not the
+  card. The GPU needs large workloads to be timed accurately: at 256 iterations, it would finish too fast for an
+  accurate measurement.
 
-### What does the band under the tracks do?
-It runs all the strategies again, at one limit of your choice: a *play*. Each track then shows a second line, for that
-run. The benchmark's figures stay above it.
+### Why develop an online benchmark using Python instead of JavaScript?
+This page's question is Python itself: how fast it gets when it hands the hot loop to others. Its author is also the
+author of [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle), which provides Python bindings for Dear ImGui,
+on the desktop and on the web.
 
-* *The same picture for all.* In a play, Python computes as many iterations as the GPU. At 4096, it takes a while.
-* *No wait for the speedups.* Until Python finishes a play, the speedups compare with Python's speed in the
-  benchmark, and start with "≈".
-* *Try 64.* The GPU's speed drops: its fixed costs take most of its time. The C++ gets faster: its short note
-  tells why.
+Driving the GPU or calling C++ modules from JavaScript would be perfectly possible, and the other strategies would run
+at about the same speed. Only plain Python and NumPy would be missing.
 
-### C++ computes, Python shows
-* The C++ fills two NumPy arrays. It knows nothing of the interface.
+### Why develop the benchmark in Python instead of C++?
+The performance gains would be very limited: the hot loop already uses C++, or even the GPU. The user interface also
+uses native code and the GPU, thanks to [Dear ImGui](https://github.com/ocornut/imgui).
+
+A Python app can be fast, as long as the heavy work is handled by native libraries (e.g. with NumPy or C++
+libraries). Of course, a Python loop over the pixels at each frame would be slow, as the benchmark's baseline shows.
+
+All in all, the speeds measured here, especially in the desktop version (`uvx mandelbench`), are close to what a full
+C++ program would get.
+
+### Python is the glue
+* The C++ code fills two NumPy arrays. It knows nothing of the user interface.
 * Python turns them into a picture, and shows it with one call (`immvision.image_display`).
 * So the C++ needs nothing from the imgui-bundle wheel: no headers, no matching version. Python loads it with
   [ctypes](https://docs.python.org/3/library/ctypes.html), from its standard library.
 
 ### What would a real project do?
-This demo compiles the C++ at its first run, with `c++`, or with MSVC on Windows. A real project builds it once
-with CMake. It ships the library in its own wheel, or as a [pybind11](https://github.com/pybind/pybind11) or
-[nanobind](https://nanobind.readthedocs.io) module for a typed API.
+This benchmark compiles the C++ functions into a shared library, native or WebAssembly, and Python calls them through
+`ctypes`.
 
-In a browser, [Emscripten](https://emscripten.org) compiles the same file to WebAssembly (`build_wasm.sh`), and
-`ctypes` loads it the same way.
+A more complex project would likely ship Python bindings via [pybind11](https://github.com/pybind/pybind11) or
+[nanobind](https://nanobind.readthedocs.io).
+*Note: The author also wrote [litgen](https://github.com/pthom/litgen), a tool to automate the generation of Python
+bindings from C++ code.*
 
 ### And numba, Cython, mypyc?
 [numba](https://numba.pydata.org), [Cython](https://cython.org) and [mypyc](https://mypyc.readthedocs.io) turn
-Python-like code into machine code. On a loop like this one, numba and Cython can reach the speed of the C++ strategy.
-
-They are not on this page:
-* numba compiles when the code runs, and it does not run in a browser.
-* Cython and mypyc compile when their package is built. In a browser, they would need a build for WebAssembly
-  beforehand, as the C++ of this page had.
-
-### Would the whole app be faster in C++?
-Very little. The heavy loop is already C++. What Python adds is the glue: the calls to the interface, and the
-calls to the C++.
-
-This holds while the heavy work stays in arrays, in NumPy or in C++. A Python loop over the pixels at each frame
-would be slow: the baseline, plain Python, shows how slow.
+Python-like code into machine code, and on this loop numba and Cython can reach the C++'s speed. They are not on this
+page: numba does not run in a browser, and Cython and mypyc would need a WebAssembly build of their package.
 """
 
 # ruff: noqa: E402  # the story comes first
@@ -299,7 +257,6 @@ PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in mul
 BAR_TAP_HEIGHT_PX = 32.0  # the buttons of a strategy's page's bar on a phone: a thumb's height, in pixels at least
 CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes on the strategies' pages, as shares of its font
 CODE_SIZE_SHOWN_SECONDS = 1.0  # after A- or A+, the code's new size shows this long in the bar
-THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
 GAINS = (1.0, 125_000.0)  # the rows' bars: their log scale, as gains over plain Python (125 000x: a GPU's, Apple M1)
 GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000]  # the gains named above the bars
 GAIN_STUB = 0.03  # a bar's length at least, as a share of its track: a step with no gain yet keeps this stub
@@ -1256,6 +1213,7 @@ SUBTITLE = "An impromptu benchmark"
 ROUGHLY = "\u2248"  # before a figure that compares with a speed of Python not final yet. A "~" reads as a minus when small
 THIN_SPACE = "\u2009"  # between the thousands of a count
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
+ARTICLE_URL = "https://codeballads.studio/"  # the article about the first runs, linked from About: its page, once known
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
               "examples/explorables/python_speed")
 SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py", ".cpp", ".js", ".sh")),
@@ -1969,7 +1927,7 @@ def section_text(section: str) -> str:
     """A ::md section of this file, as markdown, with the threads' track's name in it ("C++, 13 threads")"""
     threads_track = next(step.name for step in STEPS if step.section in ("Threads", "Web Workers"))
     markdown = rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
-    return markdown.replace(THREADS_TRACK_IN_TEXTS, threads_track)
+    return markdown.replace(THREADS_TRACK_IN_TEXTS, threads_track).replace("ARTICLE_URL", ARTICLE_URL)
 
 
 APP_NOTES = ("NumPy",)  # the steps whose note differs in the desktop app: the section "<step> in short, in the app"
@@ -3038,8 +2996,9 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
         dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. Your mark comes "
                     "with your run.")
     elif shares:
-        imgui.text_wrapped(f"Over these {len(shares)} strategies, you are faster than {round(sum(shares) / len(shares))}% of "
-                           "the other runs, on average.")
+        average = round(sum(shares) / len(shares))
+        imgui.text_wrapped(f"Over these {len(shares)} strategies, you are faster than {average}% of the other runs, "
+                           "on average.")
         dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. At its right: the "
                     "share of the other runs that you beat, and your speed.")
     else:
@@ -3607,67 +3566,35 @@ def reading_bar(name: str, wide: bool) -> None:
     imgui.pop_style_color()
 
 
-DESKTOP_COMMAND = "Run it on your desktop:\n```bash\nuvx mandelbench\n```\n\n"  # About's opening, in a browser only
+# In About, in a browser only: the desktop app is there already
+DESKTOP_COMMAND = "You may also run this benchmark on your desktop:\n```bash\nuvx mandelbench\n```\n\n"
+TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines"
+TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg"
+TOUR_PICTURE_EM = 20  # About's picture of the guided tour, at most this wide, in em
 
 
-def about_opening() -> None:
-    """How About opens: the page's thesis, then what the first runs told"""
-    ways = {6: "six", 7: "seven"}.get(len(STEPS), str(len(STEPS)))
-    lines = ["One Python program,", f"{ways} ways to run the same loop."]
-    fits = imgui.get_content_region_avail().x / max(imgui.calc_text_size(line).x for line in lines)
-    imgui.push_font(None, imgui.get_font_size() * min(THESIS_FONT, fits))
-    for line in lines:
-        imgui.text(line)
-    imgui.pop_font()
-    imgui.spacing()
-    welcome = section_text("Welcome")
-    if not IN_BROWSER:  # the desktop app is there already
-        welcome = welcome.replace(DESKTOP_COMMAND, "")
-    rich_md.render(welcome)
-
-
-def more_like_this(width: float) -> None:
-    """The demos to see next, as pictures with their links, in this width: the Mandelbrot guide, then two smaller
-    ones side by side"""
-    half = (width - imgui.get_style().item_spacing.x) / 2
-    for k, (section, section_width) in enumerate((("The guide", width), ("Medical imaging", half), ("Rotor monitor", half))):
-        if k == 1:
-            imgui.dummy(ImVec2(0, em_size(0.5)))
-            rich_md.render("##### More like this")
-        elif k == 2:
-            imgui.same_line()
-        imgui.begin_child(section, ImVec2(section_width, 0), imgui.ChildFlags_.auto_resize_y)
-        rich_md.render_this_file(section)
+def about_page() -> None:
+    """About, as a strategy's page: one centered column, STEP_PAGE_EM wide at most, its text PROSE_EM wide. Who made
+    the page and with what, where to go next, the guided tour's picture, then how the page measures, and questions."""
+    with scrolling_area_keeping_its_width("about", ImVec2(0, 0)):
+        page_width = min(em_size(STEP_PAGE_EM), imgui.get_content_region_avail().x)
+        center_next(page_width)
+        imgui.begin_child("about column", ImVec2(page_width, 0), imgui.ChildFlags_.auto_resize_y)
+        about = section_text("About")
+        if not IN_BROWSER:
+            about = about.replace(DESKTOP_COMMAND, "")
+        with text_column("about"):
+            rich_md.render(about)
+        # The tour's picture, centered under the text: a tap opens the tour
+        text_width = min(em_size(PROSE_EM), imgui.get_content_region_avail().x)
+        picture_width = min(em_size(TOUR_PICTURE_EM), text_width)
+        imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + (text_width - picture_width) / 2)
+        imgui.begin_child("tour", ImVec2(picture_width, 0), imgui.ChildFlags_.auto_resize_y)
+        rich_md.render(f"[![A guided tour of the Mandelbrot set]({TOUR_PICTURE_URL})]({TOUR_URL})")
         imgui.end_child()
-
-
-def about_text() -> None:
-    """What the page is, and how its speeds are measured"""
-    rich_md.render_this_file("About")
-    rich_md.render(f"Drawing this page takes **{1000 * draw_seconds:.2f} ms** per frame, Python and Dear ImGui "
-                   "together. A frame lasts 16.7 ms at 60 frames per second.")
-
-
-def about_page(wide: bool) -> None:
-    """About: the thesis, the demos to see next, then what the page is and how it measures. On a wide window, the
-    text scrolls beside the pictures, which stay in view."""
-    if wide:
-        gap = em_size(3)
-        text_width = min(em_size(PROSE_EM) + imgui.get_style().scrollbar_size, imgui.get_content_region_avail().x / 2)
-        with scrolling_area_keeping_its_width("about text", ImVec2(text_width, 0)):
-            with text_column("text"):
-                about_opening()
-                imgui.dummy(ImVec2(0, em_size(1)))
-                about_text()
-        imgui.same_line(0, gap)
-        with scrolling_area_keeping_its_width("more like this", ImVec2(0, 0)):
-            more_like_this(min(em_size(PROSE_EM), imgui.get_content_region_avail().x))
-    else:
-        with scrolling_area_keeping_its_width("about", ImVec2(0, 0)):
-            about_opening()
-            more_like_this(imgui.get_content_region_avail().x)
-            imgui.dummy(ImVec2(0, em_size(1)))
-            about_text()
+        with text_column("about, the method"):
+            rich_md.render(section_text("About, the method"))
+        imgui.end_child()
 
 
 def step_reading(i: int, wide: bool) -> None:
@@ -3717,13 +3644,12 @@ def place_content(wide: bool) -> None:
     elif NAV.place == CODE_PLACE:
         files_view(wide)
     else:
-        about_page(wide)
+        about_page()
 
 
 def shows_frame_time() -> bool:
-    """A text in view gives the time Python takes to build a frame: the info note, or About"""
-    is_info_note = SHORT_NOTE is not None and SHORT_NOTE.step is None and not SHORT_NOTE.about_band
-    return is_info_note or NAV.place == ABOUT_PLACE
+    """A text in view gives the time Python takes to build a frame: the info note"""
+    return SHORT_NOTE is not None and SHORT_NOTE.step is None and not SHORT_NOTE.about_band
 
 
 def keep_frames_coming(idling: hello_imgui.FpsIdling) -> None:
