@@ -244,6 +244,7 @@ NAV_PILL_EM = (3.4, 1.9)  # the pill behind the current place's icon: its width 
 THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#27292d",
                 "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
 NAV_BG = "#191a1d"  # the bar's and the rail's ground
+ACCENT_LIGHT = "#6ea6f5"  # the accent, lighter: a text button on the card (Close)
 ACCENT_SOFT = "#2c3d5c"  # the accent, softened: the pill behind the current place, and the ground of "What's this?"
 ROWS_SHARE = 0.56  # the rows' share of a wide window's width: the comparison has the rest
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
@@ -251,6 +252,7 @@ NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on
 BADGE_EM = 1.25  # the diameter of the (i) of "What's this?", in em
 NOTE_EM = 24  # the width of a short note's card on a wide window, in em (a narrow one: the place's, less margins)
 INFO_NOTE_EM = 30  # and of the info note's card, which holds more
+TAP_HEIGHT_PX = 40.0  # the card's buttons on a phone: a thumb's height, in pixels at least
 NOTE_MARGIN_EM = 0.75  # around a short note's card on a narrow window, and above and below the tallest card, in em
 VEIL_ALPHA = 0.35  # the veil under a short note's card: black, this opaque
 GROW_SECONDS = 0.3  # a short note's card grows from its track in this long, and into a strategy's page
@@ -1217,12 +1219,12 @@ def info_mark() -> None:
                          (center.x + 0.075 * diameter, center.y + 0.3 * diameter), white, 0.075 * diameter)
 
 
-def accent_button(label: str) -> bool:
+def accent_button(label: str, size: ImVec2 | None = None) -> bool:
     """A button in the accent color, with white text"""
     for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
         imgui.push_style_color(col, ACCENT)
     imgui.push_style_color(imgui.Col_.text, (1.0, 1.0, 1.0, 1.0))
-    clicked = imgui.button(label)
+    clicked = imgui.button(label, size if size is not None else ImVec2(0, 0))
     imgui.pop_style_color(4)
     return clicked
 
@@ -1254,10 +1256,15 @@ def tuned_theme() -> None:
 
 def place_button(k: int, top_left: ImVec2, size: ImVec2) -> None:
     """A place in the bar or the rail, in this box: its icon on a pill when it is the current place, its name under
-    it. A tap goes there. Tapped again, Benchmark closes a step's page."""
+    it. A tap goes there. Tapped again, Benchmark closes a step's page, or the card over its tracks."""
+    global SHORT_NOTE
     name, icon = PLACES[k]
     if area_button(f"place {name}", top_left, top_left + size):
-        NAV.go(k)
+        if SHORT_NOTE is not None and NAV.place == k:  # the card over this place's tracks closes, and that is all
+            close_short_note()
+        else:
+            SHORT_NOTE = None
+            NAV.go(k)
     is_current = NAV.place == k
     draw = imgui.get_window_draw_list()
     ink = imgui.get_color_u32(imgui.Col_.text if is_current else imgui.Col_.text_disabled)
@@ -1766,22 +1773,59 @@ def info_note() -> tuple[str, str]:
     return "What's this?", with_frame_time(note)
 
 
-def short_note_content(note: ShortNote, max_height: float) -> None:
-    """The note's title and its ×, the strategy's figures and its points, then its buttons: How it works, or About
-    and Code. In a card taller than max_height, its figures and its points scroll between its title and its
-    buttons."""
+def note_buttons(i: int | None, wide: bool) -> None:
+    """The card's buttons: How it works, or About and Code. On a narrow window, as Android's dialogs: at the right,
+    after a Close (a text button, the card has no ×), and as tall as a thumb."""
     global SHORT_NOTE
+    actions = ([(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works###how it works", None)] if i is not None else
+               [("About", ABOUT_PLACE), (f"{icons_fontawesome_6.ICON_FA_CODE}  Code", CODE_PLACE)])
+    style = imgui.get_style()
+    height = imgui.get_frame_height() if wide else max(imgui.get_frame_height(), TAP_HEIGHT_PX)
+    if not wide:  # at the right of the row
+        labels = ["Close", *(label.split("###")[0] for label, _ in actions)]
+        widths = [imgui.calc_text_size(label).x + 2 * style.frame_padding.x for label in labels]
+        row_width = sum(widths) + style.item_spacing.x * (len(widths) - 1)
+        imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x - row_width)
+        for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
+            imgui.push_style_color(col, (0.0, 0.0, 0.0, 0.0) if col == imgui.Col_.button else
+                                   imgui.get_style_color_vec4(imgui.Col_.frame_bg))
+        imgui.push_style_color(imgui.Col_.text, hex_color(ACCENT_LIGHT))
+        imgui.push_style_var(imgui.StyleVar_.frame_border_size, 0.0)  # a text button: no frame
+        if imgui.button("Close###close the note", ImVec2(0, height)):
+            close_short_note()
+        imgui.pop_style_var()
+        imgui.pop_style_color(4)
+        imgui.same_line()
+    for k, (label, place) in enumerate(actions):
+        if k > 0:
+            imgui.same_line()
+        is_main = place is None  # How it works, in the accent; About and Code, framed
+        clicked = accent_button(label, ImVec2(0, height)) if is_main else imgui.button(label, ImVec2(0, height))
+        if clicked and i is not None:
+            SHORT_NOTE = None  # the card grows on, into the strategy's page
+            open_step(i, (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()))
+        elif clicked and place is not None:
+            SHORT_NOTE = None
+            NAV.go(place)
+
+
+def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
+    """The note's title (and its × on a wide window), the strategy's figures and its points, then its buttons. In a
+    card taller than max_height, its figures and its points scroll between its title and its buttons, and a thin
+    line above the buttons says that more is below."""
     i = note.step
     title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
-    cross = icons_fontawesome_6.ICON_FA_XMARK
     imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
     imgui.text(title_text)
     imgui.pop_font()
-    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height())
-    if imgui.button(f"{cross}##close the note", ImVec2(imgui.get_frame_height(), 0)):
-        close_short_note()
+    if wide:
+        cross = icons_fontawesome_6.ICON_FA_XMARK
+        imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height())
+        if imgui.button(f"{cross}##close the note", ImVec2(imgui.get_frame_height(), 0)):
+            close_short_note()
     style = imgui.get_style()
-    buttons_height = imgui.get_frame_height() + 2 * style.item_spacing.y + style.window_padding.y
+    row_height = imgui.get_frame_height() if wide else max(imgui.get_frame_height(), TAP_HEIGHT_PX)
+    buttons_height = row_height + 2 * style.item_spacing.y + style.window_padding.y
     text_height = max(max_height - imgui.get_cursor_pos_y() - buttons_height, imgui.get_frame_height())
     imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(imgui.FLT_MAX, text_height))
     imgui.begin_child("note text", ImVec2(0, 0), imgui.ChildFlags_.auto_resize_y)
@@ -1802,20 +1846,14 @@ def short_note_content(note: ShortNote, max_height: float) -> None:
         imgui.pop_text_wrap_pos()
     imgui.spacing()
     render_points(points)
+    more_below = imgui.get_scroll_y() < imgui.get_scroll_max_y() - 1
     imgui.end_child()
+    if more_below:  # a thin line over the buttons, while the text goes on under them
+        left, bottom = imgui.get_item_rect_min().x, imgui.get_item_rect_max().y
+        imgui.get_window_draw_list().add_line(ImVec2(left, bottom), ImVec2(imgui.get_item_rect_max().x, bottom),
+                                              imgui.get_color_u32(imgui.Col_.border))
     imgui.spacing()
-    if i is not None:
-        if accent_button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works###how it works"):
-            SHORT_NOTE = None  # the card grows on, into the strategy's page
-            open_step(i, (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()))
-    else:
-        for k, (label, place) in enumerate((("About", ABOUT_PLACE),
-                                            (f"{icons_fontawesome_6.ICON_FA_CODE}  Code", CODE_PLACE))):
-            if k > 0:
-                imgui.same_line()
-            if imgui.button(label):
-                SHORT_NOTE = None
-                NAV.go(place)
+    note_buttons(i, wide)
 
 
 def card_box(note: ShortNote, wide: bool) -> Box:
@@ -1883,7 +1921,7 @@ def short_note(wide: bool) -> None:
     imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(imgui.FLT_MAX, max_height))
     imgui.begin_child("card", ImVec2(target[1].x - target[0].x, 0), imgui.ChildFlags_.borders
                       | imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y)
-    short_note_content(note, max_height)
+    short_note_content(note, max_height, wide)
     note.height = imgui.get_window_height()
     imgui.end_child()
     imgui.pop_style_var(3)
