@@ -1008,7 +1008,7 @@ SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": 
 class RunsLook:
     """How the shared runs are shown: the view, the plot's kind, the filters that the views share, and the run picked
     in the table"""
-    view: int = HERE_VIEW  # in COMPARE_VIEWS
+    view: int = ALL_RUNS_VIEW  # in COMPARE_VIEWS: the dots of every run first
     kind: int = AS_DOTS  # the plot's kind, in PLOT_KINDS
     linear: bool = False  # the plot's scale. Log at the start: the speeds span six decades
     search: str = ""  # the runs to show: those whose machine or tag holds this text ("": all of them)
