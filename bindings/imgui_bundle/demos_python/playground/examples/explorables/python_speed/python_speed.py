@@ -269,7 +269,7 @@ ROW_BAR_EM = 0.32  # the thickness of a row's bar, in em
 STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em at most
 STEP_PICTURE_SHARE = 0.45  # and as a share of the page's width at most: its figures stand beside it
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
-RUNS_TABLE_EM = 18  # the height of the shared runs' table, in em, where the window is too short to give it the rest
+TABLE_LEAST_RUNS = 8  # the table shows this many runs at least: where the room is shorter, the column scrolls
 RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name and six speeds are wide
 SPEED_UNITS_IN_TABLE = ["M", "M", "M", "M", "G", "G", "G"]  # the unit of each speed's column: millions, or billions
 UNIT_SIZES = {"M": 1e6, "G": 1e9}  # in iterations per second
@@ -284,9 +284,10 @@ RUNS_PLOT_TIGHT_EM = 22  # a plot narrower than this, in em, draws its texts in 
 RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
-COMPARE_VIEWS = ["You are here", "All runs", "Table"]  # the views of the shared runs: this machine's place among
-#                                                       them, step by step; their plot; their table
-HERE_VIEW, ALL_RUNS_VIEW, TABLE_VIEW = range(3)
+HOVERED_ALPHA = 0.4  # and, this faint, the run under the mouse in the table
+COMPARE_VIEWS = ["All runs", "You are here", "Table"]  # the views of the shared runs: their plot; this machine's
+#                                                       place among them, strategy by strategy; their table
+ALL_RUNS_VIEW, HERE_VIEW, TABLE_VIEW = range(3)
 PLOT_KINDS = ["Dots", "Lines"]  # All runs: a dot per machine and per step, or a line per machine
 AS_DOTS, AS_LINES = range(2)
 SHEET_EM = 26  # the width of the filters' sheet on a wide window, in em (a narrow one: the window's)
@@ -1013,6 +1014,7 @@ class RunsLook:
     """How the shared runs are shown: the view, the plot's kind, the filters that the views share, and the run picked
     in the table"""
     view: int = ALL_RUNS_VIEW  # in COMPARE_VIEWS: the dots of every run first
+    hovered_id: int | None = None  # the run under the mouse in the table, at the last frame: the plot draws it faintly
     kind: int = AS_DOTS  # the plot's kind, in PLOT_KINDS
     linear: bool = False  # the plot's scale. Log at the start: the speeds span six decades
     search: str = ""  # the runs to show: those whose machine or tag holds this text ("": all of them)
@@ -2225,6 +2227,16 @@ def filters_sheet(runs: list[speed_runs.Run], wide: bool, chip_corner: ImVec2) -
     imgui.end_popup()
 
 
+def plot_height_over_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> float:
+    """The plot's height over the table: RUNS_PLOT_EM, and with few runs, the room the table leaves, up to twice that"""
+    imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
+    table = (len(runs) + (own is not None) + 2) * table_row_height()  # its runs, and about two rows for its titles
+    imgui.pop_font()
+    texts = 4 * imgui.get_text_line_height_with_spacing()  # the lines under the plot
+    room = imgui.get_content_region_avail().y - texts - table
+    return float(np.clip(room, em_size(RUNS_PLOT_EM), em_size(2 * RUNS_PLOT_EM)))
+
+
 def plot_height() -> float:
     """A plot's height: the room left, with a few lines under it, from RUNS_PLOT_EM to twice that"""
     room = imgui.get_content_region_avail().y - 4 * imgui.get_text_line_height_with_spacing()
@@ -2246,14 +2258,14 @@ def linear_ticks(top: float) -> list[float]:
     return [float(tick) for tick in np.arange(0.0, top, step)]
 
 
-def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
+def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
     """The speeds across the steps, on a log scale, or a linear one. The shared runs are dots, or lines. This
     machine's run is a line in the accent color, and the run picked in the table a line in orange."""
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select
     has_room = imgui.get_content_region_avail().x >= em_size(RUNS_PLOT_NAMES_EM)  # for the steps' names in full
     is_tight = imgui.get_content_region_avail().x < em_size(RUNS_PLOT_TIGHT_EM)  # even their short names touch
     imgui.push_font(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
-    if not implot.begin_plot("##shared runs plot", ImVec2(-1, plot_height()), flags):
+    if not implot.begin_plot("##shared runs plot", ImVec2(-1, height), flags):
         imgui.pop_font()
         return
     steps = np.arange(len(speed_runs.SPEEDS), dtype=np.float64)
@@ -2294,6 +2306,9 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
                                marker_fill_color=color, marker_line_color=color, line_weight=0.0)
             implot.plot_scatter("Others", xs[~np.isnan(ys)], ys[~np.isnan(ys)], dots)
     picked = next((run for run in runs if run.id == LOOK.picked_id), None)
+    hovered = next((run for run in runs if run.id == LOOK.hovered_id and run is not picked), None)
+    if hovered is not None:
+        run_line(hovered.shown_name(), hovered.speeds, (*PICKED[:3], HOVERED_ALPHA))
     if picked is not None:
         run_line(picked.shown_name(), picked.speeds, PICKED)
     if own is not None:
@@ -2318,15 +2333,23 @@ def here_marks(crowded: int) -> tuple[implot.Spec, implot.Spec]:
     return others, you
 
 
-def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int) -> None:
+def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int,
+                   height: float) -> None:
     """You are here, on every step at once: a line per step, from its slowest run at the left to its fastest at the
-    right, a dot per run, and this machine's mark, with the share of the other runs that it beats. Under the
-    plot, the average of these shares."""
+    right, a dot per run, and this machine's mark, with the share of the other runs that it beats. The run picked in
+    the table: an orange ring on each line (a faint one for the run under the mouse). Under the plot, the average of
+    these shares."""
     titles = SPEED_TITLES if imgui.get_content_region_avail().x >= em_size(RUNS_PLOT_NAMES_EM) else SPEED_SHORT_TITLES
     rows = np.arange(len(titles), dtype=np.float64)[::-1]  # the first step at the top
     shares: list[int] = []
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select | implot.Flags_.no_legend
-    if implot.begin_plot("##you are here", ImVec2(-1, plot_height()), flags):
+    picked = next((run for run in runs if run.id == LOOK.picked_id), None)
+    hovered = next((run for run in runs if run.id == LOOK.hovered_id and run is not picked), None)
+    marked = ((hovered, HOVERED_ALPHA), (picked, 1.0))  # the rings' runs, and how opaque they are
+    rings: list[tuple[speed_runs.Run, float]] = [(run, alpha) for run, alpha in marked if run is not None]
+    ring_xs: list[list[float]] = [[] for _ in rings]
+    ring_ys: list[list[float]] = [[] for _ in rings]
+    if implot.begin_plot("##you are here", ImVec2(-1, height), flags):
         implot.setup_axes("", "", implot.AxisFlags_.no_decorations, implot.AxisFlags_.no_grid_lines)
         implot.setup_axis_limits(implot.ImAxis_.x1, -0.06, 1.24, implot.Cond_.always)  # room for the shares
         implot.setup_axis_limits(implot.ImAxis_.y1, -0.6, len(titles) - 0.4, implot.Cond_.always)
@@ -2352,11 +2375,20 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
             if own:
                 own_xs.append(place(own))
                 own_ys.append(float(row))
+            for k, (run, _) in enumerate(rings):
+                if speed := run.speeds_to_rank()[step]:
+                    ring_xs[k].append(place(speed))
+                    ring_ys[k].append(float(row))
             if share is not None:
                 shares.append(share)
                 implot.plot_text(f"{share}%", 1.13, float(row))
         if xs:
             implot.plot_scatter("Others", np.array(xs), np.array(ys), others_spec)
+        for k, (_, alpha) in enumerate(rings):
+            ring = implot.Spec(marker=implot.Marker_.circle, marker_size=em_size(0.42),
+                               marker_fill_color=ImVec4(0, 0, 0, 0), marker_line_color=ImVec4(*PICKED[:3], alpha),
+                               line_weight=em_size(0.12))
+            implot.plot_scatter(f"##ring {k}", np.array(ring_xs[k]), np.array(ring_ys[k]), ring)
         if own_xs:
             implot.plot_scatter("You", np.array(own_xs), np.array(own_ys), you_spec)
         implot.end_plot()
@@ -2371,11 +2403,11 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
         dimmed_text("No other run to compare with yet.")
 
 
-def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
+def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
     """You are here: this machine's place among the shared runs that pass the filters, on every step"""
     own_speeds = own_as_run(own).speeds_to_rank() if own is not None else None
     crowded = 2 if len(runs) > 300 else 1 if len(runs) > 30 else 0  # the more runs, the fainter each one
-    here_all_steps(own_speeds, runs, crowded)
+    here_all_steps(own_speeds, runs, crowded, height)
 
 
 def own_as_run(own: dict[str, Any]) -> speed_runs.Run:
@@ -2497,10 +2529,17 @@ def sort_titles(titles: list[str], unit_under: bool, edges: list[float]) -> None
             draw.add_triangle_filled(points[0], points[1], points[2], imgui.get_color_u32(imgui.Col_.text))
 
 
+def table_row_height() -> float:
+    """The height of a machine in the table, in the current font: its name's line, then its speeds over their bars"""
+    return imgui.get_text_line_height() + speed_cell_height() + 0.5 * imgui.get_font_size()
+
+
 def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
     """The runs, two lines per machine: what it is, then its speeds under the steps' titles, each over its bar. A
     title's color tells its column's unit. Nothing scrolls sideways, whatever the window's width. This machine's run
-    comes first, shared or not. A click on another machine picks its run: the plot draws its line."""
+    comes first, shared or not. A click on another machine picks its run: the plot draws its line; under the mouse,
+    a machine shows its frame, and the plot draws its run faintly. The table fills the room left, TABLE_LEAST_RUNS
+    high at least, and ends after its last run."""
     runs = list(runs)
     if LOOK.sort_step is not None:  # else as the server lists them: the newest first
         step = LOOK.sort_step
@@ -2509,12 +2548,13 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
         runs.insert(0, own_as_run(own))
 
     line_height, margin = imgui.get_text_line_height(), 0.25 * imgui.get_font_size()
-    row_height = line_height + speed_cell_height() + 2 * margin
+    row_height = table_row_height()
     # The titles' shape is chosen for the width that a scroll bar would leave: it decides their height
     narrowest = imgui.get_content_region_avail().x - imgui.get_style().scrollbar_size
     titles, unit_under, _ = two_line_columns(narrowest)
     titles_height = (2 if unit_under else 1) * line_height + imgui.get_style().item_spacing.y
-    height = max(imgui.get_content_region_avail().y - titles_height, em_size(RUNS_TABLE_EM))
+    every_run = len(runs) * row_height
+    height = min(every_run, max(imgui.get_content_region_avail().y - titles_height, TABLE_LEAST_RUNS * row_height))
     scroll_bar = imgui.get_style().scrollbar_size if len(runs) * row_height > height else 0.0
     width = imgui.get_content_region_avail().x - scroll_bar
     _, _, edges = two_line_columns(width, (titles, unit_under))
@@ -2526,8 +2566,9 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
     own_ground = imgui.get_color_u32(mix(ground(SHEET_CONTRAST), ImVec4(*ACCENT), 2 * FACTS_TINT))
     other_ground = imgui.get_color_u32(imgui.Col_.table_row_bg_alt)  # under one machine out of two
     imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))  # the machines touch each other
-    imgui.begin_child("##shared runs, two lines", ImVec2(0, height))
+    imgui.begin_child("##shared runs, two lines", ImVec2(0, max(height, 1.0)))
     draw_list = imgui.get_window_draw_list()
+    LOOK.hovered_id = None
     clipper = imgui.ListClipper()  # only the machines in view are drawn: the list can hold a thousand
     clipper.begin(len(runs), row_height)
     while clipper.step():
@@ -2538,8 +2579,12 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
                 draw_list.add_rect_filled(corner, corner + size, own_ground if is_own else other_ground)
             if is_own:
                 imgui.dummy(size)
-            elif imgui.selectable(f"##{run.id}", run.id == LOOK.picked_id, 0, size)[0]:
-                LOOK.picked_id = None if run.id == LOOK.picked_id else run.id
+            else:
+                if imgui.selectable(f"##{run.id}", run.id == LOOK.picked_id, 0, size)[0]:
+                    LOOK.picked_id = None if run.id == LOOK.picked_id else run.id
+                if imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse:
+                    LOOK.hovered_id = run.id
+                    draw_list.add_rect(corner, corner + size, imgui.get_color_u32(imgui.Col_.text, 0.6))
             # The texts are drawn over the machine's two lines, which are one item to click
             where = f", {where_it_ran(run)}"
             name = ("You: " if is_own else "") + run.shown_name()
@@ -2579,13 +2624,16 @@ def runs_view(wide: bool) -> None:
         dimmed_text(f"The shared runs are not available for now ({RUNS.load_error}).")
     else:
         dimmed_text(filters_text(len(shown), len(others)))
-    if LOOK.view == HERE_VIEW:
-        here_plot(own, shown)
-    elif LOOK.view == ALL_RUNS_VIEW:
-        runs_plot(own, shown)
-        dimmed_text("Each dot is a shared run. Yours is the blue line" +
-                    (", and the run picked in the table the orange one." if LOOK.picked_id else "."))
-    else:
+    with_table = wide and LOOK.view != TABLE_VIEW  # a wide window: the table under the plot
+    if LOOK.view != TABLE_VIEW:
+        height = plot_height_over_table(own, shown) if with_table else plot_height()
+        if LOOK.view == HERE_VIEW:
+            here_plot(own, shown, height)
+        else:
+            runs_plot(own, shown, height)
+            dimmed_text("Each dot is a shared run. Yours is the blue line" +
+                        (", and the run picked in the table the orange one." if LOOK.picked_id else "."))
+    if LOOK.view == TABLE_VIEW or with_table:
         imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
         runs_two_lines(own, shown)
         imgui.pop_font()
