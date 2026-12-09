@@ -61,11 +61,11 @@ Choose a track to see how it works.
 """
 
 r"""::md The band in short
-* *Run them all again.* Choose a limit: every strategy runs again, up to that many iterations per
+* *Run them all again.* Choose a number of iterations: every strategy runs again, up to that many iterations per
   pixel. "Benchmark" brings back the benchmark's own limits.
-* *The big numbers stay.* During a play, the line under each name shows the play's figures, e.g. "at 256: 12x".
-  The big multiplier stays the benchmark's.
-* *Try 64.* The GPU's speed drops: its fixed costs take over. The C++ gets faster: its short note tells why.
+* *The big numbers stay.* During that run, the line under each name shows its figures, e.g. "at 256: 12x". The big
+  multiplier stays the benchmark's.
+* *Try 64.* The GPU's speed multiplier drops: its fixed costs take over. The C++ gets faster: its note tells why.
 """
 
 r"""::md Info in short
@@ -2158,17 +2158,24 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
     line above the buttons says that more is below."""
     i = note.step
     if note.about_band:
-        title_text, points = "Play at another limit", section_text("The band in short")
+        title_text, points = "Measure with a different number of iterations", section_text("The band in short")
     else:
         title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
+    # The title, wrapped where it is long, left of the × on a wide window
+    title_top = imgui.get_cursor_pos()
+    cross_x = imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height()
     imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
-    imgui.text(title_text)
+    imgui.push_text_wrap_pos(cross_x - imgui.get_style().item_spacing.x if wide else 0.0)
+    imgui.text_wrapped(title_text)
+    imgui.pop_text_wrap_pos()
     imgui.pop_font()
     if wide:
+        under_title = imgui.get_cursor_pos()
+        imgui.set_cursor_pos(ImVec2(cross_x, title_top.y))
         cross = icons_fontawesome_6.ICON_FA_XMARK
-        imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height())
         if imgui.button(f"{cross}##close the note", ImVec2(imgui.get_frame_height(), 0)):
             close_short_note()
+        imgui.set_cursor_pos(under_title)
     style = imgui.get_style()
     row_height = imgui.get_frame_height() if wide else max(imgui.get_frame_height(), TAP_HEIGHT_PX)
     has_buttons = not (wide and note.about_band)  # the band's help, on a wide window: its × only
