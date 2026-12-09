@@ -2312,6 +2312,7 @@ def files_view() -> None:
         imgui_kit.flow_next()
         jump_to = code_place_choice(code_places(NAV.file))
     if CODE.file != NAV.file:
+        opens_first = not CODE.file
         editor.set_text(read_source(str(HERE / NAV.file)) or "")
         language = imgui_color_text_edit.TextEditor.lookup_language_by_extension(Path(NAV.file).suffix)
         editor.set_language(language)
@@ -2319,6 +2320,9 @@ def files_view() -> None:
         editor.set_show_whitespaces_enabled(False)
         editor.set_palette(imgui_color_text_edit.TextEditor.get_dark_palette())
         CODE.file, CODE.place = NAV.file, TOP_OF_FILE
+        if opens_first and NAV.file == Path(__file__).name:  # at its first opening, the view shows the baseline's code
+            baseline = code_places(NAV.file)[0]
+            CODE.place, jump_to = baseline.name, baseline.line
     if jump_to is not None:
         editor.scroll_to_line(jump_to, imgui_color_text_edit.TextEditor.Scroll.align_top)
     code_font = rich_md.get_code_font()  # monospace: the editor lays out its text in columns
