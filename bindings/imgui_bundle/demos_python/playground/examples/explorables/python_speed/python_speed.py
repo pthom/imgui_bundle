@@ -303,7 +303,6 @@ RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name a
 SPEED_UNITS_IN_TABLE = ["M", "M", "M", "M", "G", "G", "G"]  # the unit of each speed's column: millions, or billions
 UNIT_SIZES = {"M": 1e6, "G": 1e9}  # in iterations per second
 UNIT_COLORS = {"M": "#6ea6f5", "G": "#f2b84b"}  # a unit's color, for its bars and its titles: blue, amber
-BAR_SPEEDS = (1e6, 1e13)  # the log scale of the bars under the speeds, the same for every column: 1 M to 10 T
 BAR_EM = 0.3  # the thickness of such a bar, in em of the table's font
 SORT_MARK_EM = 0.9  # in the two-line table, the room of a title's sort mark, in em of its font
 SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ tuned", "GPU"]  # of a shared run's speeds
@@ -2966,11 +2965,26 @@ def speed_cell_height() -> float:
     return imgui.get_text_line_height() + (0.15 + BAR_EM) * imgui.get_font_size()
 
 
-def speed_share(speed: float) -> float:
-    """The length of a speed's bar, as a share of its track: on one log scale for every column (BAR_SPEEDS), from
-    Python to the GPU, the jump shows as a length. A slow speed still shows a little."""
-    slowest, fastest = (math.log10(speed) for speed in BAR_SPEEDS)
-    return min(1.0, max(0.015, (math.log10(speed) - slowest) / (fastest - slowest)))
+def speed_share(speed: float, fastest: float) -> float:
+    """The length of a speed's bar, as a share of its track: linear, the column's fastest run filling it, so that
+    close speeds look close and a double looks double. A slow speed still shows a little."""
+    return min(1.0, max(0.015, speed / fastest)) if fastest > 0 else 0.015
+
+
+fastest_kept: dict[tuple[Any, ...], tuple[float, ...]] = {}  # by list of runs shown and this machine's run
+
+
+def fastest_per_column(runs: list[speed_runs.Run], own: dict[str, Any] | None) -> tuple[float, ...]:
+    """The fastest speed of each column among the runs shown, this machine's included: the bars' scale. The
+    filters change the runs shown, and so the scale."""
+    own_speeds = tuple(own_as_run(own).speeds) if own is not None else ()
+    key = (id(runs), len(runs), own_speeds)
+    if key not in fastest_kept:
+        fastest_kept.clear()  # one list at a time
+        columns = len(speed_runs.SPEEDS)
+        every = [run.speeds for run in runs] + ([list(own_speeds)] if own_speeds else [])
+        fastest_kept[key] = tuple(max((speeds[k] or 0.0 for speeds in every), default=0.0) for k in range(columns))
+    return fastest_kept[key]
 
 
 def speed_cell(top_left: ImVec2, width: float, number: str, share: float, unit: str) -> None:
@@ -3057,17 +3071,18 @@ class RowTexts:
 row_texts_kept: dict[tuple[Any, ...], RowTexts] = {}  # by run, width and font: the table lays them out once
 
 
-def row_texts(run: speed_runs.Run, is_own: bool, width: float) -> RowTexts:
-    """A machine's texts in the table, as kept until its run, the table's width or its font changes"""
+def row_texts(run: speed_runs.Run, is_own: bool, width: float, fastest: tuple[float, ...]) -> RowTexts:
+    """A machine's texts in the table, as kept until its run, the table's width, its font or the bars' scale (the
+    fastest run of each column) changes"""
     name = ("You: " if is_own else "") + run.shown_name()
-    key = (name, run.id, tuple(run.speeds), where_it_ran(run), width, imgui.get_font_size())
+    key = (name, run.id, tuple(run.speeds), where_it_ran(run), width, imgui.get_font_size(), fastest)
     texts = row_texts_kept.get(key)
     if texts is None:
         if len(row_texts_kept) > 4000:  # a page left open for long: widths and fonts tried, runs come and go
             row_texts_kept.clear()
         where = f", {where_it_ran(run)}"
         fitted = fitting(name, width - imgui.calc_text_size(where).x)  # the name gives way: the rest is short
-        speeds = [(step, speed_in_unit(speed, SPEED_UNITS_IN_TABLE[step]), speed_share(speed))
+        speeds = [(step, speed_in_unit(speed, SPEED_UNITS_IN_TABLE[step]), speed_share(speed, fastest[step]))
                   for step, speed in enumerate(run.speeds) if speed]
         texts = row_texts_kept[key] = RowTexts(fitted, imgui.calc_text_size(fitted).x, where, speeds)
     return texts
@@ -3083,7 +3098,8 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
     title's color tells its column's unit. Nothing scrolls sideways, whatever the window's width. This machine's run
     comes first, shared or not. A click on another machine picks its run: the plot draws its line; under the mouse,
     a machine shows its frame, and the plot draws its run faintly. The table fills the room left, TABLE_LEAST_RUNS
-    high at least, and ends after its last run."""
+    high at least, and ends after its last run. Under it, a line says how its bars are scaled."""
+    fastest = fastest_per_column(runs, own)
     runs = list(runs)
     if LOOK.sort_step is not None:  # else as the server lists them: the newest first
         step = LOOK.sort_step
@@ -3097,8 +3113,10 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
     narrowest = imgui.get_content_region_avail().x - imgui.get_style().scrollbar_size
     titles, unit_under, _ = two_line_columns(narrowest)
     titles_height = (2 if unit_under else 1) * line_height + imgui.get_style().item_spacing.y
+    note_height = imgui.get_text_line_height_with_spacing()  # the bars' line, under the table
     every_run = len(runs) * row_height
-    height = min(every_run, max(imgui.get_content_region_avail().y - titles_height, TABLE_LEAST_RUNS * row_height))
+    room = imgui.get_content_region_avail().y - titles_height - note_height
+    height = min(every_run, max(room, TABLE_LEAST_RUNS * row_height))
     scroll_bar = imgui.get_style().scrollbar_size if len(runs) * row_height > height else 0.0
     width = imgui.get_content_region_avail().x - scroll_bar
     _, _, edges = two_line_columns(width, (titles, unit_under))
@@ -3130,7 +3148,7 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
                     LOOK.hovered_id = run.id
                     draw_list.add_rect(corner, corner + size, imgui.get_color_u32(imgui.Col_.text, 0.6))
             # The texts are drawn over the machine's two lines, which are one item to click
-            texts = row_texts(run, is_own, width)
+            texts = row_texts(run, is_own, width, fastest)
             draw_list.add_text(corner + ImVec2(0, margin), ink, texts.name)
             draw_list.add_text(corner + ImVec2(texts.name_width, margin), faint_ink, texts.where)
             for step, number, share in texts.speeds:
@@ -3138,6 +3156,7 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
                 speed_cell(at, edges[step + 1] - edges[step] - 2 * margin, number, share, SPEED_UNITS_IN_TABLE[step])
     imgui.end_child()
     imgui.pop_style_var()
+    dimmed_text("Bars: linear, per column (the longest is the column's fastest run).")
 
 
 runs_shown_kept: dict[tuple[Any, ...], tuple[list[speed_runs.Run], list[speed_runs.Run]]] = {}  # by list and filters
