@@ -130,14 +130,16 @@ spectra
 r"""::md Code view
 One Python program runs the page. The other files are what it hands the loop to.
 
-* [[python_speed.py]]: the page itself: its interface, the seven strategies, their timing, and all its texts.
-* [[mandel_kernel.cpp]]: the C++ loops, simple and tuned.
-* [[build_wasm.sh]]: compiles that C++ to WebAssembly, for the browser.
-* [[mandel_loop.js]]: the JavaScript strategy (in a browser only).
-* [[speed_web_workers.py]] and [[mandel_worker.js]]: the C++ on all the cores, in Web Workers (in a browser only).
-* [[speed_shader.py]]: the GPU strategy's shader.
-* [[speed_webgl.py]] and [[speed_opengl.py]]: run that shader, with WebGL in a browser, with OpenGL on the desktop.
-* [[speed_runs.py]]: the shared runs: sending yours, listing the others.
+* [[python_speed.py]]: The page: its interface, the seven strategies, their timing, and its texts.
+* [[mandel_kernel.cpp]]: The C++ loops, simple and tuned.
+* [[build_wasm.sh]]: Compiles that C++ to WebAssembly.
+* [[mandel_loop.js]]: The JavaScript strategy.
+* [[speed_web_workers.py]]: Starts one Web Worker per core but one, and hands them strips of the picture.
+* [[mandel_worker.js]]: What each Web Worker runs: the C++, on its strips.
+* [[speed_shader.py]]: The GPU strategy's shader.
+* [[speed_webgl.py]]: Runs the shader with WebGL.
+* [[speed_opengl.py]]: Runs the shader with OpenGL.
+* [[speed_runs.py]]: The shared runs: sending yours, listing the others.
 """
 
 r"""::md About
@@ -2471,7 +2473,7 @@ def files_view(wide: bool) -> None:
         if texts and not CODE.shows_texts and wide:  # on a phone, a row less above the editor
             imgui_kit.flow_next()
             imgui.align_text_to_frame_padding()
-            imgui.text_disabled("line numbers: as shown here")
+            imgui.text_disabled("line numbers: of this view, not of the file")
     shown = shown_file(NAV.file, CODE.shows_texts)
     if CODE.file != NAV.file or CODE.texts_shown_in_editor != CODE.shows_texts:
         opens_first, new_file = not CODE.file, CODE.file != NAV.file
