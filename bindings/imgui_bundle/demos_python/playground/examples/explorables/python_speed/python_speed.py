@@ -260,7 +260,8 @@ FADE_SECONDS = 0.25  # then its content fades in, in this long, and the page's
 FADE_OUT_SECONDS = 0.1  # a card that closes: its content fades out in this long
 SHRINK_SECONDS = 0.2  # then it shrinks back into its track in this long
 OPEN_SECONDS = 0.2  # Compare's "Participate?" box opens, or closes, in this long
-PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
+PROSE_EM = 44  # the width of a text to read, in em: about 90 characters
+STEP_PAGE_EM = 64  # a strategy's page: its header, its folds and its code, centered (its text is PROSE_EM wide)
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
 GAINS = (1.0, 125_000.0)  # the rows' bars: their log scale, as gains over plain Python (125 000x: a GPU's, Apple M1)
@@ -2851,10 +2852,17 @@ def step_text(section: str) -> list[tuple[bool, str]]:
     return parts
 
 
+def center_next(width: float) -> None:
+    """The next item, `width` wide, centered in the room left on its line"""
+    imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + max(0.0, (imgui.get_content_region_avail().x - width) / 2))
+
+
 @contextmanager
-def text_column(str_id: str) -> Iterator[None]:
+def text_column(str_id: str, centered: bool) -> Iterator[None]:
     """A column for a text to read: PROSE_EM wide where the window has the room, and as tall as what is drawn in it"""
     width = min(em_size(PROSE_EM), imgui.get_content_region_avail().x)
+    if centered:
+        center_next(width)
     imgui.begin_child(str_id, ImVec2(width, 0), imgui.ChildFlags_.auto_resize_y)
     try:
         yield
@@ -2913,22 +2921,22 @@ def step_header(i: int) -> None:
 
 def step_page(i: int) -> None:
     """A step's page, in one scroll: its picture and its figures, its four points (folded), its text with its code
-    (open), then the files of its own, one at a time. The code shows at its full height."""
+    (open), then the files of its own, one at a time. The code shows at its full height. Its text is centered."""
     step, parts = STEPS[i], step_text(STEPS[i].section)
     step_header(i)
     imgui.spacing()
     if imgui.collapsing_header("In short"):
-        with text_column("in short"):
+        with text_column("in short", centered=True):
             render_points(step_note(i))
     if imgui.collapsing_header("Details", imgui.TreeNodeFlags_.default_open):
         for k, (is_code, markdown) in enumerate(parts):
             if is_code:
                 fenced_code_block(markdown)
             else:
-                with text_column(f"text {k}"):
+                with text_column(f"text {k}", centered=True):
                     rich_md.render_raw(markdown)
         if step.on_gpu:
-            with text_column("shader"):
+            with text_column("shader", centered=True):
                 rich_md.render("The shader, for one pixel:")
             code_block(FRAGMENT_SHADER, "glsl")
     if step.files:
@@ -3015,7 +3023,7 @@ def about_page(wide: bool) -> None:
         gap = em_size(3)
         text_width = min(em_size(PROSE_EM) + imgui.get_style().scrollbar_size, imgui.get_content_region_avail().x / 2)
         imgui.begin_child("about text", ImVec2(text_width, 0))
-        with text_column("text"):
+        with text_column("text", centered=False):
             about_opening()
             imgui.dummy(ImVec2(0, em_size(1)))
             about_text()
@@ -3034,14 +3042,18 @@ def about_page(wide: bool) -> None:
 
 
 def step_reading(i: int) -> None:
-    """A step's page: its bar, then its content, which scrolls under the bar"""
+    """A step's page: its bar, then its content, which scrolls under the bar: STEP_PAGE_EM wide at most, centered"""
     reading_bar(STEPS[i].name)
     if NAV.step is None:
         return  # the bar's button was clicked: the cards show at the next frame
     if NAV.just_opened:
         imgui.set_next_window_scroll((0, 0))
     imgui.begin_child(f"step page {i}")
+    page_width = min(em_size(STEP_PAGE_EM), imgui.get_content_region_avail().x)
+    center_next(page_width)
+    imgui.begin_child("page column", ImVec2(page_width, 0), imgui.ChildFlags_.auto_resize_y)
     step_page(i)
+    imgui.end_child()
     imgui.end_child()
 
 
