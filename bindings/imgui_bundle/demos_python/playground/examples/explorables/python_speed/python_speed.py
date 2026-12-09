@@ -210,6 +210,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
+from urllib.parse import parse_qsl, urlencode
 
 import numpy as np
 from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_color_text_edit,
@@ -1100,12 +1101,13 @@ class Navigation:
     pops_to_ignore: int = 0  # the page's own steps back in the history (a card closed in the page): nothing to show
 
     def go(self, place: int, step: int | None = None) -> None:
-        """To a place, or a step's page, into the history: in place of an open card's entry, which it closes"""
+        """To a place, or a step's page, into the history with its address: in place of an open card's entry, which
+        it closes"""
         self.show(place, step)
         if self.in_history:
             from js import window  # type: ignore[import-not-found]
             add = window.history.replaceState if self.card_in_history else window.history.pushState
-            add(f"{place} {step}", "")
+            add(f"{place} {step}", "", address_of(place, step))
             self.card_in_history = False
 
     def card_opened(self) -> None:
@@ -1129,6 +1131,52 @@ class Navigation:
 
 Box = tuple[ImVec2, ImVec2]  # a rectangle of the screen: its top left corner, and its bottom right one
 NAV = Navigation()
+
+# In an address, a strategy's page (?page=numpy), by its section, and a view (?view=compare), by its place
+PAGE_NAMES = {"Python": "python", "NumPy": "numpy", "JavaScript": "javascript", "Cpp": "cpp", "Web Workers": "threads",
+              "Threads": "threads", "Max": "tuned", "GPU": "gpu"}
+VIEW_NAMES = {BENCHMARK_PLACE: "benchmark", COMPARE_PLACE: "compare", CODE_PLACE: "code", ABOUT_PLACE: "about"}
+
+
+def place_named(name: str) -> tuple[int, int | None] | None:
+    """The place and the step's page of this name (numpy, compare), or None"""
+    for i, step in enumerate(STEPS):
+        if PAGE_NAMES[step.section] == name:
+            return BENCHMARK_PLACE, i
+    for place, view in VIEW_NAMES.items():
+        if view == name:
+            return place, None
+    return None
+
+
+def place_asked(query: str) -> tuple[int, int | None] | None:
+    """The place and the step's page that an address's query asks for (?page=numpy, ?view=compare), or None"""
+    asked = dict(parse_qsl(query.lstrip("?")))
+    return place_named(asked.get("page", "")) or place_named(asked.get("view", ""))
+
+
+def address_of(place: int, step: int | None) -> str:
+    """The visitor's address for a place or a step's page: its other parameters kept (?demo=, ?auto=). Its path is
+    the visitor's, also behind a <base href> (codeballads.studio/mandelbench/)."""
+    from js import window  # type: ignore[import-not-found]
+    kept = [(key, value) for key, value in parse_qsl(str(window.location.search).lstrip("?"))
+            if key not in ("page", "view")]
+    if step is not None:
+        kept.append(("page", PAGE_NAMES[STEPS[step].section]))
+    elif place != BENCHMARK_PLACE:
+        kept.append(("view", VIEW_NAMES[place]))
+    return str(window.location.pathname) + (f"?{urlencode(kept)}" if kept else "")
+
+
+def open_page_link(name: str) -> None:
+    """A link to a page in a text, a wikilink: [[numpy|NumPy]] opens that strategy's page here, [[compare|Compare]]
+    a view. (Not a markdown link: a callback of ours for those would take from the web links the browser's own tap
+    handler, without which Safari blocks their new tab.)"""
+    global SHORT_NOTE
+    asked = place_named(name)
+    if asked is not None:
+        SHORT_NOTE = None  # a card's link: the page takes the card's place
+        NAV.go(*asked)
 
 
 def follow_browser_history() -> None:
@@ -1154,13 +1202,18 @@ def follow_browser_history() -> None:
         NAV.show(int(place), None if step == "None" else int(step))
         OPENING = None  # a row on its way to its page stops there
 
-    window.history.replaceState(f"{BENCHMARK_PLACE} None", "")  # the page's first entry: the benchmark
+    # The page's first entry: the benchmark. A page asked by the address goes over it: Back returns to the tracks
+    window.history.replaceState(f"{BENCHMARK_PLACE} None", "", address_of(BENCHMARK_PLACE, None))
     window.addEventListener("popstate", create_proxy(went_back_or_forward))
     NAV.in_history = True
 
 
 if IN_BROWSER:
+    from js import window as _window  # type: ignore[import-not-found]
+    asked_by_address = place_asked(str(_window.location.search))  # read before the history's first entry drops it
     follow_browser_history()
+    if asked_by_address is not None:
+        NAV.go(*asked_by_address)
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames drawn while the page did not idle
 idles_by_default: bool | None = None  # whether the page idles when nothing moves, as its runner was set (None: unknown)
 place_box: Box | None = None  # the room of the current place, at this frame: a step's page fills it
@@ -3183,7 +3236,9 @@ def main() -> None:
     params.callbacks.setup_imgui_style = tuned_theme
     params.app_window_params.window_title = TITLE
     params.app_window_params.window_geometry.size = (1600, 860)
-    immapp.run(params, immapp.AddOnsParams(with_markdown=True, with_implot=True))
+    markdown = rich_md.MarkdownOptions()
+    markdown.callbacks.on_wiki_link = open_page_link  # [[numpy|NumPy]] opens a strategy's page, in place
+    immapp.run(params, immapp.AddOnsParams(with_markdown_options=markdown, with_implot=True))
 
 
 if __name__ == "__main__":
