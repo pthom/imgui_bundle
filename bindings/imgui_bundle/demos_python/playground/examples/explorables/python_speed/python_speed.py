@@ -394,8 +394,8 @@ r"""::md NumPy in short
   language to learn: it is the easiest gain.
 * *Its limits.* Each line builds whole new arrays in memory, and it uses one core. A compiled loop keeps a pixel's
   numbers in the processor.
-* *Try the desktop.* The same program runs there, and NumPy is about twice as fast: in a browser, it is compiled
-  to WebAssembly.
+* *Try the desktop.* Run `uvx mandelbench`: NumPy is about twice as fast there. In a browser, it is compiled to
+  WebAssembly.
 """
 
 
