@@ -621,14 +621,31 @@ r"""::md Web Workers in short
 
 
 r"""::md Max
-*The C++ function.* `mandelbrot_lanes()`, the second function of the file. A SIMD instruction computes 2 or 4
-numbers at once.
+*The C++ function.* `mandelbrot_lanes()`, the second function of `mandel_kernel.cpp`. Same arguments, same results as
+the first one, but it computes 4 or 8 neighboring pixels together:
 
 ![[mandel_kernel.cpp#Several pixels at once]]
+
+*How to read it.*
+* `for (int k = 0; k < N; ++k)` runs over the N pixels of a group. Their chains don't depend on each other, so the
+  core works on one while it waits for another.
+* `x[k] = active ? new_x : x[k];` is a choice, not a branch: both values are computed, and an escaped pixel keeps
+  its value. With no jump inside the loop, the compiler can pack the N pixels into
+  [SIMD](https://en.algorithmica.org/hpc/simd/) instructions: 2 doubles at once with NEON or WebAssembly, 4 with
+  AVX2.
+* `if (!any_active)` ends the group when all its pixels have escaped.
 
 *The call.* The call of C++ N threads, with this function in place of the first one:
 
 ![[#Max#code]]
+
+*What the compiler made of it.* On an Apple M4, clang turns the loop into NEON instructions (`fmla.2d`,
+`fcmge.2d`...): `.2d` means 2 doubles, so 8 pixels fill 4 registers. MSVC, the page's compiler on Windows, does not
+vectorize this loop at all.
+
+*Explicit SIMD types.* Written with clang and gcc's vector types, the loop gains a few percent more natively (4 to 8%
+on the M4), and much more in WebAssembly: ×4 on one core, in place of ×3. They are an extension MSVC does not have,
+so the page keeps plain C++.
 ::code
 """
 def max_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
