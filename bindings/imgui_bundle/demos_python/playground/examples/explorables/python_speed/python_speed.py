@@ -384,11 +384,46 @@ r"""::md Python in short
 
 
 r"""::md NumPy
-*Fewer and fewer pixels.* The pixels that escaped leave the arrays, so the later iterations work on fewer of them.
-Each operation is [vectorized](https://numpy.org/doc/stable/user/whatisnumpy.html#why-is-numpy-fast): it runs over
-all the elements of an array, in optimized C code.
+*Whole arrays at once.* With NumPy, z and c hold all the pixels. Each line of Python runs one
+[vectorized](https://numpy.org/doc/stable/user/whatisnumpy.html#why-is-numpy-fast) operation: a loop over all the
+elements, in compiled C. The interpreter's cost is paid once per line, not once per pixel.
+
+*The simple version.* Written plainly, the NumPy loop reads almost like the math:
+
+```python
+c = xs[None, :] + 1j * ys[:, None]        # one complex number per pixel
+z = np.zeros_like(c)
+iterations = np.full(c.shape, max_iter)   # max_iter: never escaped, in the set
+for n in range(max_iter):
+    z = z * z + c
+    escaped_now = (abs(z) > 2) & (iterations == max_iter)
+    iterations[escaped_now] = n
+```
+
+It is simplified: the textbook radius of 2, and no smoothing of the colors. It is also wasteful: every pixel is
+computed at every iteration, even after it escaped, and the escaped ones grow until they overflow. It runs about 3
+times slower than the benchmark's version.
+
+*Fewer and fewer pixels.* The benchmark's version avoids that waste. After each iteration, a mask marks the pixels
+that just escaped. Their counts go into the picture, then they leave the arrays:
+
+![[#The escaped pixels leave]]
+
+`remaining` holds each pixel's place in the picture: `remaining[escaped]` gives the places of the pixels that just
+escaped, and their counts are written there. `~escaped` keeps the others. Many pixels escape within a few
+iterations, so the arrays shrink fast, and the later iterations cost less.
+
+*Not NumPy's best case for readability.* Each pixel stops at its own time, so the code must track which pixels
+remain, and the formula gets lost in the bookkeeping. NumPy reads best when every element gets the same work.
+Blending two images, for example, is one line: `mix = 0.7 * photo + 0.3 * overlay`.
 
 ![[#NumPy#code]]
+
+*Why it is not faster.* Each operation reads whole arrays from memory and writes a new one. A pixel's numbers travel
+between memory and the processor at every step, where a compiled loop keeps them in registers. And NumPy runs this
+on one core.
+
+*In a browser.* NumPy is compiled to WebAssembly there, and runs about half as fast as on the desktop.
 ::code
 """
 def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
