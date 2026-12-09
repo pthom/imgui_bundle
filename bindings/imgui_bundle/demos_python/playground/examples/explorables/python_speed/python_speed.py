@@ -48,7 +48,9 @@ code. **Play with the band** under the cards: it runs all the steps again, at an
 """
 
 r"""::md What's this
-WAYS ways to run one hot loop, from plain Python to the GPU. Bars on a log scale. Tap a row to see how it works.
+WAYS ways to run one hot loop, from plain Python to the GPU. Bars on a log scale.
+
+Choose a track to see how it works.
 """
 
 r"""::md Info in short
@@ -1518,7 +1520,8 @@ def growing_row(opening: Opening) -> None:
 
 
 def rows_header(width: float) -> None:
-    """Above the rows: "What's this?", what the rows show, and an (i). A tap on it opens About."""
+    """Above the tracks: "What's this?" and its (i), what the tracks show, and the call to choose one, under an arrow
+    that points down to them. A tap on it shows the info note."""
     imgui.push_style_color(imgui.Col_.child_bg, hex_color(ACCENT_SOFT))
     imgui.push_style_color(imgui.Col_.border, ACCENT)
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
@@ -1531,12 +1534,16 @@ def rows_header(width: float) -> None:
         imgui.spring(1)
         info_mark()
     ways = {5: "Six", 6: "Seven"}.get(len(STEPS) - 1, str(len(STEPS)))
-    is_touch = IN_BROWSER and imgui.get_main_viewport().size.x < em_size(WIDE_EM)
-    note = section_text("What's this").replace("WAYS", ways)
-    if not is_touch:
-        note = note.replace("Tap", "Click")
+    what, call = section_text("What's this").replace("WAYS", ways).strip().split("\n\n")
     imgui.push_font(None, em_size(0.85))
-    imgui.text_wrapped(note.strip())
+    imgui.text_wrapped(what)
+    imgui.pop_font()
+    # The call: at the text's size, in the bold font (the arrow is in the regular one, with the icons)
+    imgui.text(icons_fontawesome_6.ICON_FA_ARROW_DOWN)
+    imgui.same_line()
+    bold = rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True))
+    imgui.push_font(bold.font, em_size(1.0))
+    imgui.text_wrapped(call)
     imgui.pop_font()
     # The whole box is the button: in its own window, which takes the pointer over the parent's items
     box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
