@@ -852,10 +852,10 @@ class Step:
 def parallel_step() -> Step:
     """The C++ on all the cores: Web Workers in a browser, threads on the desktop"""
     if IN_BROWSER:
-        return Step(f"C++ {WORKERS.size} threads", workers_step, "Web Workers",
+        return Step(f"C++, {WORKERS.size} threads", workers_step, "Web Workers",
                     ["speed_web_workers.py", "mandel_worker.js"], needs_cpp=True,
                     own_time=lambda: float(WORKERS.job.seconds()))
-    return Step(f"C++ {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
+    return Step(f"C++, {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
 
 
 def max_cpp_step() -> Step:
@@ -1785,10 +1785,15 @@ def eased(share: float) -> float:
     return share * share * (3 - 2 * share)
 
 
+THREADS_TRACK_IN_TEXTS = "C++ N threads"  # in the texts, the threads' track: its name replaces it
+
+
 @cache
 def section_text(section: str) -> str:
-    """A ::md section of this file, as markdown"""
-    return rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
+    """A ::md section of this file, as markdown, with the threads' track's name in it ("C++, 13 threads")"""
+    threads_track = next(step.name for step in STEPS if step.section in ("Threads", "Web Workers"))
+    markdown = rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
+    return markdown.replace(THREADS_TRACK_IN_TEXTS, threads_track)
 
 
 APP_NOTES = ("NumPy",)  # the steps whose note differs in the desktop app: the section "<step> in short, in the app"
@@ -1919,8 +1924,7 @@ def info_note() -> tuple[str, str]:
     if IN_BROWSER:
         note = section_text("Info in short")
     else:
-        threads_row = next(step.name for step in STEPS if step.section == "Threads")  # with this machine's count
-        note = section_text("Info in short, in the app").replace("C++ N threads", threads_row)
+        note = section_text("Info in short, in the app")
     note = note.replace(f"\n  {STUTTER_LINE}", "")
     if current_race().is_computing():
         note += f"\n\n{STUTTER_LINE}"
@@ -2946,7 +2950,7 @@ def read_source(path: str) -> str | None:
 def step_text(section: str) -> list[tuple[bool, str]]:
     """A step's text, cut at its code blocks: its parts in order, each with whether it is code. A step's page draws
     the prose in a column, and the code across the window."""
-    markdown = rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
+    markdown = section_text(section)
     parts: list[tuple[bool, str]] = []
     lines: list[str] = []
     fence = ""  # inside a code block: the backticks that opened it
