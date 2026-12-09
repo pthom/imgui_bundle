@@ -60,6 +60,12 @@ WAYS ways to run one hot loop, from plain Python to the GPU, with their speedups
 Choose a track to see how it works.
 """
 
+r"""::md The band in short
+* *A play.* It runs every strategy again, at the limit of iterations you choose.
+* *During it.* Each track's line under its name shows the play's figures ("at 256: 12x, 120 M iter/s"), while the big
+  multiplier stays the benchmark's. At 64 the GPU's speed drops, and the C++ gets faster.
+"""
+
 r"""::md Info in short
 * *A benchmark of your machine and your browser.* One simple but heavy task: drawing the
   [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). Seven strategies, one track each: plain Python
@@ -1469,16 +1475,38 @@ def dimmed_text(text: str) -> None:
     imgui.pop_style_color()
 
 
-def info_mark() -> None:
-    """An (i) on a disc: on a card's front, the sign that the card holds more. The whole card takes the click."""
+def info_badge() -> None:
+    """An (i) on a disc, BADGE_EM wide, centered on the last item"""
     diameter = em_size(BADGE_EM)
-    imgui.dummy(ImVec2(diameter, diameter))
     draw, center = imgui.get_window_draw_list(), (imgui.get_item_rect_min() + imgui.get_item_rect_max()) * 0.5
     white = imgui.get_color_u32((1.0, 1.0, 1.0, 1.0))
     draw.add_circle_filled(center, diameter / 2, imgui.get_color_u32(ACCENT))
     draw.add_circle_filled((center.x, center.y - 0.24 * diameter), 0.085 * diameter, white)  # the dot of the i
     draw.add_rect_filled((center.x - 0.075 * diameter, center.y - 0.08 * diameter),
                          (center.x + 0.075 * diameter, center.y + 0.3 * diameter), white, 0.075 * diameter)
+
+
+def info_mark() -> None:
+    """An (i) on a disc: on a card's front, the sign that the card holds more. The whole card takes the click."""
+    imgui.dummy(ImVec2(em_size(BADGE_EM), em_size(BADGE_EM)))
+    info_badge()
+
+
+def band_help_width(wide: bool) -> float:
+    """The width of the band's (i) in its row: a thumb's on a phone"""
+    return max(imgui.get_frame_height(), em_size(BADGE_EM) if wide else BAR_TAP_HEIGHT_PX)
+
+
+def band_help_mark(wide: bool) -> bool:
+    """The band's (i), as "What's this?"'s: a button of its own, as tall as the band's row in the layout, but a
+    thumb's size to tap on a phone (it reaches into the band's margins). Whether it was tapped."""
+    side = band_help_width(wide)
+    imgui.dummy(ImVec2(side, imgui.get_frame_height()))
+    center = (imgui.get_item_rect_min() + imgui.get_item_rect_max()) * 0.5
+    half = ImVec2(side, side) * 0.5
+    clicked = area_button("the band's help", center - half, center + half)
+    info_badge()
+    return clicked
 
 
 def accent_button(label: str, size: ImVec2 | None = None) -> bool:
@@ -1800,13 +1828,14 @@ def step_row(i: int, look: RowLook, width: float) -> None:
     imgui.dummy(ImVec2(width, look.height))
 
 
-def show_short_note(step: int | None, anchor: Box) -> None:
-    """A tap on a track, or on "What's this?" (step None): its short note shows, at once with reduced motion"""
+def show_short_note(step: int | None, anchor: Box, about_band: bool = False) -> None:
+    """A tap on a track, on "What's this?" (step None), or on the band's (i) (about_band): its short note shows, at
+    once with reduced motion"""
     global SHORT_NOTE
     since = imgui.get_time()
     if hello_imgui.prefers_reduced_motion():
         since -= GROW_SECONDS + FADE_SECONDS  # grown and faded in already
-    SHORT_NOTE = ShortNote(step, anchor, since)
+    SHORT_NOTE = ShortNote(step, anchor, since, about_band=about_band)
     NAV.card_opened()
 
 
@@ -1967,13 +1996,14 @@ class ShortNote:
     """The short note that a tap on a track, or on "What's this?", shows: a card over the tracks, with a veil. It
     grows from what was tapped to its place, then its content fades in. It closes the other way: its content fades
     out, then it shrinks back into what was tapped."""
-    step: int | None  # the track's strategy (None: "What's this?")
+    step: int | None  # the track's strategy (None: "What's this?", or the band's help)
     anchor: Box  # what was tapped: the card grows from it, and shrinks back into it
     since: float  # when it was tapped (imgui.get_time())
     closing_since: float | None = None  # when its closing started (None: it is open, or on its way)
     grown_at_close: float = 1.0  # how far it had grown when its closing started, from 0 to 1
     shown_at_close: float = 1.0  # and how far its content had faded in
     height: float = 0.0  # the card's height at the last frame, with its content (0: not known yet)
+    about_band: bool = False  # the band's help, from its (i)
 
     def grown(self) -> float:
         """How far the card has grown from what was tapped to its place, from 0 to 1"""
@@ -2076,12 +2106,19 @@ def info_note() -> tuple[str, str]:
     return "What's this?", with_frame_time(note)
 
 
-def note_buttons(i: int | None, wide: bool) -> None:
-    """The card's buttons: How it works, or About and Code. On a narrow window, as Android's dialogs: at the right,
-    after a Close (a text button, the card has no ×), and as tall as a thumb."""
+def note_buttons(i: int | None, about_band: bool, wide: bool) -> None:
+    """The card's buttons: How it works, or About and Code, or none for the band's help. On a narrow window, as
+    Android's dialogs: at the right, after a Close (a text button, the card has no ×), and as tall as a thumb."""
     global SHORT_NOTE
-    actions = ([(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works###how it works", None)] if i is not None else
-               [("About", ABOUT_PLACE), (f"{icons_fontawesome_6.ICON_FA_CODE}  Code", CODE_PLACE)])
+    actions: list[tuple[str, int | None]]
+    if about_band:
+        actions = []
+    elif i is not None:
+        actions = [(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works###how it works", None)]
+    else:
+        actions = [("About", ABOUT_PLACE), (f"{icons_fontawesome_6.ICON_FA_CODE}  Code", CODE_PLACE)]
+    if wide and not actions:  # the × closes it: no row of buttons
+        return
     style = imgui.get_style()
     height = imgui.get_frame_height() if wide else max(imgui.get_frame_height(), TAP_HEIGHT_PX)
     if not wide:  # at the right of the row
@@ -2098,7 +2135,8 @@ def note_buttons(i: int | None, wide: bool) -> None:
             close_short_note()
         imgui.pop_style_var()
         imgui.pop_style_color(4)
-        imgui.same_line()
+        if actions:
+            imgui.same_line()
     for k, (label, place) in enumerate(actions):
         if k > 0:
             imgui.same_line()
@@ -2117,7 +2155,10 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
     card taller than max_height, its figures and its points scroll between its title and its buttons, and a thin
     line above the buttons says that more is below."""
     i = note.step
-    title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
+    if note.about_band:
+        title_text, points = "The band under the tracks", section_text("The band in short")
+    else:
+        title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
     imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
     imgui.text(title_text)
     imgui.pop_font()
@@ -2128,7 +2169,8 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
             close_short_note()
     style = imgui.get_style()
     row_height = imgui.get_frame_height() if wide else max(imgui.get_frame_height(), TAP_HEIGHT_PX)
-    buttons_height = row_height + 2 * style.item_spacing.y + style.window_padding.y
+    has_buttons = not (wide and note.about_band)  # the band's help, on a wide window: its × only
+    buttons_height = (row_height + 2 * style.item_spacing.y if has_buttons else 0.0) + style.window_padding.y
     text_height = max(max_height - imgui.get_cursor_pos_y() - buttons_height, imgui.get_frame_height())
     imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(imgui.FLT_MAX, text_height))
     with scrolling_area_keeping_its_width("note text", ImVec2(0, 0), imgui.ChildFlags_.auto_resize_y):
@@ -2155,7 +2197,7 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
         imgui.get_window_draw_list().add_line(ImVec2(left, bottom), ImVec2(imgui.get_item_rect_max().x, bottom),
                                               imgui.get_color_u32(imgui.Col_.border))
     imgui.spacing()
-    note_buttons(i, wide)
+    note_buttons(i, note.about_band, wide)
 
 
 def card_box(note: ShortNote, wide: bool) -> Box:
@@ -2165,7 +2207,8 @@ def card_box(note: ShortNote, wide: bool) -> Box:
     assert place_box is not None
     place, margin = place_box, em_size(NOTE_MARGIN_EM)
     if wide:
-        width = min(em_size(NOTE_EM if note.step is not None else INFO_NOTE_EM), tracks_column[1] - tracks_column[0])
+        is_info = note.step is None and not note.about_band
+        width = min(em_size(INFO_NOTE_EM if is_info else NOTE_EM), tracks_column[1] - tracks_column[0])
         middle = (tracks_column[0] + tracks_column[1]) / 2
     else:
         width = place[1].x - place[0].x - 2 * margin
@@ -2233,7 +2276,7 @@ def short_note(wide: bool) -> None:
     imgui.end()
 
 
-def band(width: float, compact: bool) -> None:
+def band(width: float, wide: bool, compact: bool) -> None:
     """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again. The
     compact page has it on one line, without "Iterations", its paddings tighter."""
     global PLAY
@@ -2252,7 +2295,8 @@ def band(width: float, compact: bool) -> None:
             # "Iterations" before the limits, where it fits on the band's first line
             first_line = (imgui.calc_text_size("Benchmark").x + 2 * style.frame_padding.x + style.item_spacing.x
                           + imgui.calc_text_size("Iterations").x + style.item_spacing.x
-                          + imgui_kit.segmented_switch_width(labels))
+                          + imgui_kit.segmented_switch_width(labels) + style.item_spacing.x
+                          + imgui.get_frame_height() + style.item_spacing.x + band_help_width(wide))  # ↻ and (i)
             with_label = first_line <= imgui.get_content_region_avail().x and not compact  # compact: one row
 
             imgui_kit.flow_next()  # the benchmark: in the accent color while the cards show it alone
@@ -2283,12 +2327,15 @@ def band(width: float, compact: bool) -> None:
             if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT):
                 current_race().start()
             imgui.set_item_tooltip("Run again")
+            imgui_kit.flow_next()  # its help, on a card
+            if band_help_mark(wide):
+                show_short_note(None, (imgui.get_item_rect_min(), imgui.get_item_rect_max()), about_band=True)
     imgui.end_child()
     imgui.pop_style_var(4 if compact else 1)
     imgui.pop_style_color()
 
 
-def race(width: float, height: float, compact: bool) -> None:
+def race(width: float, height: float, wide: bool, compact: bool) -> None:
     """"What's this?", the steps' rows under their scale, and the band at the bottom of this room. Compact: as the
     compact page shows them, for all the rows to fit (COMPACT_BELOW_EM)."""
     global band_height, tracks_column
@@ -2304,7 +2351,7 @@ def race(width: float, height: float, compact: bool) -> None:
     step_rows(look, width, max(min(room, rows_height), look.height))
     band_top = max(imgui.get_cursor_screen_pos().y, top_left.y + height - band_height)
     imgui.set_cursor_screen_pos(ImVec2(top_left.x, band_top))
-    band(width, compact)
+    band(width, wide, compact)
     band_height = imgui.get_item_rect_size().y
     imgui.end_group()
 
@@ -3635,7 +3682,7 @@ def home(wide: bool) -> None:
     compact = not wide and imgui.get_content_region_avail().y < em_size(COMPACT_BELOW_EM)
     title(compact)
     available = imgui.get_content_region_avail()
-    race(available.x * ROWS_SHARE if wide else available.x, available.y, compact)
+    race(available.x * ROWS_SHARE if wide else available.x, available.y, wide, compact)
     short_note(wide)
     if wide:
         imgui.same_line()
@@ -3666,7 +3713,8 @@ def place_content(wide: bool) -> None:
 
 def shows_frame_time() -> bool:
     """A text in view gives the time Python takes to build a frame: the info note, or About"""
-    return (SHORT_NOTE is not None and SHORT_NOTE.step is None) or NAV.place == ABOUT_PLACE
+    is_info_note = SHORT_NOTE is not None and SHORT_NOTE.step is None and not SHORT_NOTE.about_band
+    return is_info_note or NAV.place == ABOUT_PLACE
 
 
 def keep_frames_coming(idling: hello_imgui.FpsIdling) -> None:
