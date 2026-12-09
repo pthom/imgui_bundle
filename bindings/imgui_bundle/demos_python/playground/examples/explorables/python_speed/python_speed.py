@@ -42,8 +42,8 @@ Choose a track to see how it works.
 
 r"""::md The band in short
 * *Run them all again.* Choose a number of iterations: every strategy runs again, up to that many iterations per
-  pixel. "Benchmark" brings back the benchmark's own limits.
-* *The big numbers stay.* During that run, the line under each name shows its figures, e.g. "at 256: 12x". The big
+  pixel. “Benchmark” brings back the benchmark's own limits.
+* *The big numbers stay.* During that run, the line under each name shows its figures, e.g. “at 256: 12x”. The big
   multiplier stays the benchmark's.
 * *Try 64.* The GPU's speed multiplier drops: its fixed costs take over. The C++ gets faster: its note tells why.
 """
