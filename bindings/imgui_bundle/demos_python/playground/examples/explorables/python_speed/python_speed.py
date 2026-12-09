@@ -564,13 +564,13 @@ r"""::md Max in short
 * *Several pixels at once.* This loop computes 4 or 8 neighboring pixels together. Their chains don't depend on each
   other, so the core fills its waits with the other pixels' work. The compiler can also pack them into
   [SIMD](https://en.algorithmica.org/hpc/simd/) instructions: one instruction, several pixels.
-* *No branch per pixel.* An escaped pixel just stops counting, with
-  [no test that jumps](https://en.algorithmica.org/hpc/pipelining/branchless/). This keeps the loop simple enough for
-  the compiler to optimize.
-* *1.5 to 3.7 times faster.* It uses the same cores and the same math. The processor and the compiler decide where in
-  that range.
-* *The price.* A group runs until its last pixel escapes: the pixels that escaped earlier keep computing for nothing.
-  And the code is a bit harder to read.
+* *No branch per pixel.* An escaped pixel just stops counting: the loop avoids
+  [jumps](https://en.algorithmica.org/hpc/pipelining/branchless/) on purpose. This keeps it simple enough for the
+  compiler to optimize.
+* *1.5 to 3.7 times faster.* The number of cores and the math stay the same: only the loop's shape changes. The
+  processor and the compiler decide how much that gains.
+* *The price.* The code is a bit harder to read. And a group of pixels runs until its last pixel escapes: the pixels
+  that escaped earlier keep computing for nothing. Removing that waste would be one more speedup, among many.
 """
 
 
