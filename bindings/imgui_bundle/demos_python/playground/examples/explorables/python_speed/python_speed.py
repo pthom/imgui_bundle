@@ -478,16 +478,19 @@ r"""::md Cpp
 > [!TIP]
 > The C++ stays small: a few dozen lines, no library, no interface. It fills two arrays, and Python does the rest.
 
-*The C++ function.* The same two loops as plain Python, in `mandel_kernel.cpp`. C++ has complex numbers, but this
+##### **The C++ function**
+The same two loops as plain Python, in `mandel_kernel.cpp`. C++ has complex numbers, but this
 loop writes z as x and y, and compares |z| with 16 without a square root: the fewest operations per iteration.
 
 ![[mandel_kernel.cpp#One pixel at a time]]
 
-*The call.* Python passes the addresses of two NumPy arrays. The C++ writes into them directly, with no copy.
+##### **The call**
+Python passes the addresses of two NumPy arrays. The C++ writes into them directly, with no copy.
 
 ![[#Cpp#code]]
 
-*The compilation.* At its first run, the demo compiles the file with `c++`, or with MSVC on Windows. In a browser,
+##### **The compilation**
+At its first run, the demo compiles the file with `c++`, or with MSVC on Windows. In a browser,
 `build_wasm.sh` compiled it beforehand.
 
 ![[#Compile]]
@@ -495,7 +498,8 @@ loop writes z as x and y, and compares |z| with 16 without a square root: the fe
 *A real project* would use [pybind11](https://github.com/pybind/pybind11) or
 [nanobind](https://nanobind.readthedocs.io) for a typed API.
 
-*Why 64 iterations are faster.* Try 64 in the band under the tracks: the C++ gets faster.
+##### **Why 64 iterations are faster**
+Try 64 in the band under the tracks: the C++ gets faster.
 * *A pixel is a chain.* Each iteration needs the result of the one before: a loop-carried dependency. The core does
   them one at a time, though it could run several operations per clock tick.
 * *A core runs ahead.* It looks at the next few hundred instructions, and runs those that are ready:
@@ -508,7 +512,8 @@ loop writes z as x and y, and compares |z| with 16 without a square root: the fe
 This is [instruction-level parallelism](https://en.wikipedia.org/wiki/Instruction-level_parallelism). NumPy, the
 threads and the GPU feed on the same thing: independent pixels.
 
-*Next:* [[threads|C++ N threads]] runs the same function on all your CPU's cores.
+##### **Next**
+[[threads|C++ N threads]] runs the same function on all your CPU's cores.
 ::code
 """
 def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
