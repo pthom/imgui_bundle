@@ -244,10 +244,13 @@ ROWS_SHARE = 0.56  # the rows' share of a wide window's width: the comparison ha
 TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
 BADGE_EM = 1.25  # the diameter of the (i) of "What's this?", in em
-NOTE_EM = 24  # the width of a short note's popover on a wide window, in em (a narrow one: a sheet, the window's)
-SWIPE_EM = 3  # a sheet swiped down this far, in em, closes
-GROW_SECONDS = 0.3  # a short note grows into its step's page in this long
-FADE_SECONDS = 0.25  # then the page's content fades in, in this long
+NOTE_EM = 24  # the width of a short note's card on a wide window, in em (a narrow one: the place's, less margins)
+NOTE_MARGIN_EM = 0.75  # around a short note's card on a narrow window, and above and below the tallest card, in em
+VEIL_ALPHA = 0.35  # the veil under a short note's card: black, this opaque
+GROW_SECONDS = 0.3  # a short note's card grows from its track in this long, and into a strategy's page
+FADE_SECONDS = 0.25  # then its content fades in, in this long, and the page's
+FADE_OUT_SECONDS = 0.1  # a card that closes: its content fades out in this long
+SHRINK_SECONDS = 0.2  # then it shrinks back into its track in this long
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
@@ -1494,9 +1497,12 @@ def step_row(i: int, look: RowLook, width: float) -> None:
 
 
 def show_short_note(step: int | None, anchor: Box) -> None:
-    """A tap on a row, or on "What's this?" (step None): its short note shows"""
+    """A tap on a track, or on "What's this?" (step None): its short note shows, at once with reduced motion"""
     global SHORT_NOTE
-    SHORT_NOTE = ShortNote(step, anchor)
+    since = imgui.get_time()
+    if hello_imgui.prefers_reduced_motion():
+        since -= GROW_SECONDS + FADE_SECONDS  # grown and faded in already
+    SHORT_NOTE = ShortNote(step, anchor, since)
 
 
 def open_step(i: int, row: Box) -> None:
@@ -1636,15 +1642,54 @@ def with_frame_time(note: str) -> str:
 
 @dataclass
 class ShortNote:
-    """The short note that a tap on a row, or on "What's this?", shows over the rows: in a sheet on a narrow window,
-    in a popover beside the row on a wide one"""
-    step: int | None  # the row's step (None: "What's this?")
-    anchor: Box  # what was tapped: the popover points at it
-    is_open: bool = False  # its popup was opened: once it closes, the note goes
-    height: float = 0.0  # its window's height at the last frame: the popover stays in the window
+    """The short note that a tap on a track, or on "What's this?", shows: a card over the tracks, with a veil. It
+    grows from what was tapped to its place, then its content fades in. It closes the other way: its content fades
+    out, then it shrinks back into what was tapped."""
+    step: int | None  # the track's strategy (None: "What's this?")
+    anchor: Box  # what was tapped: the card grows from it, and shrinks back into it
+    since: float  # when it was tapped (imgui.get_time())
+    closing_since: float | None = None  # when its closing started (None: it is open, or on its way)
+    grown_at_close: float = 1.0  # how far it had grown when its closing started, from 0 to 1
+    shown_at_close: float = 1.0  # and how far its content had faded in
+    height: float = 0.0  # the card's height at the last frame, with its content (0: not known yet)
+
+    def grown(self) -> float:
+        """How far the card has grown from what was tapped to its place, from 0 to 1"""
+        now = imgui.get_time()
+        if self.closing_since is None:
+            return min(1.0, (now - self.since) / GROW_SECONDS)
+        shrinking = now - self.closing_since - (FADE_OUT_SECONDS if self.shown_at_close > 0 else 0.0)
+        return self.grown_at_close * (1.0 - float(np.clip(shrinking / SHRINK_SECONDS, 0.0, 1.0)))
+
+    def shown(self) -> float:
+        """How far its content has faded in, from 0 to 1"""
+        now = imgui.get_time()
+        if self.closing_since is None:
+            return float(np.clip((now - self.since - GROW_SECONDS) / FADE_SECONDS, 0.0, 1.0))
+        return self.shown_at_close * (1.0 - min(1.0, (now - self.closing_since) / FADE_OUT_SECONDS))
+
+    def close(self) -> None:
+        """Its closing starts, from where it is"""
+        if self.closing_since is None:
+            self.grown_at_close, self.shown_at_close = self.grown(), self.shown()
+            self.closing_since = imgui.get_time()
+
+    def is_closed(self) -> bool:
+        return self.closing_since is not None and self.grown() == 0 and self.shown() == 0
 
 
 SHORT_NOTE: ShortNote | None = None  # None: no short note shows
+tracks_column: tuple[float, float] = (0.0, 0.0)  # where the tracks are, at the last frame: their left and their right
+
+
+def close_short_note() -> None:
+    """The ×, Esc, or a tap on the veil: the card closes, at once with reduced motion"""
+    global SHORT_NOTE
+    if SHORT_NOTE is not None:
+        if hello_imgui.prefers_reduced_motion():
+            SHORT_NOTE = None
+        else:
+            SHORT_NOTE.close()
 
 
 def info_note() -> tuple[str, str]:
@@ -1658,8 +1703,10 @@ def info_note() -> tuple[str, str]:
 
 
 def short_note_content(note: ShortNote, max_height: float) -> None:
-    """The note's title and its ×, the step's figures and its points, then its buttons: How it works, or About and
-    Code. In a note taller than max_height, its figures and its points scroll between its title and its buttons."""
+    """The note's title and its ×, the strategy's figures and its points, then its buttons: How it works, or About
+    and Code. In a card taller than max_height, its figures and its points scroll between its title and its
+    buttons."""
+    global SHORT_NOTE
     i = note.step
     title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
     cross = icons_fontawesome_6.ICON_FA_XMARK
@@ -1668,7 +1715,7 @@ def short_note_content(note: ShortNote, max_height: float) -> None:
     imgui.pop_font()
     imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height())
     if imgui.button(f"{cross}##close the note", ImVec2(imgui.get_frame_height(), 0)):
-        imgui.close_current_popup()
+        close_short_note()
     style = imgui.get_style()
     buttons_height = imgui.get_frame_height() + 2 * style.item_spacing.y + style.window_padding.y
     text_height = max(max_height - imgui.get_cursor_pos_y() - buttons_height, imgui.get_frame_height())
@@ -1680,16 +1727,21 @@ def short_note_content(note: ShortNote, max_height: float) -> None:
         imgui.push_font(None, em_size(1.6))
         imgui.text(lack.in_short if lack else speedup)
         imgui.pop_font()
-        imgui.same_line()
-        imgui.align_text_to_frame_padding()
-        imgui.text_disabled(lack.reason if lack else speed)
+        under = lack.reason if lack else speed
+        room_beside = imgui.get_content_region_avail().x - imgui.get_item_rect_size().x - imgui.get_style().item_spacing.x
+        if imgui.calc_text_size(under).x <= room_beside:  # beside the multiplier, or under it in a narrow card
+            imgui.same_line()
+            imgui.align_text_to_frame_padding()
+        imgui.push_text_wrap_pos(0.0)
+        imgui.text_disabled(under)
+        imgui.pop_text_wrap_pos()
     imgui.spacing()
     rich_md.render(points)
     imgui.end_child()
     imgui.spacing()
     if i is not None:
         if accent_button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works###how it works"):
-            imgui.close_current_popup()
+            SHORT_NOTE = None  # the card grows on, into the strategy's page
             open_step(i, (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()))
     else:
         for k, (label, place) in enumerate((("About", ABOUT_PLACE),
@@ -1697,67 +1749,82 @@ def short_note_content(note: ShortNote, max_height: float) -> None:
             if k > 0:
                 imgui.same_line()
             if imgui.button(label):
-                imgui.close_current_popup()
+                SHORT_NOTE = None
                 NAV.go(place)
 
 
+def card_box(note: ShortNote, wide: bool) -> Box:
+    """The card's place: centered over the tracks on a wide window, NOTE_EM wide; across the place on a narrow one,
+    with a margin. Centered in the place's height, and never taller than it, less a margin."""
+    assert place_box is not None
+    place, margin = place_box, em_size(NOTE_MARGIN_EM)
+    if wide:
+        width = min(em_size(NOTE_EM), tracks_column[1] - tracks_column[0])
+        middle = (tracks_column[0] + tracks_column[1]) / 2
+    else:
+        width = place[1].x - place[0].x - 2 * margin
+        middle = (place[0].x + place[1].x) / 2
+    room = place[1].y - place[0].y - 2 * margin
+    height = min(note.height or em_size(10), room)  # its first frame: a guess, before its content is laid out
+    top = (place[0].y + place[1].y - height) / 2
+    return ImVec2(middle - width / 2, top), ImVec2(middle + width / 2, top + height)
+
+
 def short_note(wide: bool) -> None:
-    """The short note, if a tap asked for one. On a narrow window: a sheet that rises from the bottom of the place,
-    over a light veil. On a wide one: a popover beside the row, pointing at it. A tap out of it, Esc, its × or a
-    swipe down close it."""
+    """The short note, if a tap asked for one: a card over the tracks, and a veil over the whole place. Its ×, Esc,
+    or a tap on the veil close it. The tracks wait meanwhile: the veil takes their taps until the card has closed."""
     global SHORT_NOTE
     note = SHORT_NOTE
     if note is None:
         return
-    assert place_box is not None
-    if not note.is_open:
-        imgui.open_popup("short note")
-        note.is_open = True
-    room = place_box[1] - place_box[0]
-    if wide:
-        width = min(em_size(NOTE_EM), room.x / 2)
-        middle = (note.anchor[0].y + note.anchor[1].y) / 2
-        half = note.height / 2  # 0 at its first frame: it may move a little at the second
-        top = min(max(middle - half, place_box[0].y), place_box[1].y - note.height)
-        left = min(note.anchor[1].x + em_size(1.0), place_box[1].x - width)
-        imgui.set_next_window_pos(ImVec2(left, top))
-        imgui.set_next_window_size(ImVec2(width, 0))
-    else:
-        imgui.get_window_draw_list().add_rect_filled(place_box[0], place_box[1],
-                                                     imgui.get_color_u32((0.0, 0.0, 0.0, 0.3)))
-        imgui.set_next_window_pos(ImVec2(place_box[0].x, place_box[1].y), imgui.Cond_.always, ImVec2(0.0, 1.0))
-        imgui.set_next_window_size(ImVec2(room.x, 0))
-    imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(room.x, 0.9 * room.y))
-    imgui.push_style_var(imgui.StyleVar_.popup_rounding, em_size(0.9))
-    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(em_size(1.0), em_size(0.8)))
-    # Its text scrolls, not the note: the title and the buttons stay in place
-    flags = (imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings | imgui.WindowFlags_.no_scrollbar
-             | imgui.WindowFlags_.no_scroll_with_mouse)
-    is_open = imgui.begin_popup("short note", flags)
-    imgui.pop_style_var(2)
-    if not is_open:
-        SHORT_NOTE = None  # closed by a tap out of it
+    if note.is_closed():
+        SHORT_NOTE = None
         return
-    short_note_content(note, 0.9 * room.y)
-    # A drag over its text makes that text the active item: the note counts as hovered all the same
-    over_note = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows
-                                        | imgui.HoveredFlags_.allow_when_blocked_by_active_item)
-    swiped_down = over_note and imgui.is_mouse_dragging(0) and imgui.get_mouse_drag_delta(0).y > em_size(SWIPE_EM)
-    if imgui.is_key_pressed(imgui.Key.escape) or (swiped_down and not wide):
-        imgui.close_current_popup()
-    position, size = imgui.get_window_pos(), imgui.get_window_size()
-    note.height = size.y
-    if wide:  # the popover's point, towards the row
-        middle = min(max((note.anchor[0].y + note.anchor[1].y) / 2, position.y + em_size(1.2)),
-                     position.y + size.y - em_size(1.2))
-        tip, half = em_size(0.7), em_size(0.6)
-        draw = imgui.get_foreground_draw_list()
-        points = (ImVec2(position.x - tip, middle), ImVec2(position.x + 1, middle - half),
-                  ImVec2(position.x + 1, middle + half))
-        draw.add_triangle_filled(*points, imgui.get_color_u32(imgui.Col_.popup_bg))
-        draw.add_line(points[0], points[1], imgui.get_color_u32(imgui.Col_.border))
-        draw.add_line(points[0], points[2], imgui.get_color_u32(imgui.Col_.border))
-    imgui.end_popup()
+    assert place_box is not None
+    way, shown = eased(note.grown()), note.shown()
+    if way < 1 or 0 < shown < 1:
+        hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
+    imgui.set_next_window_pos(place_box[0])
+    imgui.set_next_window_size(place_box[1] - place_box[0])
+    if imgui.get_time() == note.since:
+        imgui.set_next_window_focus()  # over the comparison, and over the bar's window
+    imgui.push_style_color(imgui.Col_.window_bg, (0.0, 0.0, 0.0, 0.0))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(0, 0))
+    imgui.push_style_var(imgui.StyleVar_.window_border_size, 0.0)
+    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings
+             | imgui.WindowFlags_.no_nav | imgui.WindowFlags_.no_scroll_with_mouse)
+    imgui.begin("##short note", None, flags)
+    imgui.pop_style_var(2)
+    imgui.pop_style_color()
+    draw = imgui.get_window_draw_list()
+    draw.add_rect_filled(place_box[0], place_box[1], imgui.get_color_u32((0.0, 0.0, 0.0, VEIL_ALPHA * way)))
+    if area_button("the veil", *place_box, under_other_items=True):
+        close_short_note()
+    target = card_box(note, wide)
+    if shown < 1:  # the card on its way, or its frame under its content as it fades in or out
+        top_left, bottom_right = (note.anchor[k] + (target[k] - note.anchor[k]) * way for k in (0, 1))
+        ground_color = mix(imgui.get_style_color_vec4(imgui.Col_.frame_bg),
+                           imgui.get_style_color_vec4(imgui.Col_.popup_bg), way)
+        draw.add_rect_filled(top_left, bottom_right, imgui.get_color_u32(ground_color), em_size(0.6))
+        draw.add_rect(top_left, bottom_right, imgui.get_color_u32(imgui.Col_.border), em_size(0.6))
+    # Its content, at its place, also while invisible: its height sets the card's place
+    imgui.set_cursor_screen_pos(target[0])
+    imgui.push_style_var(imgui.StyleVar_.alpha, shown)
+    imgui.push_style_color(imgui.Col_.child_bg, imgui.get_style_color_vec4(imgui.Col_.popup_bg))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.6))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(em_size(1.0), em_size(0.8)))
+    max_height = place_box[1].y - place_box[0].y - 2 * em_size(NOTE_MARGIN_EM)
+    imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(imgui.FLT_MAX, max_height))
+    imgui.begin_child("card", ImVec2(target[1].x - target[0].x, 0), imgui.ChildFlags_.borders
+                      | imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y)
+    short_note_content(note, max_height)
+    note.height = imgui.get_window_height()
+    imgui.end_child()
+    imgui.pop_style_var(3)
+    imgui.pop_style_color()
+    if imgui.is_key_pressed(imgui.Key.escape):
+        close_short_note()
+    imgui.end()
 
 
 def band(width: float) -> None:
@@ -1810,9 +1877,10 @@ def band(width: float) -> None:
 
 def race(width: float, height: float) -> None:
     """"What's this?", the steps' rows under their scale, and the band at the bottom of this room"""
-    global band_height
+    global band_height, tracks_column
     imgui.begin_group()
     top_left, spacing = imgui.get_cursor_screen_pos(), imgui.get_style().item_spacing.y
+    tracks_column = (top_left.x, top_left.x + width)
     rows_header(width)
     axis_height = em_size(0.75) + spacing
     room = height - (imgui.get_cursor_screen_pos().y - top_left.y) - axis_height - band_height - 2 * spacing
