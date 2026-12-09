@@ -535,8 +535,17 @@ r"""::md Cpp in short
 
 
 r"""::md Threads
-*The strips.* There are 4 strips per thread. The rows through the set are slow, and this way the threads share
-them.
+*The same C++ function, on all the cores.* Python starts a pool of threads, one per core. Each thread calls the C++
+function on its own rows.
+
+*Why Python threads work here.* `ctypes` releases the GIL during a call to the C++. While one thread is inside the
+C++, the others can call it too, so the C++ runs on all the cores at once. A loop written in Python would not: the
+GIL lets one thread run Python at a time.
+
+*Sharing the work fairly.* Not all rows cost the same: a pixel inside the set runs all 4096 iterations, a pixel far
+outside escapes after a few. With one band per thread, the thread that gets the middle of the set would still work
+while the others wait. So the picture is cut into more strips than threads, 4 per thread, handed out one at a time:
+a thread that finishes takes the next strip, and they all end at about the same time.
 
 ![[#Threads#code]]
 ::code
@@ -569,15 +578,22 @@ r"""::md Threads in short
 
 
 r"""::md Web Workers
-*The strips.* There are 4 strips per worker. The rows through the set are slow, and this way the workers share
-them. The page keeps one core for itself: one worker per core but one.
+*The same C++ function, in Web Workers.* A browser gives Python a single thread. Web Workers are the browser's
+threads: each has its own memory and its own copy of the WebAssembly module. The page starts one worker per core but
+one, and keeps that one core for Python and the interface.
 
-*Each worker fills its strips in its own memory*, and sends them back as messages (`speed_web_workers.py`,
-`mandel_worker.js`).
+*Sharing the work fairly.* Not all rows cost the same: a pixel inside the set runs all 4096 iterations, a pixel far
+outside escapes after a few. With one band per worker, the worker that gets the middle of the set would still work
+while the others wait. So the picture is cut into 4 strips per worker, and each worker takes every Nth strip, spread
+from the top of the picture to the bottom: each gets its share of the slow rows.
 
-*The messages arrive between two frames*, and their rows land in the arrays.
+*Messages, not shared memory.* Each worker fills its strips in its own memory, and sends them back as messages. They
+arrive between two frames, and their rows land in the arrays.
 
 ![[#Web Workers#code]]
+
+*A browser may hide your cores.* The page asks the browser how many cores there are. Safari stops at 8, on a Mac
+with 14.
 ::code
 """
 def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
