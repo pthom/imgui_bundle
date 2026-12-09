@@ -193,9 +193,7 @@ would be slow: the baseline, plain Python, shows how slow.
 """
 
 # ruff: noqa: E402  # the story comes first
-import base64
 import ctypes
-import json
 import math
 import os
 import platform
@@ -212,7 +210,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
-from urllib.parse import parse_qsl, quote, urlencode
+from urllib.parse import parse_qsl, urlencode
 
 import numpy as np
 from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_color_text_edit,
@@ -622,6 +620,7 @@ r"""::md Web Workers in short
 """
 
 
+# Its Compiler Explorer link holds today's mandel_kernel.cpp (ARM64 clang -O3, one pane): remake it after a change
 r"""::md Max
 *The C++ function.* `mandelbrot_lanes()`, the second function of `mandel_kernel.cpp`. Same arguments, same results as
 the first one, but it computes 4 or 8 neighboring pixels together:
@@ -643,8 +642,8 @@ the first one, but it computes 4 or 8 neighboring pixels together:
 
 *What the compiler made of it.* On an Apple M4, clang turns the loop into NEON instructions (`fmla.2d`,
 `fcmge.2d`...): `.2d` means 2 doubles, so 8 pixels fill 4 registers. MSVC, the page's compiler on Windows, does not
-vectorize this loop at all. [See both functions in Compiler Explorer](GODBOLT_URL), compiled for ARM64: the simple
-one works on one double at a time, the tuned one on 2.
+vectorize this loop at all. [See both functions in Compiler Explorer](https://godbolt.org/z/55a9r8Wac), compiled
+for ARM64: the simple one works on one double at a time, the tuned one on 2.
 
 *Explicit SIMD types.* Written with clang and gcc's vector types, the loop gains a few percent more natively (4 to 8%
 on the M4), and much more in WebAssembly: ×4 on one core, in place of ×3. They are an extension MSVC does not have,
@@ -1824,25 +1823,12 @@ def eased(share: float) -> float:
 THREADS_TRACK_IN_TEXTS = "C++ N threads"  # in the texts, the threads' track: its name replaces it
 
 
-def godbolt_url(kernel_source: str) -> str:
-    """A Compiler Explorer link to this C++, compiled for ARM64. The whole setup is in the link ("clientstate"):
-    nothing is sent to godbolt.org before a reader opens it."""
-    state = {"sessions": [{"id": 1, "language": "c++", "source": kernel_source, "compilers": [
-        {"id": "armv8-clang2310", "options": "-O3"}]}]}
-    encoded = base64.b64encode(json.dumps(state).encode()).decode()
-    return "https://godbolt.org/clientstate/" + quote(encoded, safe="")
-
-
 @cache
 def section_text(section: str) -> str:
-    """A ::md section of this file, as markdown, with the threads' track's name in it ("C++, 13 threads"), and the
-    Compiler Explorer link to mandel_kernel.cpp in place of GODBOLT_URL"""
+    """A ::md section of this file, as markdown, with the threads' track's name in it ("C++, 13 threads")"""
     threads_track = next(step.name for step in STEPS if step.section in ("Threads", "Web Workers"))
     markdown = rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
-    markdown = markdown.replace(THREADS_TRACK_IN_TEXTS, threads_track)
-    if "GODBOLT_URL" in markdown:
-        markdown = markdown.replace("GODBOLT_URL", godbolt_url(read_source(str(HERE / "mandel_kernel.cpp")) or ""))
-    return markdown
+    return markdown.replace(THREADS_TRACK_IN_TEXTS, threads_track)
 
 
 APP_NOTES = ("NumPy",)  # the steps whose note differs in the desktop app: the section "<step> in short, in the app"
