@@ -251,6 +251,7 @@ GROW_SECONDS = 0.3  # a short note's card grows from its track in this long, and
 FADE_SECONDS = 0.25  # then its content fades in, in this long, and the page's
 FADE_OUT_SECONDS = 0.1  # a card that closes: its content fades out in this long
 SHRINK_SECONDS = 0.2  # then it shrinks back into its track in this long
+OPEN_SECONDS = 0.2  # Compare's "Participate?" box opens, or closes, in this long
 PROSE_EM = 36  # the width of a text to read, in em: about 80 characters
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
@@ -1021,7 +1022,6 @@ class RunsLook:
     picked_id: int | None = None
     sort_step: int | None = None  # the table: the step whose speed sorts it (None: the newest run first)
     fastest_first: bool = True  # the table: the order of a sort
-    own_unfolded: bool = False  # this machine's run shows its box: the name and the tag to edit, and what is sent
 
     def shows(self, run: speed_runs.Run) -> bool:
         """This run passes the filters"""
@@ -1997,49 +1997,134 @@ def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
     return 0
 
 
-def own_run_line(own: dict[str, Any] | None) -> None:
-    """This machine's run, on the accent's tint: in one line, its name in the list, a pen, and the button that
-    shares it. The pen unfolds the box: the name and the tag to edit, and what is sent."""
-    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ACCENT_SOFT))
-    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
-    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
-    imgui.begin_child("own run", ImVec2(0, 0), flags)
-    imgui.pop_style_var()
-    imgui.pop_style_color()
+@dataclass
+class Participation:
+    """Compare's "Participate?" box: open or closed, on its way, and what this visit sent. It starts closed."""
+    is_open: bool = False
+    since: float | None = None  # when it last started to open or to close (None: never)
+    openness_then: float = 0.0  # how open it was then, from 0 to 1
+    fields_height: float = 0.0  # the height of what it holds, open, at the last frame
+    sending_as: tuple[str, str] | None = None  # the name and the tag of the run on its way to the list
+    sent_as: tuple[str, str] | None = None  # and of the run that this visit sent last
+
+    def openness(self) -> float:
+        """How open it is, from 0 to 1: it opens and closes in OPEN_SECONDS"""
+        if self.since is None or hello_imgui.prefers_reduced_motion():
+            return 1.0 if self.is_open else 0.0
+        share = min(1.0, (imgui.get_time() - self.since) / OPEN_SECONDS)
+        return self.openness_then + ((1.0 if self.is_open else 0.0) - self.openness_then) * share
+
+    def toggle(self, is_open: bool) -> None:
+        """It opens, or closes, from where it is"""
+        self.openness_then, self.is_open, self.since = self.openness(), is_open, imgui.get_time()
+
+
+PARTICIPATION = Participation()
+
+
+def disclosure_arrow(center: ImVec2, openness: float, color: int) -> None:
+    """A small triangle that points right when closed, and down when open: a quarter turn"""
+    angle, size = openness * math.pi / 2, em_size(0.32)
+    cos, sin = math.cos(angle), math.sin(angle)
+    points = [(size, 0.0), (-0.6 * size, -0.8 * size), (-0.6 * size, 0.8 * size)]
+    turned = [ImVec2(center.x + x * cos - y * sin, center.y + x * sin + y * cos) for x, y in points]
+    imgui.get_window_draw_list().add_triangle_filled(turned[0], turned[1], turned[2], color)
+
+
+def participate_line(own: dict[str, Any] | None, openness: float) -> None:
+    """The box's line, always in view: its arrow, "Participate?" and "Nothing is sent before your click" (under it
+    where they do not fit side by side). Once this visit's run is in the list: "✓ Your run is in the list". Before
+    the benchmark ends: a grey arrow, and the line says so. The whole line is the target."""
+    part, style = PARTICIPATION, imgui.get_style()
+    top_left, arrow_room = imgui.get_cursor_screen_pos(), em_size(1.2)
+    arrow_center = top_left + ImVec2(arrow_room / 2, imgui.get_text_line_height() / 2)
+    imgui.dummy(ImVec2(arrow_room, imgui.get_text_line_height()))
+    imgui.same_line(0, 0)
     if own is None:
-        rich_md.render("*Your run.* The benchmark is still running.")
-        imgui.end_child()
+        disclosure_arrow(arrow_center, 0.0, imgui.get_color_u32(imgui.Col_.text_disabled))
+        imgui.text_disabled("Your run: the benchmark is still running")
         return
-    send_label = "Sending..." if RUNS.sending is not None else "Sent" if RUNS.own_id is not None else "Send"
-    style = imgui.get_style()
-    send_width = imgui.calc_text_size("Sending...").x + 2 * style.frame_padding.x
-    pen = icons_fontawesome_6.ICON_FA_PEN if not LOOK.own_unfolded else icons_fontawesome_6.ICON_FA_CHECK
-    pen_width = imgui.calc_text_size(pen).x + 2 * style.frame_padding.x
-    with imgui_ctx.begin_horizontal("own run line", ImVec2(imgui.get_content_region_avail().x, 0), 0.5):
-        name_room = imgui.get_content_region_avail().x - send_width - pen_width - 3 * style.item_spacing.x
-        imgui.text("Your run:")
-        imgui.text(fitting(own_as_run(own).shown_name(), name_room - imgui.calc_text_size("Your run:").x))
-        if imgui.small_button(f"{pen}##edit the run"):
-            LOOK.own_unfolded = not LOOK.own_unfolded
-        imgui.spring(1)
-        imgui.begin_disabled(RUNS.sending is not None)
-        if accent_button(f"{send_label}##send"):
-            RUNS.send(own)
-        imgui.end_disabled()
+    disclosure_arrow(arrow_center, openness, imgui.get_color_u32(imgui.Col_.text))
+    is_listed = part.sent_as is not None and RUNS.own_id is not None
+    if is_listed and not part.is_open:
+        imgui.text(f"{icons_fontawesome_6.ICON_FA_CHECK}  Your run is in the list")
+    else:
+        hint = "Nothing is sent before your click"
+        imgui.text("Participate?")
+        beside = imgui.calc_text_size(hint).x + 2 * style.item_spacing.x <= imgui.get_content_region_avail().x
+        if beside:
+            imgui.same_line(0, 2 * style.item_spacing.x)
+        else:
+            imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + arrow_room)
+        imgui.text_disabled(hint)
+    bottom_right = ImVec2(top_left.x + imgui.get_content_region_avail().x, imgui.get_item_rect_max().y)
+    if area_button("participate?", top_left, bottom_right):
+        part.toggle(not part.is_open)
+    if imgui.is_item_hovered() and imgui.get_io().mouse_source == imgui.MouseSource.mouse:  # a finger has no hover
+        imgui.get_window_draw_list().add_rect_filled(top_left - ImVec2(em_size(0.3), em_size(0.2)),
+                                                     bottom_right + ImVec2(em_size(0.3), em_size(0.2)),
+                                                     imgui.get_color_u32(imgui.Col_.text, 0.07), em_size(0.3))
+
+
+def participate_fields(own: dict[str, Any]) -> None:
+    """What the box holds, open: what the page tells of the machine, its name (the page's guess, which the visitor
+    may change) and a tag, what is sent, and the button that sends it. The fields wait while a run is on its way."""
+    part = PARTICIPATION
+    dimmed_text(speed_runs.machine_text(own))
+    imgui.begin_disabled(RUNS.sending is not None)
+    guess = speed_runs.run_from_json(own | {"id": 0, "name": "", "created": ""}).hardware_name()
+    name_width, tag_width = em_size(16), em_size(9)
+    side_by_side = name_width + tag_width + imgui.get_style().item_spacing.x <= imgui.get_content_region_avail().x
+    imgui.set_next_item_width(min(imgui.get_content_region_avail().x, name_width))
+    was_typed, typed = imgui.input_text_with_hint("##machine", "a name for this machine", RUNS.name or guess)
+    if was_typed:  # emptied, or typed back as it was: the guess, which the list builds by itself
+        RUNS.name = "" if typed.strip() in ("", guess) else typed.strip()[:speed_runs.MAX_TYPED_NAME]
+    if side_by_side:
+        imgui.same_line()
+    imgui.set_next_item_width(tag_width)
+    tag_flags = imgui.InputTextFlags_.callback_char_filter | imgui.InputTextFlags_.callback_always
+    _, RUNS.tag = imgui.input_text_with_hint("##tag", "a tag (optional)", RUNS.tag, tag_flags, keep_tag_characters)
+    imgui.end_disabled()
+    dimmed_text("What is sent: the speeds, the line above, the name and the tag. Nothing leaves this machine before "
+                "your click.")
+    is_sent = part.sent_as == (RUNS.name, RUNS.tag) and RUNS.own_id is not None
+    label = "Sending..." if RUNS.sending is not None else "Sent" if is_sent else "Send my run"
+    imgui.begin_disabled(RUNS.sending is not None or is_sent)
+    if accent_button(f"{label}###send my run"):
+        part.sending_as = (RUNS.name, RUNS.tag)
+        RUNS.send(own)
+    imgui.end_disabled()
     if RUNS.send_error:
         imgui.text_colored(ImVec4(1.0, 0.45, 0.45, 1.0), f"Not sent: {RUNS.send_error}")
-    if LOOK.own_unfolded:
-        dimmed_text(speed_runs.machine_text(own))
-        guess = speed_runs.run_from_json(own | {"id": 0, "name": "", "created": ""}).hardware_name()
-        imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
-        was_typed, typed = imgui.input_text_with_hint("##machine", "a name for this machine", RUNS.name or guess)
-        if was_typed:  # emptied, or typed back as it was: the guess, which the list builds by itself
-            RUNS.name = "" if typed.strip() in ("", guess) else typed.strip()[:speed_runs.MAX_TYPED_NAME]
-        imgui.set_next_item_width(em_size(9))
-        tag_flags = imgui.InputTextFlags_.callback_char_filter | imgui.InputTextFlags_.callback_always
-        _, RUNS.tag = imgui.input_text_with_hint("##tag", "a tag (optional)", RUNS.tag, tag_flags, keep_tag_characters)
-        dimmed_text("What is sent: the speeds, the line above, the name and the tag. Nothing leaves this machine "
-                    "before your click.")
+
+
+def participate(own: dict[str, Any] | None) -> None:
+    """This machine's run, on the accent's tint: "Participate?", a line that opens a box, and the box. Its height
+    grows from 0 to what it holds, and what is below moves down with it. A run sent closes it by itself."""
+    part = PARTICIPATION
+    if part.sending_as is not None and RUNS.sending is None:  # the run arrived, or failed: it stays open then
+        if not RUNS.send_error:
+            part.sent_as = part.sending_as
+            part.toggle(False)
+        part.sending_as = None
+    openness = part.openness() if own is not None else 0.0
+    if 0 < openness < 1:
+        hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
+    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ACCENT_SOFT))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    imgui.begin_child("participate", ImVec2(0, 0),
+                      imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y)
+    imgui.pop_style_var()
+    imgui.pop_style_color()
+    participate_line(own, openness)
+    if own is not None and openness > 0:
+        flags = imgui.WindowFlags_.no_scrollbar | imgui.WindowFlags_.no_scroll_with_mouse
+        imgui.begin_child("participate fields", ImVec2(0, max(1.0, openness * part.fields_height)), 0, flags)
+        top = imgui.get_cursor_pos_y()
+        imgui.spacing()
+        participate_fields(own)
+        part.fields_height = imgui.get_cursor_pos_y() - top
+        imgui.end_child()
     imgui.end_child()
 
 
@@ -2476,7 +2561,7 @@ def runs_view(wide: bool) -> None:
     in a sheet."""
     rich_md.render("### Compare with other machines")
     own = own_run()
-    own_run_line(own)
+    participate(own)
     others = [run for run in RUNS.runs if run.id != RUNS.own_id]  # this machine's former run: the present one shows
     shown = [run for run in others if LOOK.shows(run)]
     count = filters_count()
