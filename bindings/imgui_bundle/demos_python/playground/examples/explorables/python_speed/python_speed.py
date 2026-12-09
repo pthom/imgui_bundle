@@ -56,9 +56,9 @@ Choose a track to see how it works.
 
 r"""::md Info in short
 * *A benchmark of your machine and your browser.* One simple but heavy task: drawing the
-  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
-  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)). First in plain Python, then sped up six ways, one track
-  each.
+  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). First in plain Python, then sped up with six
+  strategies, each on its own track. New to the set?
+  [Holly Krieger explains it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I).
 * *A Python program runs this page.* It runs in your browser, thanks to [Pyodide](https://pyodide.org) and
   [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). It starts each strategy and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to JavaScript, to C++ compiled to WebAssembly, to Web
@@ -73,9 +73,9 @@ r"""::md Info in short
 
 r"""::md Info in short, in the app
 * *A benchmark of your machine.* One simple but heavy task: drawing the
-  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
-  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)). First in plain Python, then sped up five ways, one track
-  each.
+  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). First in plain Python, then sped up with five
+  strategies, each on its own track. New to the set?
+  [Holly Krieger explains it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I).
 * *A Python program runs this app.* It is built with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle),
   and also runs in a browser. It starts each strategy and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to C++ through `ctypes`, to Python threads for all the
