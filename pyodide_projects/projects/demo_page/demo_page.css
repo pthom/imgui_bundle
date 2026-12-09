@@ -36,14 +36,17 @@ html, body {
 #loader.leaving { opacity: 0; pointer-events: none; }
 #loader h1 { margin: 0; font-size: clamp(1.5rem, 6vw, 2.4rem); font-weight: 500; }
 #loader .subtitle { margin: 0; color: #9a9a9a; }
-#loader video {
-    width: min(560px, 100%);
-    max-height: 42vh;
-    object-fit: contain;
+#dive {  /* 4:3, the column's width, 560 px and 42% of the height at most: the picture shrinks first */
+    width: min(560px, 100%, 56vh);
+    aspect-ratio: 4 / 3;
     border-radius: 6px;
     border: 1px solid #3a3b3e;
     background: #000;
 }
+#loader .caption, #python-line { margin: 0; font-variant-numeric: tabular-nums; }
+#loader .caption { color: #9a9a9a; font-size: 0.9rem; }
+#python-line { font-weight: 600; }
+#python-line:empty, #loader .caption:empty { display: none; }
 #loader .bar { width: min(560px, 100%); height: 6px; border-radius: 3px; background: #3a3b3e; overflow: hidden; }
 #bar-fill { width: 0; height: 100%; background: #3d73c7; transition: width 0.2s linear; }
 #loader .progress { margin: 0; font-variant-numeric: tabular-nums; }

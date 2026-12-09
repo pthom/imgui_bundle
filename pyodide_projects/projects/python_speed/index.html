@@ -17,16 +17,21 @@
 <body>
     <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 
-    <!-- The loading screen: the title, a video, and the progress of the downloads -->
+    <!-- The loading screen: the title, a dive into the Mandelbrot set live on the GPU (loader_dive.js), and the
+         progress of the downloads -->
     <div id="loader">
         <h1>How fast can Python and your computer be?</h1>
         <p class="subtitle">An impromptu benchmark</p>
-        <video muted loop playsinline preload="metadata" src="../assets/pyodide_example_pendulum_small.mp4"></video>
+        <canvas id="dive"></canvas>
+        <p id="dive-caption" class="caption"></p>
         <div class="bar"><div id="bar-fill"></div></div>
         <p class="progress"><span id="percent">0%</span><span id="status">Loading Python…</span></p>
+        <p id="python-line"></p>
         <p class="hint">A one-time download: your browser keeps it for the next visit.</p>
     </div>
     <pre id="error" hidden></pre>
+    <!-- The dive starts before Pyodide's scripts: as soon as the page opens -->
+    <script src="loader_dive.js"></script>
 
     <!-- Pyodide: the same version as the playground's (../playground/index.html) -->
     <script src="https://cdn.jsdelivr.net/pyodide/v314.0.0/full/pyodide.js" integrity="sha384-e8f9ClJwv45Ix35n3sub5Ws5+Cu3Yqmjvv6oKxm+CCAz4IPmPkqeah86B83AADWw" crossorigin="anonymous"></script>

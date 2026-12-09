@@ -67,6 +67,7 @@ function updateProgress(percent, text) {  // the loader's own percentage is an e
     document.getElementById('status').textContent = text;
 }
 function displayError(message) {
+    window.loaderDive?.stop();
     const error = document.getElementById('error');
     error.textContent += message + '\n';
     error.hidden = false;
@@ -122,6 +123,7 @@ async function startDemoPage() {
         if (!pyodide) return;  // it failed, and said why (displayError)
         await passCanvasToPyodide();  // ../playground/js/emscripten_canvas.js
         updateProgress(0, 'Loading the demo…');
+        window.loaderDive?.showPythonLine();  // a page with a dive on its loading screen (../python_speed/)
         await installDemoFolder();
         console.log(`Bytes counted before the demo starts: ${Math.round(countedBytes)} (DEMO.firstVisitBytes, on a first visit)`);
         updateProgress(0, 'Starting…');
@@ -131,6 +133,7 @@ async function startDemoPage() {
         showProgress();
         clearInterval(progressTimer);
         const loader = document.getElementById('loader');
+        window.loaderDive?.stop();
         loader.classList.add('leaving');  // a short fade (demo_page.css)
         setTimeout(() => loader.remove(), 400);
     } catch (error) {
@@ -138,11 +141,5 @@ async function startDemoPage() {
         displayError(String(error));
     }
 }
-
-// The video starts a little late: it does not compete with Pyodide's downloads for the first bytes
-setTimeout(() => {
-    const video = document.querySelector('#loader video');
-    if (video) { video.preload = 'auto'; video.play().catch(() => { /* autoplay may be blocked */ }); }
-}, 500);
 
 startDemoPage();
