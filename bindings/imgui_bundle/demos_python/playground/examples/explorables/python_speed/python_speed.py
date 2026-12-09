@@ -1694,6 +1694,49 @@ def close_short_note() -> None:
             SHORT_NOTE.close()
 
 
+NOTE_POINT = re.compile(r"^\* \*(.+?)\*,?\s*(.*)$", re.S)  # a note's point: "* *Its label.* Its text"
+MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")  # [a link](its url)
+
+
+def note_points(markdown: str) -> tuple[list[tuple[str, str]], str]:
+    """A short note's points, as their labels and their texts in markdown, and what follows them (a line of
+    figures). A label loses its final period or comma, and its links: it shows as plain text."""
+    points: list[list[str]] = []
+    rest: list[str] = []
+    for line in markdown.strip().splitlines():
+        if line.startswith("* ") and not rest:
+            points.append([line])
+        elif line.startswith("  ") and points and not rest:  # a point's next line
+            points[-1].append(line.strip())
+        elif line.strip() or rest:
+            rest.append(line)
+    labeled = []
+    for point in points:
+        found = NOTE_POINT.match(" ".join(point))
+        if found:
+            labeled.append((MARKDOWN_LINK.sub(r"\1", found.group(1)).rstrip(".,"), found.group(2)))
+        else:
+            labeled.append(("", " ".join(point)[2:]))
+    return labeled, "\n".join(rest)
+
+
+def render_points(markdown: str) -> None:
+    """A short note's points: each one's label on its own line, small and dimmed, then its text, its links kept.
+    Half a line between two points. What follows the points shows as it is."""
+    points, rest = note_points(markdown)
+    for k, (label, text) in enumerate(points):
+        if k > 0:
+            imgui.dummy(ImVec2(0, em_size(0.5)))
+        if label:
+            imgui.push_font(None, em_size(0.8))
+            dimmed_text(label)
+            imgui.pop_font()
+        rich_md.render(text)
+    if rest:
+        imgui.dummy(ImVec2(0, em_size(0.5)))
+        rich_md.render(rest)
+
+
 def info_note() -> tuple[str, str]:
     """ "What's this?" in short: its title, and its points, then the time of a frame. A browser and the desktop app
     each have their note."""
@@ -1738,7 +1781,7 @@ def short_note_content(note: ShortNote, max_height: float) -> None:
         imgui.text_disabled(under)
         imgui.pop_text_wrap_pos()
     imgui.spacing()
-    rich_md.render(points)
+    render_points(points)
     imgui.end_child()
     imgui.spacing()
     if i is not None:
@@ -2744,7 +2787,7 @@ def step_page(i: int) -> None:
     imgui.spacing()
     if imgui.collapsing_header("In short"):
         with text_column("in short"):
-            rich_md.render(step_note(i))
+            render_points(step_note(i))
     if imgui.collapsing_header("Details", imgui.TreeNodeFlags_.default_open):
         for k, (is_code, markdown) in enumerate(parts):
             if is_code:
