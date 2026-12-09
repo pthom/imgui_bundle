@@ -492,10 +492,10 @@ def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, 
 
 
 r"""::md Threads in short
-* *What it is.* The C++ strategy, on all the cores. The picture is cut into strips of rows, and each
+* *What it is.* The C++ strategy, running on all your CPU's cores. The picture is cut into strips of rows, and each
   core fills some of them.
-* *Why it is faster.* The gain follows the cores, a little under their number: cores are not all equal, and
-  sharing the work has a cost.
+* *Why it is faster.* The gain follows the number of cores, with some limits: sharing the work has a cost, and
+  energy-efficient cores, where a CPU has them, are slower.
 * *On the desktop: Python threads.* Each thread calls the C++ through `ctypes`, which releases the
   [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock) during the call. So the calls run in
   parallel, on all the cores.
@@ -528,13 +528,13 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, 
 
 
 r"""::md Web Workers in short
-* *What it is.* The C++ strategy, on all the cores. The picture is cut into strips of rows, and each
+* *What it is.* The C++ strategy, running on all your CPU's cores. The picture is cut into strips of rows, and each
   core fills some of them.
-* *Why it is faster.* The gain follows the cores, a little under their number: cores are not all equal, and
-  sharing the work has a cost.
+* *Why it is faster.* The gain follows the number of cores, with some limits: sharing the work has a cost, and
+  energy-efficient cores, where a CPU has them, are slower.
 * *In a browser: Web Workers.* Python has one thread there. Each
   [Web Worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API) is a thread with its own memory
-  and its own copy of the C++. It answers by messages.
+  and its own copy of the C++. It communicates by messages.
 * *Try other browsers.* A browser may hide your number of cores, showing fewer than your machine actually has.
 """
 
