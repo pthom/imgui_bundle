@@ -55,7 +55,7 @@ Choose a track to see how it works.
 """
 
 r"""::md What's this, on a phone
-WAYS ways to run one hot loop, from plain Python to the GPU, on a log scale.
+WAYS ways to run one hot loop, from plain Python to the GPU, with their speedups on a log scale.
 
 Choose a track to see how it works.
 """
