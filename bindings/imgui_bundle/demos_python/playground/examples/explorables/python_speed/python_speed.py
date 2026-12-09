@@ -2928,7 +2928,7 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
         dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. Your mark comes "
                     "with your run.")
     elif shares:
-        imgui.text_wrapped(f"Over these {len(shares)} steps, you are faster than {round(sum(shares) / len(shares))}% of "
+        imgui.text_wrapped(f"Over these {len(shares)} strategies, you are faster than {round(sum(shares) / len(shares))}% of "
                            "the other runs, on average.")
         dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. At its right: the "
                     "share of the other runs that you beat, and your speed.")
