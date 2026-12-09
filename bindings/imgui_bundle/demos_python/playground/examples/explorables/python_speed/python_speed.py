@@ -2449,9 +2449,11 @@ def text_column(str_id: str) -> Iterator[None]:
         imgui.end_child()
 
 
-SNIPPET_LANGUAGES = {"python": immapp.snippets.SnippetLanguage.python, "cpp": immapp.snippets.SnippetLanguage.cpp,
-                     "glsl": immapp.snippets.SnippetLanguage.glsl, "js": immapp.snippets.SnippetLanguage.javascript,
-                     "sh": immapp.snippets.SnippetLanguage.shell}  # by a code block's language, or a file's suffix
+# The highlighting of code, by a code block's language ("```javascript") or a file's suffix ("js")
+SNIPPET_LANGUAGES = {"python": immapp.snippets.SnippetLanguage.python, "py": immapp.snippets.SnippetLanguage.python,
+                     "cpp": immapp.snippets.SnippetLanguage.cpp, "glsl": immapp.snippets.SnippetLanguage.glsl,
+                     "javascript": immapp.snippets.SnippetLanguage.javascript,
+                     "js": immapp.snippets.SnippetLanguage.javascript, "sh": immapp.snippets.SnippetLanguage.shell}
 step_files_shown: dict[int, str] = {}  # per step: the file of its own that its page shows ("": its first one)
 
 
