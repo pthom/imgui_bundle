@@ -14,6 +14,7 @@
 
 const DIVE = [-0.743643887037151, 0.131825904205330];  // where the dive goes: the Seahorse Valley
 const LOOP_MS = 5000;  // the dive, from the whole set to a width of about 1e-4, then again
+const LOOP_FADE_MS = 300;  // the dive fades out at its end, and in at its next start (not at the first: it reads alone)
 const PYTHON_SPEED = 8e6;  // plain Python in a browser, in iterations per second (a Mac, in Chrome)
 const PROBE = [32, 24];  // the probe's pixels: a frame's work is their mean count, times the frame's pixels
 const PROBE_EVERY = 6;  // the probe is read back every this many frames: a read waits for the GPU
@@ -29,6 +30,7 @@ void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Positio
 const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 uniform vec2 size; uniform vec2 center; uniform float span; uniform int maxIter; uniform bool countsOnly;
+uniform float light;
 out vec4 color;
 void main() {
   vec2 c = center + (gl_FragCoord.xy - size / 2.0) * span / size.x;
@@ -40,15 +42,19 @@ void main() {
   float t = sqrt(mu / clamp(float(maxIter), 16.0, 600.0));
   vec3 p = 0.5 + 0.5 * cos(6.283 * (t * 1.1 + vec3(0.55, 0.68, 0.85)));
   float f = 0.15 + 0.85 * min(1.0, t * 1.8);
-  color = vec4(vec3(p.r * 0.95, p.g * 0.85, 0.25 + 0.75 * p.b) * f, 1.0);
+  color = vec4(vec3(p.r * 0.95, p.g * 0.85, 0.25 + 0.75 * p.b) * f * light, 1.0);
 }`;
 
 // The view at a time of the dive: fast through the middle zooms, where the main cardioid's black would fill half the
-// view, slow in the deep part
+// view, slow in the deep part. light: the fade at the dive's end, and at its next start.
 function diveView(ms) {
-    const u = (ms % LOOP_MS) / LOOP_MS, e = 1 - Math.pow(1 - u, 2.2), span = 3.2 * Math.pow(1e-4 / 3.2, e);
+    const inLoop = ms % LOOP_MS, u = inLoop / LOOP_MS, e = 1 - Math.pow(1 - u, 2.2);
+    const span = 3.2 * Math.pow(1e-4 / 3.2, e);
     const m = Math.min(1, e * 4);
-    return {cx: -0.6 + (DIVE[0] + 0.6) * m, cy: DIVE[1] * m, span, iters: Math.round(120 + 70 * Math.log10(3.2 / span))};
+    const fadingIn = ms < LOOP_MS ? 1 : inLoop / LOOP_FADE_MS;
+    const light = Math.max(0, Math.min(1, fadingIn, (LOOP_MS - inLoop) / LOOP_FADE_MS));
+    return {cx: -0.6 + (DIVE[0] + 0.6) * m, cy: DIVE[1] * m, span, iters: Math.round(120 + 70 * Math.log10(3.2 / span)),
+            light};
 }
 
 // A count in two or three digits, with its unit: 845 M, 1.23 G, 45.6 G
@@ -77,7 +83,7 @@ function makeDiveGl(canvas) {
     gl.useProgram(program);
     const at = name => gl.getUniformLocation(program, name);
     const uniforms = {size: at('size'), center: at('center'), span: at('span'), maxIter: at('maxIter'),
-                      countsOnly: at('countsOnly')};
+                      countsOnly: at('countsOnly'), light: at('light')};
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, PROBE[0], PROBE[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -95,6 +101,7 @@ function makeDiveGl(canvas) {
         gl.uniform1f(uniforms.span, v.span);
         gl.uniform1i(uniforms.maxIter, v.iters);
         gl.uniform1i(uniforms.countsOnly, countsOnly ? 1 : 0);
+        gl.uniform1f(uniforms.light, v.light ?? 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     return {
@@ -114,11 +121,16 @@ function makeDiveGl(canvas) {
 }
 
 // The dive's frames, from the page's thread or from the worker: show(count) shows the count, report(work) gives the
-// last frame's work. Returns stop(), which stops the frames.
-function runDive(dive, show, report) {
+// last frame's work, and concluded(work) the work of the first dive's last frame, once it ends. Returns stop(),
+// which stops the frames.
+function runDive(dive, show, report, concluded) {
     const start = performance.now();
-    let work = 0, frameWork = 0, frames = 0, request = 0;
+    let work = 0, frameWork = 0, frames = 0, request = 0, isConcluded = false;
     const frame = now => {
+        if (!isConcluded && now - start >= LOOP_MS) {  // the probe still holds the first dive's last frame
+            isConcluded = true;
+            concluded(frameWork);
+        }
         const v = diveView(now - start);
         dive.draw(v);
         if (frames % PROBE_EVERY === 0) {
@@ -152,7 +164,8 @@ if (typeof window === 'undefined') {
                 context.setTransform(1, 0, 0, 1, 0, 0);
                 context.clearRect(0, 0, countCanvas.width, countCanvas.height);
                 context.scale(ratio, ratio);
-                const parts = [[before, 400, COUNT_COLORS[0]], [figure, 600, COUNT_COLORS[1]], [after, 400, COUNT_COLORS[0]]];
+                const parts = [[before, 400, COUNT_COLORS[0]], [figure, 600, COUNT_COLORS[1]],
+                               [after, 400, COUNT_COLORS[0]]];
                 const widths = parts.map(([text, weight]) => {
                     context.font = `${weight} ${COUNT_FONT}`;
                     return context.measureText(text).width;
@@ -166,7 +179,10 @@ if (typeof window === 'undefined') {
                     x += widths[k];
                 });
             };
-            if (dive) stopFrames = runDive(dive, show, work => self.postMessage({frameWork: work}));
+            if (dive) {
+                stopFrames = runDive(dive, show, work => self.postMessage({frameWork: work}),
+                                     work => self.postMessage({concluded: work}));
+            }
         }
         if (data.stop) {
             stopFrames?.();
@@ -191,7 +207,12 @@ if (typeof window === 'undefined') {
             for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
                 const cr = -0.6 + (x - width / 2) * 3.2 / width, ci = (y - height / 2) * 3.2 / width;
                 let zr = 0, zi = 0, k = 0;
-                while (k < 200 && zr * zr + zi * zi < 256) { const t = zr * zr - zi * zi + cr; zi = 2 * zr * zi + ci; zr = t; k++; }
+                while (k < 200 && zr * zr + zi * zi < 256) {
+                    const t = zr * zr - zi * zi + cr;
+                    zi = 2 * zr * zi + ci;
+                    zr = t;
+                    k++;
+                }
                 const o = 4 * (y * width + x);
                 image.data[o + 3] = 255;
                 if (k === 200) continue;
@@ -205,14 +226,13 @@ if (typeof window === 'undefined') {
             context.putImageData(image, 0, 0);
         }
 
-        // Can a worker draw WebGL 2? (Safari 17 and later, Chrome, Firefox)
-        function workersDrawWebGL2() {
-            if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype) || typeof OffscreenCanvas === 'undefined') {
-                return false;
-            }
+        // Why a worker cannot draw WebGL 2 here, or "" where it can (Safari 17 and later, Chrome, Firefox)
+        function whyNoWorker() {
+            if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return 'no transferControlToOffscreen';
+            if (typeof OffscreenCanvas === 'undefined') return 'no OffscreenCanvas';
             const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
             gl?.getExtension('WEBGL_lose_context')?.loseContext();
-            return gl !== null;
+            return gl ? '' : 'an OffscreenCanvas gives no WebGL 2';
         }
 
         function inWorker(canvas, countCanvas, ratio) {
@@ -221,11 +241,15 @@ if (typeof window === 'undefined') {
             canvas.height = Math.round(canvas.clientHeight * ratio);
             countCanvas.width = Math.round(countCanvas.clientWidth * ratio);
             countCanvas.height = Math.round(countCanvas.clientHeight * ratio);
-            const offscreen = canvas.transferControlToOffscreen(), offscreenCount = countCanvas.transferControlToOffscreen();
+            const offscreen = canvas.transferControlToOffscreen();
+            const offscreenCount = countCanvas.transferControlToOffscreen();
             const worker = new Worker(script);
             worker.onmessage = ({data}) => {
                 if ('frameWork' in data) lastFrameWork = data.frameWork;
-                if (data.frameTimes) window.loaderDive.frameTimes = data.frameTimes.map(t => t - performance.timeOrigin);
+                if ('concluded' in data) pythonLine(data.concluded);
+                if (data.frameTimes) {
+                    window.loaderDive.frameTimes = data.frameTimes.map(t => t - performance.timeOrigin);
+                }
             };
             worker.postMessage({start: true, canvas: offscreen, countCanvas: offscreenCount, ratio},
                                [offscreen, offscreenCount]);
@@ -240,7 +264,7 @@ if (typeof window === 'undefined') {
             const show = work => {
                 caption.innerHTML = `Computed live by your GPU: <b>${countText(work)} iterations</b> so far`;
             };
-            const stopFrames = runDive(dive, show, work => { lastFrameWork = work; });
+            const stopFrames = runDive(dive, show, work => { lastFrameWork = work; }, pythonLine);
             return () => {
                 stopFrames();
                 setTimeout(() => dive.release(), FADE_MS);  // meanwhile, the last frame stays under the fade
@@ -254,27 +278,37 @@ if (typeof window === 'undefined') {
             const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
             const probe = document.createElement('canvas').getContext('webgl2');  // does the page give WebGL 2?
             probe?.getExtension('WEBGL_lose_context')?.loseContext();
+            const noWorker = probe ? whyNoWorker() : '';
             if (!probe) {
+                console.info('dive: a still picture (no WebGL 2)');
                 stillPicture(canvas);
             } else if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                console.info('dive: one still frame (reduced motion)');
                 canvas.width = Math.round(canvas.clientWidth * ratio);
                 canvas.height = Math.round(canvas.clientHeight * ratio);
                 const dive = makeDiveGl(canvas);
                 dive.draw(diveView(0.6 * LOOP_MS));  // one still frame, deep enough to show the valley
                 stopDive = () => setTimeout(() => dive.release(), FADE_MS);
-            } else if (workersDrawWebGL2()) {
+            } else if (!noWorker) {
+                console.info('dive: worker');
                 stopDive = inWorker(canvas, document.getElementById('dive-count'), ratio);
             } else {
+                console.info(`dive: page thread (${noWorker})`);
                 stopDive = inPage(canvas, ratio);
             }
         }
 
-        // Once Python and its packages are in (demo_page.js): how long plain Python would take for the last frame
+        // How long plain Python would take for a frame of this much work: once, as the first dive's conclusion
+        function pythonLine(frameWork) {
+            const line = document.getElementById('python-line');
+            if (!frameWork || line.textContent) return;  // no dive, or said already
+            const seconds = Math.max(1, Math.round(frameWork / PYTHON_SPEED));
+            line.textContent = `Plain Python would need about ${seconds} s for one frame of this.`;
+        }
+
+        // Once Python and its packages are in (demo_page.js): the line, if a fast load ended before the first dive
         function showPythonLine() {
-            if (!lastFrameWork) return;  // no dive: nothing to compare
-            const seconds = Math.max(1, Math.round(lastFrameWork / PYTHON_SPEED));
-            document.getElementById('python-line').textContent =
-                `Plain Python would need about ${seconds} s for one frame of this.`;
+            pythonLine(lastFrameWork);
         }
 
         // When the page starts, or fails: no more frames, then the context given back once the loading screen has
