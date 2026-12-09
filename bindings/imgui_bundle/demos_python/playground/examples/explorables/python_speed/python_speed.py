@@ -93,7 +93,7 @@ r"""::md Welcome
 Python is the glue. It draws this page, starts each strategy and times it. Only the loop over the pixels changes
 hands, from the interpreter to your GPU.
 
-New to the Mandelbrot set? [Take its guided tour](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines).
+Run it on your desktop: `uvx mandelbench`.
 
 ##### What the first runs told us
 * **Firefox runs this Python about three times slower than Safari**, on the same machine. Each browser has its own
