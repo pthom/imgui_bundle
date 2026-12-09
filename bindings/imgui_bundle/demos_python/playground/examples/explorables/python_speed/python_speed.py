@@ -643,8 +643,8 @@ the first one, but it computes 4 or 8 neighboring pixels together:
 
 *What the compiler made of it.* On an Apple M4, clang turns the loop into NEON instructions (`fmla.2d`,
 `fcmge.2d`...): `.2d` means 2 doubles, so 8 pixels fill 4 registers. MSVC, the page's compiler on Windows, does not
-vectorize this loop at all. [See both functions in Compiler Explorer](GODBOLT_URL), compiled for ARM64 and for x86-64
-with AVX2: the simple one works on one double at a time, the tuned one on 2 (NEON) or 4 (AVX2).
+vectorize this loop at all. [See both functions in Compiler Explorer](GODBOLT_URL), compiled for ARM64: the simple
+one works on one double at a time, the tuned one on 2.
 
 *Explicit SIMD types.* Written with clang and gcc's vector types, the loop gains a few percent more natively (4 to 8%
 on the M4), and much more in WebAssembly: ×4 on one core, in place of ×3. They are an extension MSVC does not have,
@@ -1825,11 +1825,10 @@ THREADS_TRACK_IN_TEXTS = "C++ N threads"  # in the texts, the threads' track: it
 
 
 def godbolt_url(kernel_source: str) -> str:
-    """A Compiler Explorer link to this C++, compiled for ARM64 and for x86-64 with AVX2. The whole setup is in the
-    link ("clientstate"): nothing is sent to godbolt.org before a reader opens it."""
+    """A Compiler Explorer link to this C++, compiled for ARM64. The whole setup is in the link ("clientstate"):
+    nothing is sent to godbolt.org before a reader opens it."""
     state = {"sessions": [{"id": 1, "language": "c++", "source": kernel_source, "compilers": [
-        {"id": "armv8-clang2310", "options": "-O3"},
-        {"id": "clang2310", "options": "-O3 -march=x86-64-v3"}]}]}
+        {"id": "armv8-clang2310", "options": "-O3"}]}]}
     encoded = base64.b64encode(json.dumps(state).encode()).decode()
     return "https://godbolt.org/clientstate/" + quote(encoded, safe="")
 
