@@ -1,11 +1,11 @@
 """How fast can Python and your computer be? An impromptu benchmark
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on
-all the cores, on the GPU and, in a browser, in JavaScript. Each card shows how many times faster than Python its
-step is, and its speed. Click a card: it turns over and tells how its step works, in short, and a button opens the
-full text with its code. The band under the cards runs the steps again, at another limit of iterations.
+all the cores, on the GPU and, in a browser, in JavaScript. Each strategy's track shows its speed, and how many
+times faster than plain Python it is. Choose a track: its short note tells how the strategy works, and "How it works"
+opens its page, with its code. The band under the tracks runs them all again, at another limit of iterations.
 
-One Python program runs everything: it draws the interface, starts each step and times it. Only the loop over the
+One Python program runs everything: it draws the interface, starts each strategy and times it. Only the loop over the
 pixels changes hands.
 
 The C++ (mandel_kernel.cpp) knows nothing of the GUI: it fills two numpy arrays, and Python shows them. So it needs
@@ -17,34 +17,34 @@ vswhere.exe, or set VISUAL_STUDIO below). A real project builds it once with CMa
 app's own wheel (or as a nanobind module, for a typed API).
 
 In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and it runs on all the cores
-in Web Workers (speed_web_workers.py, mandel_worker.js). One more step runs there only: a plain JavaScript function
+in Web Workers (speed_web_workers.py, mandel_worker.js). One more strategy runs there only: a plain JavaScript function
 (mandel_loop.js).
 
-The GPU step is a shader (speed_shader.py): WebGL runs it in a browser (speed_webgl.py), OpenGL on the desktop
+The GPU strategy is a shader (speed_shader.py): WebGL runs it in a browser (speed_webgl.py), OpenGL on the desktop
 (speed_opengl.py, which needs PyOpenGL: pip install PyOpenGL).
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
-of the cards and of the pages they open, next to the code they explain.
+of the short notes and of the strategies' pages, next to the code they explain.
 """
 
 r"""::md Intro
 ### What is this page?
-Each card computes a picture of the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), with a
-different strategy. The large number on a card tells how many times faster than plain Python its step is.
+Each track computes a picture of the [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), with a
+different strategy. Its large number tells how many times faster than plain Python, the baseline, it is.
 
 The picture has 480 x 320 pixels. Each pixel repeats `z = z*z + c` until z escapes: at most 256 times for Python
-and NumPy, 4096 times for the faster steps. So a card shows a speed, in iterations per second, and the large
-number compares the speeds.
+and NumPy, 4096 times for the faster strategies. So a track shows a speed, in iterations per second, and the
+large number compares the speeds.
 
 One iteration takes about ten operations: additions, multiplications and tests. A processor's clock ticks a few
-billion times a second. The C++ step does about one operation per tick, and plain Python one every few dozen ticks.
+billion times a second. The C++ strategy does about one operation per tick, and plain Python one every few dozen ticks.
 
 In a browser, the program runs on [Pyodide](https://pyodide.org), which is Python compiled to WebAssembly. Its
 interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can edit it and run it in the
 [playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed).
 
-**Click a card**: it turns over, and tells how its step works, in short. Its button opens the full text, with the
-code. **Play with the band** under the cards: it runs all the steps again, at another limit of iterations.
+**Choose a track**: its short note tells how the strategy works. "How it works" opens its page, with the code.
+**Play with the band** under the tracks: it runs them all again, at another limit of iterations.
 """
 
 r"""::md What's this
@@ -58,7 +58,7 @@ r"""::md Info in short
   [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
   ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)): in plain Python first, then sped up six ways.
 * *A Python program runs this page.* It runs in your browser, thanks to [Pyodide](https://pyodide.org) and
-  [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). It starts each step and times it.
+  [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). It starts each strategy and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to JavaScript, to C++ compiled to WebAssembly, to Web
   Workers for all the cores, or to the GPU through WebGL.
 * *Are the numbers fair?* Each engine runs the loop as it would for a plain web page. Python only starts it and
@@ -73,19 +73,19 @@ r"""::md Info in short, in the app
   [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
   ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)): in plain Python first, then sped up five ways.
 * *A Python program runs this app.* It is built with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle),
-  and also runs in a browser. It starts each step and times it.
+  and also runs in a browser. It starts each strategy and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to C++ through `ctypes`, to Python threads for all the
   cores, or to the GPU through OpenGL.
 * *Do threads help Python?* Multithreading in pure Python does not speed up CPU-bound tasks (see the
   [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock)). However, native code called by
-  Python can use multithreading at full speed (see the card "C++ N threads").
+  Python can use multithreading at full speed (see the track "C++ N threads").
 
 This app: each frame built in FRAME_MS ms by Python, about FRAME_FPS FPS without
 [vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization).
 """
 
 r"""::md Welcome
-Python is the glue. It draws this page, starts each step and times it. Only the loop over the pixels changes
+Python is the glue. It draws this page, starts each strategy and times it. Only the loop over the pixels changes
 hands, from the interpreter to your GPU.
 
 New to the Mandelbrot set? [Take its guided tour](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines).
@@ -123,34 +123,34 @@ r"""::md About
 ![[#Intro]]
 
 ### How are the speeds measured?
-* *The same pixels.* Every step computes the same 480 x 320 pixels.
+* *The same pixels.* The baseline and every strategy compute the same 480 x 320 pixels.
 * *Two limits.* Python and NumPy repeat a pixel's iteration 256 times at most: about 9 million iterations in all.
-  The faster steps go up to 4096: about 124 million. At 256, the GPU would finish in a fraction of a millisecond,
+  The faster strategies go up to 4096: about 124 million. At 256, the GPU would finish in a fraction of a millisecond,
   too little to time well.
-* *A speed.* It is the iterations of a step's picture, divided by its time. Plain Python has about the same speed
-  at both limits, so the faster steps can be compared with it.
-* *One step at a time.* The steps run in turn, never at once: they would share the cores.
+* *A speed.* It is the iterations of a strategy's picture, divided by its time. Plain Python has about the same
+  speed at both limits, so the faster strategies can be compared with it.
+* *One at a time.* The strategies run in turn, never at once: they would share the cores.
 * *A sample of Python first.* At the start, plain Python computes one row in 6, spread over the picture: its speed
-  is known within a few percent, in a sixth of its time. The other steps then run, from NumPy to the GPU, and
+  is known within a few percent, in a sixth of its time. The strategies then run, from NumPy to the GPU, and
   compare with it: their speedups start with "≈". The full Python run comes last, and makes them exact.
 * *The computation only.* A time does not count the frames drawn meanwhile.
-* *The best of several runs.* Every step but plain Python runs twice at least, and again until half a second has
+* *The best of several runs.* Every strategy runs twice at least, and again until half a second has
   passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
   while it runs.
 * *A GPU that warms up.* A graphics card that was idle raises its speed after a second or so under load. So the
-  GPU step first computes pictures for 2 seconds, without timing them. Then it times them, until half a second
+  GPU strategy first computes pictures for 2 seconds, without timing them. Then it times them, until half a second
   brings no better time.
 * *A GPU kept busy.* The GPU computes the same pixels as the others, many times side by side before each wait:
   one small picture would time the wait, not the card.
 
-### What does the band under the cards do?
-It runs all the steps again, at one limit of your choice: a *play*. Each card then shows a second line, for that
+### What does the band under the tracks do?
+It runs all the strategies again, at one limit of your choice: a *play*. Each track then shows a second line, for that
 run. The benchmark's figures stay above it.
 
 * *The same picture for all.* In a play, Python computes as many iterations as the GPU. At 4096, it takes a while.
 * *No wait for the speedups.* Until Python finishes a play, the speedups compare with Python's speed in the
   benchmark, and start with "≈".
-* *Try 64.* The GPU's speed drops: its fixed costs take most of its time. The C++ gets faster: its card's text
+* *Try 64.* The GPU's speed drops: its fixed costs take most of its time. The C++ gets faster: its short note
   tells why.
 
 ### C++ computes, Python shows
@@ -169,7 +169,7 @@ In a browser, [Emscripten](https://emscripten.org) compiles the same file to Web
 
 ### And numba, Cython, mypyc?
 [numba](https://numba.pydata.org), [Cython](https://cython.org) and [mypyc](https://mypyc.readthedocs.io) turn
-Python-like code into machine code. On a loop like this one, numba and Cython can reach the speed of the C++ step.
+Python-like code into machine code. On a loop like this one, numba and Cython can reach the speed of the C++ strategy.
 
 They are not on this page:
 * numba compiles when the code runs, and it does not run in a browser.
@@ -181,7 +181,7 @@ Very little. The heavy loop is already C++. What Python adds is the glue: the ca
 calls to the C++.
 
 This holds while the heavy work stays in arrays, in NumPy or in C++. A Python loop over the pixels at each frame
-would be slow: the Plain Python step shows how slow.
+would be slow: the baseline, plain Python, shows how slow.
 """
 
 # ruff: noqa: E402  # the story comes first
@@ -315,7 +315,7 @@ def grid() -> tuple[float, float, float]:
 r"""::md Python
 > [!TIP]
 > If you can, keep [hot loops](https://en.wikipedia.org/wiki/Hot_spot_(computer_programming)) out of Python.
-> The next step shows the easiest way: NumPy.
+> The first strategy shows the easiest way: NumPy.
 
 *The picture fills in.* A `yield` after each row lets the window draw a frame.
 
@@ -339,12 +339,12 @@ def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
 
 
 r"""::md Python in short
-* *What it is.* Two plain Python loops: over the pixels, and over each pixel's iterations. Every other card
-  measures its speedup against this one.
+* *What it is.* Two plain Python loops: over the pixels, and over each pixel's iterations. It is the baseline:
+  every strategy measures its speedup against it.
 * *Why it is slow.* The interpreter runs each instruction in several steps: it reads it, checks the types, and
   makes a new object for each number. Unlike JavaScript, it has no JIT compiler.
 * *Where Python shines.* Python is readable, and good at delegating heavy work to native libraries (e.g. NumPy,
-  PyTorch, Dear ImGui Bundle). The next cards show WAYS ways to do it.
+  PyTorch, Dear ImGui Bundle). The strategies show WAYS ways to do it.
 * *Can a Python GUI be fast?* Yes. Here, [Dear ImGui](https://github.com/ocornut/imgui) draws the page on your GPU.
   Python builds each frame in FRAME_MS ms: without
   [vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization), that's about FRAME_FPS FPS.
@@ -413,7 +413,7 @@ r"""::md Cpp
 
 ![[#Cpp#code]]
 
-The C++ takes the lead on all the cores: the next step.
+The C++ takes the lead on all the cores: the next strategy.
 
 *Try 64 in the band: the C++ gets faster.*
 * *A pixel is a chain.* Each iteration needs the result of the one before: a loop-carried dependency. The core does
@@ -453,7 +453,7 @@ r"""::md Cpp in short
   no interpreter, no objects. In a browser, it is WebAssembly, within 15% of its desktop speed.
 * *Its limit: one core, and a chain.* Each iteration needs the result of the one before, so the core waits. That
   is why it is only a few times faster than NumPy.
-* *Try 64 iterations, in the band under the cards.* This card gets faster: the core starts the next pixel while
+* *Try 64 iterations, in the band under the tracks.* This strategy gets faster: the core starts the next pixel while
   this one still computes.
 """
 
@@ -481,7 +481,7 @@ def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, 
 
 
 r"""::md Threads in short
-* *What it is.* The C++ of the previous card, on all the cores. The picture is cut into strips of rows, and each
+* *What it is.* The C++ strategy, on all the cores. The picture is cut into strips of rows, and each
   core fills some of them.
 * *Why it is faster.* The gain follows the cores, a little under their number: cores are not all equal, and
   sharing the work has a cost.
@@ -517,7 +517,7 @@ def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, 
 
 
 r"""::md Web Workers in short
-* *What it is.* The C++ of the previous card, on all the cores. The picture is cut into strips of rows, and each
+* *What it is.* The C++ strategy, on all the cores. The picture is cut into strips of rows, and each
   core fills some of them.
 * *Why it is faster.* The gain follows the cores, a little under their number: cores are not all equal, and
   sharing the work has a cost.
@@ -533,7 +533,7 @@ numbers at once.
 
 ![[mandel_kernel.cpp#Several pixels at once]]
 
-*The call.* The step of the previous card, with this function in place of the first one:
+*The call.* The call of C++ N threads, with this function in place of the first one:
 
 ![[#Max#code]]
 ::code
@@ -546,7 +546,7 @@ def max_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 
 
 r"""::md Max in short
-* *The core was waiting.* In the threads card, each core computes one pixel, a
+* *The core was waiting.* In C++ N threads, each core computes one pixel, a
   [chain of steps](https://en.algorithmica.org/hpc/pipelining/) where each waits for the one before. Much of the
   core sits idle.
 * *Fill the gaps.* This loop runs 4 or 8 neighbor pixels together, with
@@ -562,22 +562,22 @@ r"""::md Max in short
 r"""::md GPU
 > [!NOTE]
 > The shader computes in float32: WebGL has no 64-bit floats, and the desktop runs the same text. A few pixels
-> on the boundary differ from the other steps, and a deep zoom would need more precision.
+> on the boundary differ from the other strategies, and a deep zoom would need more precision.
 
 *How is it timed?*
-* A drawing call only queues the work, and returns at once. So the step reads one pixel back, which waits until the GPU
-  is done. The time includes that wait.
+* A drawing call only queues the work, and returns at once. So the strategy reads one pixel back, which waits until the
+  GPU is done. The time includes that wait.
 * Waiting costs about as much as one picture on a fast card, and one small picture leaves most of a GPU idle.
-  So the step draws many pictures side by side into one large texture, up to 64, then waits once, and divides.
+  So the strategy draws many pictures side by side into one large texture, up to 64, then waits once, and divides.
   Side by side, not one over the other: some GPUs skip a picture that the next one covers.
 * A browser's clock may tick every millisecond only, and a fast card draws 64 pictures in five of them. So a time
   is taken over a tenth of a second of such batches (`GPU_TIMING_SECONDS`).
 * A graphics card that was idle speeds up under load, after a second or so: its first pictures can take twice as
-  long as the next ones. So the step first computes pictures without timing them (`GPU_WARM_UP_SECONDS`). Then it
+  long as the next ones. So the strategy first computes pictures without timing them (`GPU_WARM_UP_SECONDS`). Then it
   goes on until half a second brings no better time (`GPU_MAX_SECONDS` at most), and keeps the best.
 
 *Why 4096 iterations in the benchmark?* A picture has fixed costs: the call, and the wait for the pixel. At 256
-iterations they take most of the time, and two GPUs look alike. Try it with the band under the cards: at a lower
+iterations they take most of the time, and two GPUs look alike. Try it with the band under the tracks: at a lower
 limit, the GPU's speed drops.
 
 ![[#GPU#code]]
@@ -606,7 +606,7 @@ r"""::md GPU in short
 * *Why it is fast.* A GPU has thousands of small cores. It runs the shader once per pixel, on many pixels at once.
 * *It shines on heavy work.* Sending the work and waiting for the answer cost the same, however much the GPU
   computes. At 4096 iterations, that cost is negligible. At 64, it takes most of the time.
-* *Try 64 iterations, in the band under the cards.* The GPU's speed multiplier drops: its fixed cost takes over.
+* *Try 64 iterations, in the band under the tracks.* The GPU's speed multiplier drops: its fixed cost takes over.
 """
 
 
@@ -640,7 +640,7 @@ r"""::md JavaScript in short
   to machine code while it runs. Here, it is as fast as the C++.
 * *Years of work.* Browsers have raced on JavaScript's speed since 2008. asm.js, then WebAssembly, came out of
   that race.
-* *Try it on battery.* Chrome's energy saver keeps the JIT in a slower tier: on a laptop, this card lost about 30%.
+* *Try it on battery.* Chrome's energy saver keeps the JIT in a slower tier: on a laptop, this strategy lost about 30%.
 """
 
 
