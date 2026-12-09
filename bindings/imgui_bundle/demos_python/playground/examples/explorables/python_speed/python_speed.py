@@ -48,16 +48,16 @@ interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can
 """
 
 r"""::md What's this
-WAYS ways to run one hot loop, from plain Python to the GPU. Each bar shows the speedup over plain Python, on a log
-scale.
+WAYS ways to run one hot loop, from plain Python to the GPU. Each track shows one strategy and its speedup over the
+baseline (plain Python), on a log scale.
 
 Choose a track to see how it works.
 """
 
 r"""::md Info in short
 * *A benchmark of your machine and your browser.* One simple but heavy task: drawing the
-  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). First in plain Python, then sped up with six
-  strategies, each on its own track. New to the set?
+  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). Seven strategies, one track each: plain Python
+  first, the baseline, then six ways to speed it up. New to the set?
   [Holly Krieger explains it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I).
 * *A Python program runs this page.* It runs in your browser, thanks to [Pyodide](https://pyodide.org) and
   [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). It starts each strategy and times it.
@@ -73,8 +73,8 @@ r"""::md Info in short
 
 r"""::md Info in short, in the app
 * *A benchmark of your machine.* One simple but heavy task: drawing the
-  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). First in plain Python, then sped up with five
-  strategies, each on its own track. New to the set?
+  [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). Six strategies, one track each: plain Python
+  first, the baseline, then five ways to speed it up. New to the set?
   [Holly Krieger explains it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I).
 * *A Python program runs this app.* It is built with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle),
   and also runs in a browser. It starts each strategy and times it.
@@ -131,7 +131,7 @@ r"""::md About
 ![[#Intro]]
 
 ### How are the speeds measured?
-* *The same pixels.* The baseline and every strategy compute the same 480 x 320 pixels.
+* *The same pixels.* Every strategy computes the same 480 x 320 pixels.
 * *Two limits.* Python and NumPy repeat a pixel's iteration 256 times at most: about 9 million iterations in all.
   The faster strategies go up to 4096: about 124 million. At 256, the GPU would finish in a fraction of a millisecond,
   too little to time well.
@@ -139,11 +139,11 @@ r"""::md About
   speed at both limits, so the faster strategies can be compared with it.
 * *One at a time.* The strategies run in turn, never at once: they would share the cores.
 * *A sample of Python first.* At the start, plain Python computes one row in 6, spread over the picture: its speed
-  is known within a few percent, in a sixth of its time. The strategies then run, from NumPy to the GPU, and
+  is known within a few percent, in a sixth of its time. The other strategies then run, from NumPy to the GPU, and
   compare with it: their speedups start with "≈". The full Python run comes last, and makes them exact.
 * *The computation only.* A time does not count the frames drawn meanwhile.
-* *The best of several runs.* Every strategy runs twice at least, and again until half a second has
-  passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
+* *The best of several runs.* Every strategy but plain Python runs twice at least, and again until half a second
+  has passed. It keeps its best time. The first run of compiled code can take twice as long: the browser optimizes it
   while it runs.
 * *A GPU that warms up.* A graphics card that was idle raises its speed after a second or so under load. So the
   GPU strategy first computes pictures for 2 seconds, without timing them. Then it times them, until half a second
@@ -358,11 +358,11 @@ def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
 
 r"""::md Python in short
 * *What it is.* Two plain Python loops: over the pixels, and over each pixel's iterations. It is the baseline:
-  every strategy measures its speedup against it.
+  every other strategy measures its speedup against it.
 * *Why it is slow.* The interpreter runs each instruction in several steps: it reads it, checks the types, and
   makes a new object for each number. In a browser, it has no JIT compiler, unlike JavaScript.
 * *Where Python shines.* Python is readable, and good at delegating heavy work to native libraries (e.g. NumPy,
-  PyTorch, Dear ImGui Bundle). The strategies show WAYS ways to do it.
+  PyTorch, Dear ImGui Bundle). The other strategies show WAYS ways to do it.
 """
 
 
