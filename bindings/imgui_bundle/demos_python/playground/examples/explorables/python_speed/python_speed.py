@@ -3720,7 +3720,8 @@ def main() -> None:
     params.app_window_params.window_geometry.size = (1600, 860)
     markdown = rich_md.MarkdownOptions()
     markdown.callbacks.on_wiki_link = open_page_link  # [[numpy|NumPy]] opens a strategy's page, in place
-    immapp.run(params, immapp.AddOnsParams(with_markdown_options=markdown, with_implot=True))
+    # with_markdown=True also tells the hosts that run gui() by themselves (the demo tour) to turn markdown on
+    immapp.run(params, immapp.AddOnsParams(with_markdown=True, with_markdown_options=markdown, with_implot=True))
 
 
 if __name__ == "__main__":
