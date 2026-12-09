@@ -628,11 +628,9 @@ r"""::md Web Workers in short
 # Its Compiler Explorer link holds today's mandel_kernel.cpp (ARM64 clang -O3, one pane): remake it after a change
 r"""::md Max
 *The C++ function.* `mandelbrot_lanes()`, the second function of `mandel_kernel.cpp`. Same arguments, same results as
-the first one, but it computes 4 or 8 neighboring pixels together:
+the first one, but it computes 4 or 8 neighboring pixels together.
 
-![[mandel_kernel.cpp#Several pixels at once]]
-
-*How to read it.*
+*What to look for.*
 * `for (int k = 0; k < N; ++k)` runs over the N pixels of a group. Their chains don't depend on each other, so the
   core works on one while it waits for another.
 * `x[k] = active ? new_x : x[k];` is a choice, not a branch: both values are computed, and an escaped pixel keeps
@@ -640,6 +638,8 @@ the first one, but it computes 4 or 8 neighboring pixels together:
   [SIMD](https://en.algorithmica.org/hpc/simd/) instructions: 2 doubles at once with NEON or WebAssembly, 4 with
   AVX2.
 * `if (!any_active)` ends the group when all its pixels have escaped.
+
+![[mandel_kernel.cpp#Several pixels at once]]
 
 *The call.* The call of C++ N threads, with this function in place of the first one:
 
