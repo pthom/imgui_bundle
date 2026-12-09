@@ -245,6 +245,7 @@ TITLE_FONT = 2.0  # the title's size, in multiples of the text's
 NARROW_TITLE_FONT = 1.5  # in a window too narrow for the title at this size: on two lines, at this size at most
 BADGE_EM = 1.25  # the diameter of the (i) of "What's this?", in em
 NOTE_EM = 24  # the width of a short note's card on a wide window, in em (a narrow one: the place's, less margins)
+INFO_NOTE_EM = 30  # and of the info note's card, which holds more
 NOTE_MARGIN_EM = 0.75  # around a short note's card on a narrow window, and above and below the tallest card, in em
 VEIL_ALPHA = 0.35  # the veil under a short note's card: black, this opaque
 GROW_SECONDS = 0.3  # a short note's card grows from its track in this long, and into a strategy's page
@@ -1801,12 +1802,13 @@ def short_note_content(note: ShortNote, max_height: float) -> None:
 
 
 def card_box(note: ShortNote, wide: bool) -> Box:
-    """The card's place: centered over the tracks on a wide window, NOTE_EM wide; across the place on a narrow one,
-    with a margin. Centered in the place's height, and never taller than it, less a margin."""
+    """The card's place: centered over the tracks on a wide window, NOTE_EM wide (the info note: INFO_NOTE_EM);
+    across the place on a narrow one, with a margin. Centered in the place's height, and never taller than it, less
+    a margin."""
     assert place_box is not None
     place, margin = place_box, em_size(NOTE_MARGIN_EM)
     if wide:
-        width = min(em_size(NOTE_EM), tracks_column[1] - tracks_column[0])
+        width = min(em_size(NOTE_EM if note.step is not None else INFO_NOTE_EM), tracks_column[1] - tracks_column[0])
         middle = (tracks_column[0] + tracks_column[1]) / 2
     else:
         width = place[1].x - place[0].x - 2 * margin
