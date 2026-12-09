@@ -2267,9 +2267,52 @@ class CodeView:
     editor: imgui_color_text_edit.TextEditor = field(default_factory=imgui_color_text_edit.TextEditor)
     file: str = ""  # the file in the editor ("": none yet)
     place: str = TOP_OF_FILE  # the place of the file that the visitor went to last: the editor does not follow it
+    shows_texts: bool = False  # the ::md texts in full, for every file: else, one line each
+    texts_shown_in_editor: bool = False  # as the editor's text was made
+    cursor_line: int = 0  # the editor's cursor line at the last frame: a tap moves it
 
 
 CODE = CodeView()
+# The files of the demo, by role, in the Code view's dropdown or its list (their roles: the text "Code view")
+FILE_GROUPS = [("The page", ["python_speed.py"]), ("The C++", ["mandel_kernel.cpp", "build_wasm.sh"]),
+               ("In a browser", ["mandel_loop.js", "speed_web_workers.py", "mandel_worker.js"]),
+               ("The GPU", ["speed_shader.py", "speed_webgl.py", "speed_opengl.py"]),
+               ("The shared runs", ["speed_runs.py"])]
+TEXT_BLOCK_START = re.compile(r'^r"""::md (.+)$')  # a ::md text, as this file writes it
+COMMENT_MARKS = {".py": "#", ".sh": "#", ".cpp": "//", ".js": "//"}
+FILES_MENU_MAX_PX = 430.0  # the file dropdown, open on a phone: it scrolls past this height
+
+
+@dataclass
+class ShownFile:
+    """A file as the editor shows it: with its ::md texts, or each of them folded into one comment line"""
+    text: str
+    texts: int  # how many ::md texts the file holds
+    folded_lines: dict[int, int]  # a folded text's line in the text shown, and the line where it starts in the file
+
+
+@cache
+def shown_file(name: str, shows_texts: bool) -> ShownFile:
+    """The file, its ::md texts each folded into one line `# [+] the text "Python", 30 lines` unless shown"""
+    lines = (read_source(str(HERE / name)) or "").splitlines()
+    starts = [k for k, line in enumerate(lines) if TEXT_BLOCK_START.match(line)]
+    if shows_texts or not starts:
+        return ShownFile("\n".join(lines), len(starts), {})
+    shown: list[str] = []
+    folded: dict[int, int] = {}
+    k = 0
+    while k < len(lines):
+        found = TEXT_BLOCK_START.match(lines[k])
+        if found is None:
+            shown.append(lines[k])
+            k += 1
+            continue
+        end = next((j for j in range(k + 1, len(lines)) if lines[j].strip() == '"""'), len(lines) - 1)
+        folded[len(shown)] = k
+        mark = COMMENT_MARKS.get(Path(name).suffix, "#")
+        shown.append(f'{mark} [+] the text "{found.group(1)}", {end - k - 1} lines')
+        k = end + 1
+    return ShownFile("\n".join(shown), len(starts), folded)
 
 
 @dataclass
@@ -2277,19 +2320,31 @@ class CodePlace:
     """A place to go to in a file: its name, the function or the class there ("": the name is one), and its line"""
     name: str
     definition: str
-    line: int  # from 0
+    line: int  # from 0, in the text shown
 
 
 @cache
-def code_places(name: str) -> list[CodePlace]:
-    """The places of a file. In this one: the steps' functions, named as their rows, then the LANDMARKS. In another
-    one: its functions and its classes, in order."""
-    lines = (read_source(str(HERE / name)) or "").splitlines()
+def code_places(name: str, shows_texts: bool) -> list[CodePlace]:
+    """The places of a file, in the text shown. In this one: the steps' functions, named as their rows, then the
+    LANDMARKS. In another one: its functions and its classes, in order."""
+    lines = shown_file(name, shows_texts).text.splitlines()
     definitions = {found.group(1): k for k, line in enumerate(lines) if (found := DEFINITION_LINE.match(line))}
     if name != Path(__file__).name:
         return [CodePlace(definition, "", line) for definition, line in definitions.items()]
     named = [(step.name, step.compute.__name__) for step in STEPS] + LANDMARKS
     return [CodePlace(title, definition, definitions[definition]) for title, definition in named]
+
+
+@cache
+def file_roles() -> dict[str, str]:
+    """Each file's role, from the list of the text "Code view": "[[a]] and [[b]]: their role" """
+    roles = {}
+    for line in section_text("Code view").splitlines():
+        if line.startswith("* ") and "]]: " in line:
+            role = line.rsplit("]]: ", 1)[1]
+            for name in re.findall(r"\[\[([^\]|]+)", line):
+                roles[name] = role[:1].upper() + role[1:]
+    return roles
 
 
 def code_place_choice(places: list[CodePlace]) -> int | None:
@@ -2309,49 +2364,141 @@ def code_place_choice(places: list[CodePlace]) -> int | None:
     return chosen
 
 
-def files_view(wide: bool) -> None:
-    """Code: the demo's files, one at a time, in an editor that fills the room. The page does not scroll: the editor
-    does. A dropdown chooses the file, another one a place in it. Above them: where else the code is, and what each
-    file holds (folded on a narrow window, where the editor needs the room)."""
-    rich_md.render(f"### The demo's code\n[On GitHub]({GITHUB_URL}) · [Edit and run it in the playground]"
-                   f"({PLAYGROUND_URL})")
-    opening, files = section_text("Code view").split("\n\n", 1)
-    rich_md.render(opening)
-    if wide or imgui.collapsing_header("What's in each file"):
-        rich_md.render(files)
+def file_item(name: str) -> bool:
+    """A file in the dropdown or the list: its name, its role under it, dimmed and wrapped. Returns whether it was
+    chosen."""
+    line, pad = imgui.get_text_line_height(), imgui.get_style().frame_padding
+    role, width = file_roles().get(name, ""), imgui.get_content_region_avail().x
+    role_height = imgui.calc_text_size(role, wrap_width=width).y
+    top_left = imgui.get_cursor_screen_pos()
+    chosen = imgui.selectable(f"##file {name}", name == NAV.file, 0, ImVec2(0, line + role_height + pad.y))[0]
+    draw = imgui.get_window_draw_list()
+    draw.add_text(top_left, imgui.get_color_u32(imgui.Col_.text), name)
+    draw.add_text(imgui.get_font(), imgui.get_font_size(), top_left + ImVec2(0, line),
+                  imgui.get_color_u32(imgui.Col_.text_disabled), role, width)
+    return chosen
+
+
+def files_by_role() -> None:
+    """The demo's files, under their groups: a click on one shows it"""
+    for group, names in FILE_GROUPS:
+        present = [name for name in names if name in SOURCES]
+        if present:
+            imgui.separator_text(group)
+        for name in present:
+            if file_item(name):
+                NAV.file = name
+
+
+def link_chip(top_left: ImVec2, label: str, url: str) -> float:
+    """A small framed link at top_left: a web address, opened as the page's other links are (the browser's tap
+    handler). Returns its width."""
+    pad = imgui.get_style().frame_padding
+    size = imgui.calc_text_size(label) + pad * 2
+    imgui.get_window_draw_list().add_rect_filled(top_left, top_left + size, imgui.get_color_u32(imgui.Col_.button),
+                                                 em_size(0.3))
+    imgui.set_cursor_screen_pos(top_left + pad)
+    rich_md.render_text_as_link(label, url)
+    return size.x
+
+
+def code_header() -> None:
+    """The Code view's title, its links at the right, and one sentence about the files"""
+    arrow = icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE
+    chips = [(f"GitHub {arrow}", GITHUB_URL), (f"Playground {arrow}", PLAYGROUND_URL)]
+    style = imgui.get_style()
+    chips_width = sum(imgui.calc_text_size(label).x + 2 * style.frame_padding.x for label, _ in chips)
+    chips_width += style.item_spacing.x * (len(chips) - 1)
+    line_top = imgui.get_cursor_screen_pos()
+    imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
+    imgui.text("The demo's code")
+    imgui.pop_font()
+    title_right, after_title = imgui.get_item_rect_max().x, imgui.get_cursor_screen_pos()
+    # At the title's right, where they fit beside it; under it otherwise
+    x = imgui.get_window_pos().x + imgui.get_window_width() - style.window_padding.x - chips_width
+    top = line_top.y if title_right + 2 * style.item_spacing.x <= x else after_title.y
+    for label, url in chips:
+        x += link_chip(ImVec2(x, top), label, url) + style.item_spacing.x
+    chips_bottom = top + imgui.get_frame_height() + style.item_spacing.y
+    imgui.set_cursor_screen_pos(ImVec2(after_title.x, max(after_title.y, chips_bottom)))
     if not IN_BROWSER:
         imgui.push_font(None, em_size(0.8))
         dimmed_text(str(HERE))
         imgui.pop_font()
+    imgui.push_text_wrap_pos(0.0)
+    dimmed_text(" ".join(section_text("Code view").split("\n\n", 1)[0].split()))
+    imgui.pop_text_wrap_pos()
+
+
+def files_view(wide: bool) -> None:
+    """Code: the demo's files, one at a time, in an editor that fills the room. The page does not scroll: the editor
+    does. On a phone, a dropdown chooses the file; on a wide window, a list at the editor's left. Another dropdown
+    chooses a place in it. The ::md texts show folded, one line each, until the switch or a tap on one shows them."""
+    code_header()
+    if wide:
+        imgui.begin_child("files", ImVec2(em_size(20), 0))
+        files_by_role()
+        imgui.end_child()
+        imgui.same_line()
+        imgui.begin_group()
     editor, jump_to = CODE.editor, None
     with imgui_kit.flow("code choices"):
+        if not wide:
+            imgui_kit.flow_next()
+            width = min(imgui.get_content_region_avail().x, em_size(13))
+            imgui.set_next_item_width(width)
+            room = imgui.get_content_region_avail().x
+            imgui.set_next_window_size_constraints(ImVec2(room, 0), ImVec2(room, FILES_MENU_MAX_PX))
+            if imgui.begin_combo("##file", NAV.file):
+                files_by_role()
+                imgui.end_combo()
         imgui_kit.flow_next()
-        imgui.set_next_item_width(em_size(13))
-        if imgui.begin_combo("##file", NAV.file):
-            for name in SOURCES:
-                if imgui.selectable(name, name == NAV.file)[0]:
-                    NAV.file = name
-            imgui.end_combo()
+        jump_to = code_place_choice(code_places(NAV.file, CODE.shows_texts))
         imgui_kit.flow_next()
-        jump_to = code_place_choice(code_places(NAV.file))
-    if CODE.file != NAV.file:
-        opens_first = not CODE.file
-        editor.set_text(read_source(str(HERE / NAV.file)) or "")
-        language = imgui_color_text_edit.TextEditor.lookup_language_by_extension(Path(NAV.file).suffix)
-        editor.set_language(language)
-        editor.set_read_only_enabled(True)
-        editor.set_show_whitespaces_enabled(False)
-        editor.set_palette(imgui_color_text_edit.TextEditor.get_dark_palette())
-        CODE.file, CODE.place = NAV.file, TOP_OF_FILE
+        texts = shown_file(NAV.file, True).texts
+        imgui.begin_disabled(texts == 0)
+        _, CODE.shows_texts = imgui.checkbox(f"Show the texts ({texts})###show the texts", CODE.shows_texts)
+        imgui.end_disabled()
+        if texts and not CODE.shows_texts:
+            imgui_kit.flow_next()
+            imgui.align_text_to_frame_padding()
+            imgui.text_disabled("line numbers: as shown here")
+    shown = shown_file(NAV.file, CODE.shows_texts)
+    if CODE.file != NAV.file or CODE.texts_shown_in_editor != CODE.shows_texts:
+        opens_first, new_file = not CODE.file, CODE.file != NAV.file
+        editor.set_text(shown.text)
+        if new_file:
+            language = imgui_color_text_edit.TextEditor.lookup_language_by_extension(Path(NAV.file).suffix)
+            editor.set_language(language)
+            editor.set_read_only_enabled(True)
+            editor.set_show_whitespaces_enabled(False)
+            editor.set_palette(imgui_color_text_edit.TextEditor.get_dark_palette())
+            CODE.place = TOP_OF_FILE
+        CODE.file, CODE.texts_shown_in_editor, CODE.cursor_line = NAV.file, CODE.shows_texts, 0
+        places = {place.name: place.line for place in code_places(NAV.file, CODE.shows_texts)}
         if opens_first and NAV.file == Path(__file__).name:  # at its first opening, the view shows the baseline's code
-            baseline = code_places(NAV.file)[0]
-            CODE.place, jump_to = baseline.name, baseline.line
+            CODE.place = code_places(NAV.file, CODE.shows_texts)[0].name
+        jump_to = jump_to if jump_to is not None else places.get(CODE.place, 0)
     if jump_to is not None:
         editor.scroll_to_line(jump_to, imgui_color_text_edit.TextEditor.Scroll.align_top)
     code_font = rich_md.get_code_font()  # monospace: the editor lays out its text in columns
     imgui.push_font(code_font.font, code_font.size)
     editor.render("##code", ImVec2(0, imgui.get_content_region_avail().y))
+    over_text = editor.is_mouse_pos_over_text_area(imgui.get_mouse_pos())
+    if over_text and editor.get_doc_pos_at_mouse_pos(imgui.get_mouse_pos()).line in shown.folded_lines:
+        imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
     imgui.pop_font()
+    cursor_line = editor.get_main_cursor_position().line
+    if cursor_line != CODE.cursor_line and cursor_line in shown.folded_lines:  # a tap on a folded text: it shows
+        CODE.shows_texts = True
+        CODE.place = TOP_OF_FILE
+        editor.set_text(shown_file(NAV.file, True).text)
+        CODE.texts_shown_in_editor = True
+        editor.scroll_to_line(shown.folded_lines[cursor_line], imgui_color_text_edit.TextEditor.Scroll.align_top)
+        cursor_line = 0
+    CODE.cursor_line = cursor_line
+    if wide:
+        imgui.end_group()
 
 
 def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
