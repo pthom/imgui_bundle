@@ -1,4 +1,4 @@
-"""Web Workers for python_speed.py, in a browser: the C++ on all the cores.
+"""Web Workers for python_speed.py, in a browser: C++ N threads and C++ tuned, on all the cores.
 
 In a browser, Python has one thread. But the page can start Web Workers, one per core but one: each one runs
 mandel_worker.js, which loads the same C++ compiled as a standalone WebAssembly module, and computes bands of rows.

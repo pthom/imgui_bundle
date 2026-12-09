@@ -127,6 +127,19 @@ r"""::md Rotor monitor
 spectra
 """
 
+r"""::md Code view
+One Python program runs the page. The other files are what it hands the loop to.
+
+* [[python_speed.py]]: the page itself: its interface, the seven strategies, their timing, and all its texts.
+* [[mandel_kernel.cpp]]: the C++ of C++, C++ N threads and C++ tuned.
+* [[build_wasm.sh]]: compiles that C++ to WebAssembly, for the browser.
+* [[mandel_loop.js]]: the JavaScript strategy (in a browser only).
+* [[speed_web_workers.py]] and [[mandel_worker.js]]: the C++ on all the cores, in Web Workers (in a browser only).
+* [[speed_shader.py]]: the GPU strategy's shader.
+* [[speed_webgl.py]] and [[speed_opengl.py]]: run that shader, with WebGL in a browser, with OpenGL on the desktop.
+* [[speed_runs.py]]: the shared runs: sending yours, listing the others.
+"""
+
 r"""::md About
 ![[#Intro]]
 
@@ -1314,9 +1327,14 @@ def address_of(place: int, step: int | None) -> str:
 
 def open_page_link(name: str) -> None:
     """A link to a page in a text, a wikilink: [[numpy|NumPy]] opens that strategy's page here, [[compare|Compare]]
-    a view. (Not a markdown link: a callback of ours for those would take from the web links the browser's own tap
-    handler, without which Safari blocks their new tab.)"""
+    a view, [[mandel_kernel.cpp]] that file in Code. (Not a markdown link: a callback of ours for those would take
+    from the web links the browser's own tap handler, without which Safari blocks their new tab.)"""
     global SHORT_NOTE
+    if name in SOURCES:
+        NAV.file = name
+        if NAV.place != CODE_PLACE:
+            NAV.go(CODE_PLACE)
+        return
     asked = place_named(name)
     if asked is not None:
         SHORT_NOTE = None  # a card's link: the page takes the card's place
@@ -2291,11 +2309,16 @@ def code_place_choice(places: list[CodePlace]) -> int | None:
     return chosen
 
 
-def files_view() -> None:
+def files_view(wide: bool) -> None:
     """Code: the demo's files, one at a time, in an editor that fills the room. The page does not scroll: the editor
-    does. A dropdown chooses the file, another one a place in it. Above them: where else the code is."""
+    does. A dropdown chooses the file, another one a place in it. Above them: where else the code is, and what each
+    file holds (folded on a narrow window, where the editor needs the room)."""
     rich_md.render(f"### The demo's code\n[On GitHub]({GITHUB_URL}) · [Edit and run it in the playground]"
                    f"({PLAYGROUND_URL})")
+    opening, files = section_text("Code view").split("\n\n", 1)
+    rich_md.render(opening)
+    if wide or imgui.collapsing_header("What's in each file"):
+        rich_md.render(files)
     if not IN_BROWSER:
         imgui.push_font(None, em_size(0.8))
         dimmed_text(str(HERE))
@@ -3378,7 +3401,7 @@ def place_content(wide: bool) -> None:
     elif NAV.place == COMPARE_PLACE:
         runs_view(wide)
     elif NAV.place == CODE_PLACE:
-        files_view()
+        files_view(wide)
     else:
         about_page(wide)
 

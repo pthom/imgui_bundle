@@ -1,4 +1,4 @@
-"""The GPU step's shader for python_speed.py: the same loop as the other steps, for one pixel.
+"""The GPU strategy's shader for python_speed.py: the same loop as the other strategies, for one pixel.
 
 WebGL in a browser (speed_webgl.py) and OpenGL on the desktop (speed_opengl.py) compile the same text: only its
 first lines differ, which name the version of GLSL.
