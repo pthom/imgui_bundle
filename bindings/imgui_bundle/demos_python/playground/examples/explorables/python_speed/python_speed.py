@@ -3395,11 +3395,18 @@ def text_column(str_id: str) -> Iterator[None]:
         imgui.end_child()
 
 
+def language_if_known(name: str) -> immapp.snippets.SnippetLanguage:
+    """A language's highlighting, or plain text for a language this imgui-bundle does not highlight (1.93.101 and
+    older: neither JavaScript nor shell scripts)"""
+    languages = immapp.snippets.SnippetLanguage
+    return languages[name] if name in languages.__members__ else languages.plain_text
+
+
 # The highlighting of code, by a code block's language ("```javascript") or a file's suffix ("js")
 SNIPPET_LANGUAGES = {"python": immapp.snippets.SnippetLanguage.python, "py": immapp.snippets.SnippetLanguage.python,
                      "cpp": immapp.snippets.SnippetLanguage.cpp, "glsl": immapp.snippets.SnippetLanguage.glsl,
-                     "javascript": immapp.snippets.SnippetLanguage.javascript,
-                     "js": immapp.snippets.SnippetLanguage.javascript, "sh": immapp.snippets.SnippetLanguage.shell}
+                     "javascript": language_if_known("javascript"), "js": language_if_known("javascript"),
+                     "sh": language_if_known("shell")}
 step_files_shown: dict[int, str] = {}  # per step: the file of its own that its page shows ("": its first one)
 
 
