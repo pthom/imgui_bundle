@@ -135,7 +135,7 @@ One Python program runs the page. The other files are what it hands the loop to.
 * [[build_wasm.sh]]: Compiles that C++ to WebAssembly.
 * [[mandel_loop.js]]: The JavaScript strategy.
 * [[speed_web_workers.py]]: Starts one Web Worker per core but one, and hands them strips of the picture.
-* [[mandel_worker.js]]: What each Web Worker runs: the C++, on its strips.
+* [[mandel_worker.js]]: What each Web Worker runs.
 * [[speed_shader.py]]: The GPU strategy's shader.
 * [[speed_webgl.py]]: Runs the shader with WebGL.
 * [[speed_opengl.py]]: Runs the shader with OpenGL.
