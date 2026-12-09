@@ -48,7 +48,8 @@ interface is [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). You can
 """
 
 r"""::md What's this
-WAYS ways to run one hot loop, from plain Python to the GPU. Bars on a log scale.
+WAYS ways to run one hot loop, from plain Python to the GPU. Each bar shows the speedup over plain Python, on a log
+scale.
 
 Choose a track to see how it works.
 """
@@ -1555,7 +1556,7 @@ def rows_header(width: float) -> None:
     ways = {5: "Six", 6: "Seven"}.get(len(STEPS) - 1, str(len(STEPS)))
     what, call = section_text("What's this").replace("WAYS", ways).strip().split("\n\n")
     imgui.push_font(None, em_size(0.85))
-    imgui.text_wrapped(what)
+    imgui.text_wrapped(" ".join(what.split()))  # the source's lines, wrapped again at the header's width
     imgui.pop_font()
     # The call: at the text's size, in the bold font (the arrow is in the regular one, with the icons)
     imgui.text(icons_fontawesome_6.ICON_FA_ARROW_DOWN)
