@@ -354,7 +354,7 @@ r"""::md Python in short
 * *What it is.* Two plain Python loops: over the pixels, and over each pixel's iterations. It is the baseline:
   every strategy measures its speedup against it.
 * *Why it is slow.* The interpreter runs each instruction in several steps: it reads it, checks the types, and
-  makes a new object for each number. Unlike JavaScript, it has no JIT compiler.
+  makes a new object for each number. In a browser, it has no JIT compiler, unlike JavaScript.
 * *Where Python shines.* Python is readable, and good at delegating heavy work to native libraries (e.g. NumPy,
   PyTorch, Dear ImGui Bundle). The strategies show WAYS ways to do it.
 """
