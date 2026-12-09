@@ -1864,26 +1864,25 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
     buttons_height = row_height + 2 * style.item_spacing.y + style.window_padding.y
     text_height = max(max_height - imgui.get_cursor_pos_y() - buttons_height, imgui.get_frame_height())
     imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(imgui.FLT_MAX, text_height))
-    imgui.begin_child("note text", ImVec2(0, 0), imgui.ChildFlags_.auto_resize_y)
-    if i is not None:
-        lack = step_lack(STEPS[i])
-        speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
-        imgui.push_font(None, em_size(1.6))
-        imgui.text(lack.in_short if lack else speedup)
-        imgui.pop_font()
-        under = lack.reason if lack else speed
-        multiplier_width = imgui.get_item_rect_size().x + imgui.get_style().item_spacing.x
-        room_beside = imgui.get_content_region_avail().x - multiplier_width
-        if imgui.calc_text_size(under).x <= room_beside:  # beside the multiplier, or under it in a narrow card
-            imgui.same_line()
-            imgui.align_text_to_frame_padding()
-        imgui.push_text_wrap_pos(0.0)
-        imgui.text_disabled(under)
-        imgui.pop_text_wrap_pos()
-    imgui.spacing()
-    render_points(points)
-    more_below = imgui.get_scroll_y() < imgui.get_scroll_max_y() - 1
-    imgui.end_child()
+    with scrolling_area_keeping_its_width("note text", ImVec2(0, 0), imgui.ChildFlags_.auto_resize_y):
+        if i is not None:
+            lack = step_lack(STEPS[i])
+            speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
+            imgui.push_font(None, em_size(1.6))
+            imgui.text(lack.in_short if lack else speedup)
+            imgui.pop_font()
+            under = lack.reason if lack else speed
+            multiplier_width = imgui.get_item_rect_size().x + imgui.get_style().item_spacing.x
+            room_beside = imgui.get_content_region_avail().x - multiplier_width
+            if imgui.calc_text_size(under).x <= room_beside:  # beside the multiplier, or under it in a narrow card
+                imgui.same_line()
+                imgui.align_text_to_frame_padding()
+            imgui.push_text_wrap_pos(0.0)
+            imgui.text_disabled(under)
+            imgui.pop_text_wrap_pos()
+        imgui.spacing()
+        render_points(points)
+        more_below = imgui.get_scroll_y() < imgui.get_scroll_max_y() - 1
     if more_below:  # a thin line over the buttons, while the text goes on under them
         left, bottom = imgui.get_item_rect_min().x, imgui.get_item_rect_max().y
         imgui.get_window_draw_list().add_line(ImVec2(left, bottom), ImVec2(imgui.get_item_rect_max().x, bottom),
@@ -2855,6 +2854,30 @@ def step_text(section: str) -> list[tuple[bool, str]]:
     return parts
 
 
+overflowed_at_last_frame: dict[int, bool] = {}  # per scrolling area (its ImGui id): was its content taller than it?
+SCROLLBAR_COLORS = (imgui.Col_.scrollbar_bg, imgui.Col_.scrollbar_grab, imgui.Col_.scrollbar_grab_hovered,
+                    imgui.Col_.scrollbar_grab_active)
+
+
+@contextmanager
+def scrolling_area_keeping_its_width(str_id: str, size: ImVec2, child_flags: int = 0) -> Iterator[None]:
+    """A child window that scrolls, with its scrollbar's room always kept (empty while nothing overflows). Its width
+    never changes, so a text that wraps cannot make the scrollbar come and go at each frame."""
+    area_id = imgui.get_id(str_id)
+    overflowed = overflowed_at_last_frame.get(area_id, False)
+    if not overflowed:
+        for color in SCROLLBAR_COLORS:
+            imgui.push_style_color(color, ImVec4(0, 0, 0, 0))
+    imgui.begin_child(str_id, size, child_flags, imgui.WindowFlags_.always_vertical_scrollbar)
+    if not overflowed:
+        imgui.pop_style_color(len(SCROLLBAR_COLORS))
+    try:
+        yield
+    finally:
+        overflowed_at_last_frame[area_id] = imgui.get_scroll_max_y() > 0
+        imgui.end_child()
+
+
 def center_next(width: float) -> None:
     """The next item, `width` wide, centered in the room left on its line"""
     imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + max(0.0, (imgui.get_content_region_avail().x - width) / 2))
@@ -3025,23 +3048,20 @@ def about_page(wide: bool) -> None:
     if wide:
         gap = em_size(3)
         text_width = min(em_size(PROSE_EM) + imgui.get_style().scrollbar_size, imgui.get_content_region_avail().x / 2)
-        imgui.begin_child("about text", ImVec2(text_width, 0))
-        with text_column("text", centered=False):
+        with scrolling_area_keeping_its_width("about text", ImVec2(text_width, 0)):
+            with text_column("text", centered=False):
+                about_opening()
+                imgui.dummy(ImVec2(0, em_size(1)))
+                about_text()
+        imgui.same_line(0, gap)
+        with scrolling_area_keeping_its_width("more like this", ImVec2(0, 0)):
+            more_like_this(min(em_size(PROSE_EM), imgui.get_content_region_avail().x))
+    else:
+        with scrolling_area_keeping_its_width("about", ImVec2(0, 0)):
             about_opening()
+            more_like_this(imgui.get_content_region_avail().x)
             imgui.dummy(ImVec2(0, em_size(1)))
             about_text()
-        imgui.end_child()
-        imgui.same_line(0, gap)
-        imgui.begin_child("more like this")
-        more_like_this(min(em_size(PROSE_EM), imgui.get_content_region_avail().x))
-        imgui.end_child()
-    else:
-        imgui.begin_child("about")
-        about_opening()
-        more_like_this(imgui.get_content_region_avail().x)
-        imgui.dummy(ImVec2(0, em_size(1)))
-        about_text()
-        imgui.end_child()
 
 
 def step_reading(i: int) -> None:
@@ -3051,13 +3071,12 @@ def step_reading(i: int) -> None:
         return  # the bar's button was clicked: the cards show at the next frame
     if NAV.just_opened:
         imgui.set_next_window_scroll((0, 0))
-    imgui.begin_child(f"step page {i}")
-    page_width = min(em_size(STEP_PAGE_EM), imgui.get_content_region_avail().x)
-    center_next(page_width)
-    imgui.begin_child("page column", ImVec2(page_width, 0), imgui.ChildFlags_.auto_resize_y)
-    step_page(i)
-    imgui.end_child()
-    imgui.end_child()
+    with scrolling_area_keeping_its_width(f"step page {i}", ImVec2(0, 0)):
+        page_width = min(em_size(STEP_PAGE_EM), imgui.get_content_region_avail().x)
+        center_next(page_width)
+        imgui.begin_child("page column", ImVec2(page_width, 0), imgui.ChildFlags_.auto_resize_y)
+        step_page(i)
+        imgui.end_child()
 
 
 def home(wide: bool) -> None:
@@ -3073,11 +3092,10 @@ def home(wide: bool) -> None:
         imgui.push_style_color(imgui.Col_.child_bg, ground(SHEET_CONTRAST))
         imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
         flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.borders
-        imgui.begin_child("comparison", ImVec2(0, 0), flags)
-        imgui.pop_style_var()
-        imgui.pop_style_color()
-        runs_view(wide)
-        imgui.end_child()
+        with scrolling_area_keeping_its_width("comparison", ImVec2(0, 0), flags):
+            imgui.pop_style_var()
+            imgui.pop_style_color()
+            runs_view(wide)
 
 
 def place_content(wide: bool) -> None:
@@ -3133,19 +3151,22 @@ def gui() -> None:
         imgui.set_next_window_scroll((0, 0))
     if NAV.place != BENCHMARK_PLACE or (OPENING is not None and OPENING.shown() == 1):
         OPENING = None  # another place, or the page has faded in
-    imgui.begin_child(f"place {NAV.place}", ImVec2(0, height))  # a place keeps its own scroll
-    place_box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
-    fading = OPENING is not None and NAV.step == OPENING.step
-    if fading:
-        assert OPENING is not None
-        imgui.push_style_var(imgui.StyleVar_.alpha, OPENING.shown())
-        hello_imgui.request_refresh()
-    place_content(wide)
-    if fading:
-        imgui.pop_style_var()
-    elif OPENING is not None:
-        growing_row(OPENING)
-    imgui.end_child()
+    # A place keeps its own scroll. A strategy's page, About and Code fill it with areas that scroll by themselves:
+    # it keeps no room for a scrollbar of its own
+    scrolls_inside = NAV.step is not None or NAV.place in (ABOUT_PLACE, CODE_PLACE)
+    area = imgui_ctx.begin_child if scrolls_inside else scrolling_area_keeping_its_width
+    with area(f"place {NAV.place}", ImVec2(0, height)):
+        place_box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
+        fading = OPENING is not None and NAV.step == OPENING.step
+        if fading:
+            assert OPENING is not None
+            imgui.push_style_var(imgui.StyleVar_.alpha, OPENING.shown())
+            hello_imgui.request_refresh()
+        place_content(wide)
+        if fading:
+            imgui.pop_style_var()
+        elif OPENING is not None:
+            growing_row(OPENING)
     if not wide:
         nav_bar(page)
     NAV.just_opened = False
