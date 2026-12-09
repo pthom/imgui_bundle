@@ -660,7 +660,8 @@ the first one, but it computes 4 or 8 neighboring pixels together.
 
 ![[mandel_kernel.cpp#Several pixels at once]]
 
-*The call.* The call of C++ N threads, with this function in place of the first one:
+##### **The call**
+It is the call of C++ N threads, with this function in place of the first one:
 
 ![[#Max#code]]
 
@@ -784,8 +785,8 @@ typed arrays, and Python copies them into its NumPy arrays. The time includes th
 
 ![[#JavaScript#code]]
 
-*Each browser has its own JIT:* V8 in Chrome, SpiderMonkey in Firefox, JavaScriptCore in Safari. Try this page in
-another browser.
+##### **Each browser has its own JIT**
+Chrome has V8, Firefox SpiderMonkey, and Safari JavaScriptCore. Try this page in another browser.
 ::code
 """
 def javascript_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
