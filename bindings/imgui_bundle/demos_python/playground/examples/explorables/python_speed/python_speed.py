@@ -93,7 +93,10 @@ r"""::md Welcome
 Python is the glue. It draws this page, starts each strategy and times it. Only the loop over the pixels changes
 hands, from the interpreter to your GPU.
 
-Run it on your desktop: `uvx mandelbench`.
+Run it on your desktop:
+```bash
+uvx mandelbench
+```
 
 ##### What the first runs told us
 * **Firefox runs this Python about three times slower than Safari**, on the same machine. Each browser has its own
@@ -2975,7 +2978,7 @@ def reading_bar(name: str) -> None:
     imgui.pop_style_color()
 
 
-DESKTOP_COMMAND_LINE = "Run it on your desktop: `uvx mandelbench`."  # in About's opening, in a browser only
+DESKTOP_COMMAND = "Run it on your desktop:\n```bash\nuvx mandelbench\n```\n\n"  # About's opening, in a browser only
 
 
 def about_opening() -> None:
@@ -2990,7 +2993,7 @@ def about_opening() -> None:
     imgui.spacing()
     welcome = section_text("Welcome")
     if not IN_BROWSER:  # the desktop app is there already
-        welcome = welcome.replace(f"{DESKTOP_COMMAND_LINE}\n\n", "")
+        welcome = welcome.replace(DESKTOP_COMMAND, "")
     rich_md.render(welcome)
 
 
