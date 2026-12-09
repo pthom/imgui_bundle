@@ -2308,10 +2308,19 @@ def shown_file(name: str, shows_texts: bool) -> ShownFile:
             k += 1
             continue
         end = next((j for j in range(k + 1, len(lines)) if lines[j].strip() == '"""'), len(lines) - 1)
+        blank_before = bool(shown) and not shown[-1].strip()
+        while shown and not shown[-1].strip():  # one blank line before it, whatever the file has
+            shown.pop()
+        if blank_before:
+            shown.append("")
         folded[len(shown)] = k
         mark = COMMENT_MARKS.get(Path(name).suffix, "#")
         shown.append(f'{mark} [+] the text "{found.group(1)}", {end - k - 1} lines')
         k = end + 1
+        if k < len(lines) and not lines[k].strip():  # and one after it
+            shown.append("")
+            while k < len(lines) and not lines[k].strip():
+                k += 1
     return ShownFile("\n".join(shown), len(starts), folded)
 
 
@@ -2459,7 +2468,7 @@ def files_view(wide: bool) -> None:
         imgui.begin_disabled(texts == 0)
         _, CODE.shows_texts = imgui.checkbox(f"Show the texts ({texts})###show the texts", CODE.shows_texts)
         imgui.end_disabled()
-        if texts and not CODE.shows_texts:
+        if texts and not CODE.shows_texts and wide:  # on a phone, a row less above the editor
             imgui_kit.flow_next()
             imgui.align_text_to_frame_padding()
             imgui.text_disabled("line numbers: as shown here")
