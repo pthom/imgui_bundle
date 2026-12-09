@@ -1092,12 +1092,32 @@ class Navigation:
     file: str = SOURCES[0]  # the file that Code shows
     just_opened: bool = False  # it changed since the last frame: the page shows from its top
     in_history: bool = False  # a place and a page go into the browser's history: its Back button returns to them
+    card_in_history: bool = False  # the history's last entry is an open card's: Back closes the card
+    pops_to_ignore: int = 0  # the page's own steps back in the history (a card closed in the page): nothing to show
 
     def go(self, place: int, step: int | None = None) -> None:
+        """To a place, or a step's page, into the history: in place of an open card's entry, which it closes"""
         self.show(place, step)
         if self.in_history:
             from js import window  # type: ignore[import-not-found]
-            window.history.pushState(f"{place} {step}", "")
+            add = window.history.replaceState if self.card_in_history else window.history.pushState
+            add(f"{place} {step}", "")
+            self.card_in_history = False
+
+    def card_opened(self) -> None:
+        """A card opens: an entry in the history, which Back pops to close it, and not to leave the page"""
+        if self.in_history:
+            from js import window  # type: ignore[import-not-found]
+            window.history.pushState(f"{self.place} {self.step} card", "")
+            self.card_in_history = True
+
+    def card_closed(self) -> None:
+        """A card closed in the page (Close, its ×, the veil, Esc): its entry leaves the history"""
+        if self.card_in_history:
+            from js import window  # type: ignore[import-not-found]
+            self.card_in_history = False
+            self.pops_to_ignore += 1
+            window.history.back()
 
     def show(self, place: int, step: int | None = None) -> None:
         self.place, self.step, self.just_opened = place, step, True
@@ -1117,10 +1137,18 @@ def follow_browser_history() -> None:
 
     def went_back_or_forward(event: Any) -> None:
         global OPENING
-        place, step = str(event.state or f"{BENCHMARK_PLACE} None").split()
+        hello_imgui.request_refresh()
+        if NAV.pops_to_ignore:  # the page stepped back itself, for a card closed in the page
+            NAV.pops_to_ignore -= 1
+            return
+        if NAV.card_in_history:  # Back, while a card was open: it closes, and the page stays
+            NAV.card_in_history = False
+            close_short_note(from_history=True)
+            OPENING = None  # a card on its way to its strategy's page stops there
+            return
+        place, step = str(event.state or f"{BENCHMARK_PLACE} None").split()[:2]  # a card's entry: its place
         NAV.show(int(place), None if step == "None" else int(step))
         OPENING = None  # a row on its way to its page stops there
-        hello_imgui.request_refresh()
 
     window.history.replaceState(f"{BENCHMARK_PLACE} None", "")  # the page's first entry: the benchmark
     window.addEventListener("popstate", create_proxy(went_back_or_forward))
@@ -1524,6 +1552,7 @@ def show_short_note(step: int | None, anchor: Box) -> None:
     if hello_imgui.prefers_reduced_motion():
         since -= GROW_SECONDS + FADE_SECONDS  # grown and faded in already
     SHORT_NOTE = ShortNote(step, anchor, since)
+    NAV.card_opened()
 
 
 def open_step(i: int, row: Box) -> None:
@@ -1703,10 +1732,13 @@ SHORT_NOTE: ShortNote | None = None  # None: no short note shows
 tracks_column: tuple[float, float] = (0.0, 0.0)  # where the tracks are, at the last frame: their left and their right
 
 
-def close_short_note() -> None:
-    """The ×, Esc, or a tap on the veil: the card closes, at once with reduced motion"""
+def close_short_note(from_history: bool = False) -> None:
+    """Close, the ×, Esc, a tap on the veil, or the browser's Back (from_history): the card closes, at once with
+    reduced motion. Closed in the page, its entry leaves the browser's history."""
     global SHORT_NOTE
     if SHORT_NOTE is not None:
+        if not from_history:
+            NAV.card_closed()
         if hello_imgui.prefers_reduced_motion():
             SHORT_NOTE = None
         else:
