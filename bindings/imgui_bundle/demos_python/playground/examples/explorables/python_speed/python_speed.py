@@ -2925,12 +2925,12 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
             implot.plot_scatter("You", np.array(own_xs), np.array(own_ys), you_spec)
         implot.end_plot()
     if own_speeds is None:
-        dimmed_text("Each line runs from the slowest run of a step to its fastest, on a log scale. Your mark comes "
+        dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. Your mark comes "
                     "with your run.")
     elif shares:
         imgui.text_wrapped(f"Over these {len(shares)} steps, you are faster than {round(sum(shares) / len(shares))}% of "
                            "the other runs, on average.")
-        dimmed_text("Each line runs from the slowest run of a step to its fastest, on a log scale. At its right: the "
+        dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. At its right: the "
                     "share of the other runs that you beat, and your speed.")
     else:
         dimmed_text("No other run to compare with yet.")
@@ -3193,7 +3193,7 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
                 speed_cell(at, edges[step + 1] - edges[step] - 2 * margin, number, share, SPEED_UNITS_IN_TABLE[step])
     imgui.end_child()
     imgui.pop_style_var()
-    dimmed_text("Bars: linear, per column (the longest is the column's fastest run).")
+    dimmed_text("Each bar is to scale within its column: the longest is the column's fastest run.")
 
 
 runs_shown_kept: dict[tuple[Any, ...], tuple[list[speed_runs.Run], list[speed_runs.Run]]] = {}  # by list and filters
