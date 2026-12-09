@@ -478,7 +478,8 @@ r"""::md Cpp
 > [!TIP]
 > The C++ stays small: a few dozen lines, no library, no interface. It fills two arrays, and Python does the rest.
 
-*The C++ file.* The same two loops as in plain Python:
+*The C++ function.* The same two loops as plain Python, in `mandel_kernel.cpp`. C++ has complex numbers, but this
+loop writes z as x and y, and compares |z| with 16 without a square root: the fewest operations per iteration.
 
 ![[mandel_kernel.cpp#One pixel at a time]]
 
@@ -486,28 +487,28 @@ r"""::md Cpp
 
 ![[#Cpp#code]]
 
-The C++ takes the lead on all the cores: the next strategy.
+*The compilation.* At its first run, the demo compiles the file with `c++`, or with MSVC on Windows. In a browser,
+`build_wasm.sh` compiled it beforehand.
 
-*Try 64 in the band: the C++ gets faster.*
+![[#Compile]]
+
+*A real project* would use [pybind11](https://github.com/pybind/pybind11) or
+[nanobind](https://nanobind.readthedocs.io) for a typed API.
+
+*Why 64 iterations are faster.* Try 64 in the band under the tracks: the C++ gets faster.
 * *A pixel is a chain.* Each iteration needs the result of the one before: a loop-carried dependency. The core does
   them one at a time, though it could run several operations per clock tick.
 * *A core runs ahead.* It looks at the next few hundred instructions, and runs those that are ready:
   [out-of-order execution](https://en.wikipedia.org/wiki/Out-of-order_execution). To look past the end of a pixel,
-  it guesses how the loop's test will turn out:
-  [branch prediction](https://en.wikipedia.org/wiki/Branch_predictor).
+  it guesses how the loop's test will turn out: [branch prediction](https://en.wikipedia.org/wiki/Branch_predictor).
+  Together, they make [speculative execution](https://en.wikipedia.org/wiki/Speculative_execution).
 * *Two pixels are independent.* With 64 iterations per pixel, the core reaches the next pixel while this one still
   computes: two chains advance at once. With 4096, it finds only the same pixel ahead, and it waits.
 
 This is [instruction-level parallelism](https://en.wikipedia.org/wiki/Instruction-level_parallelism). NumPy, the
 threads and the GPU feed on the same thing: independent pixels.
 
-*The compilation.* At its first run, the demo compiles the file with `c++`, or with MSVC on Windows. In a
-browser, `build_wasm.sh` compiled it beforehand.
-
-![[#Compile]]
-
-*A real project* would use [pybind11](https://github.com/pybind/pybind11) or
-[nanobind](https://nanobind.readthedocs.io) for a typed API.
+*Next:* [[threads|C++ N threads]] runs the same function on all your CPU's cores.
 ::code
 """
 def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
