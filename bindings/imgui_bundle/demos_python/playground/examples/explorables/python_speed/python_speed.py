@@ -458,8 +458,9 @@ def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 r"""::md Cpp in short
 * *What it is.* The same two loops, in a small C++ function, compiled once before it runs. Python calls it like
   any function (via [`ctypes`](https://docs.python.org/3/library/ctypes.html)).
-* *Why it is fast.* The compiler turns the loop into machine code, and keeps a pixel's numbers in the processor:
-  no interpreter, no objects. In a browser, it is WebAssembly, within 15% of its desktop speed.
+* *Why it is fast.* The compiler turns the loop into machine code, which works on plain numbers in the processor's
+  registers: no interpreter, no objects. In a browser, the C++ is compiled to [WebAssembly](https://webassembly.org),
+  which runs at near native speed: within 15% of the desktop.
 * *Its limit: one core, and a chain.* Each iteration needs the result of the one before, so the core waits. That
   is why it is only a few times faster than NumPy.
 * *Try 64 iterations, in the band under the tracks.* This strategy gets faster: the core starts the next pixel while
