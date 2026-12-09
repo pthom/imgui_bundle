@@ -54,24 +54,27 @@ Choose a track to see how it works.
 """
 
 r"""::md Info in short
-* *A benchmark of your machine and your browser.* One simple but heavy task, drawing the
+* *A benchmark of your machine and your browser.* One simple but heavy task: drawing the
   [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
-  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)): in plain Python first, then sped up six ways.
+  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)). First in plain Python, then sped up six ways, one track
+  each.
 * *A Python program runs this page.* It runs in your browser, thanks to [Pyodide](https://pyodide.org) and
   [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle). It starts each strategy and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to JavaScript, to C++ compiled to WebAssembly, to Web
   Workers for all the cores, or to the GPU through WebGL.
-* *Are the numbers fair?* Each engine runs the loop as it would for a plain web page. Python only starts it and
+* *Are the numbers fair?* Each strategy runs the loop as it would for a plain web page. Python only starts it and
   waits for the answer.
-
-This page: each frame built in FRAME_MS ms by Python, about FRAME_FPS FPS without
-[vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization).
+* *Can a Python GUI be fast?* Yes. [Dear ImGui](https://github.com/ocornut/imgui) draws this page on your GPU.
+  Python builds each frame in FRAME_MS ms, so it could reach FRAME_FPS FPS without
+  [vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization).
+  *The benchmark is running: the page may stutter until it ends.*
 """
 
 r"""::md Info in short, in the app
-* *A benchmark of your machine.* One simple but heavy task, drawing the
+* *A benchmark of your machine.* One simple but heavy task: drawing the
   [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set)
-  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)): in plain Python first, then sped up five ways.
+  ([a video](https://www.youtube.com/watch?v=NGMRB4O922I)). First in plain Python, then sped up five ways, one track
+  each.
 * *A Python program runs this app.* It is built with [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle),
   and also runs in a browser. It starts each strategy and times it.
 * *Only the loop changes hands.* Python hands it to NumPy, to C++ through `ctypes`, to Python threads for all the
@@ -79,9 +82,10 @@ r"""::md Info in short, in the app
 * *Do threads help Python?* Multithreading in pure Python does not speed up CPU-bound tasks (see the
   [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock)). However, native code called by
   Python can use multithreading at full speed (see the track "C++ N threads").
-
-This app: each frame built in FRAME_MS ms by Python, about FRAME_FPS FPS without
-[vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization).
+* *Can a Python GUI be fast?* Yes. [Dear ImGui](https://github.com/ocornut/imgui) draws this app on your GPU.
+  Python builds each frame in FRAME_MS ms, so it could reach FRAME_FPS FPS without
+  [vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization).
+  *The benchmark is running: the page may stutter until it ends.*
 """
 
 r"""::md Welcome
@@ -352,9 +356,6 @@ r"""::md Python in short
   makes a new object for each number. Unlike JavaScript, it has no JIT compiler.
 * *Where Python shines.* Python is readable, and good at delegating heavy work to native libraries (e.g. NumPy,
   PyTorch, Dear ImGui Bundle). The strategies show WAYS ways to do it.
-* *Can a Python GUI be fast?* Yes. Here, [Dear ImGui](https://github.com/ocornut/imgui) draws the page on your GPU.
-  Python builds each frame in FRAME_MS ms: without
-  [vsync](https://en.wikipedia.org/wiki/Screen_tearing#Vertical_synchronization), that's about FRAME_FPS FPS.
 """
 
 
@@ -1740,14 +1741,21 @@ def render_points(markdown: str) -> None:
         rich_md.render(rest)
 
 
+STUTTER_LINE = "*The benchmark is running: the page may stutter until it ends.*"  # in the info note's last point
+
+
 def info_note() -> tuple[str, str]:
-    """ "What's this?" in short: its title, and its points, then the time of a frame. A browser and the desktop app
-    each have their note."""
+    """ "What's this?" in short: its title, and its points, the last one with the time of a frame. A browser and the
+    desktop app each have their note. While a race computes, the note ends with STUTTER_LINE, on a line of its own."""
     if IN_BROWSER:
-        return "What is this page?", with_frame_time(section_text("Info in short"))
-    threads_row = next(step.name for step in STEPS if step.section == "Threads")  # with this machine's count
-    note = section_text("Info in short, in the app").replace("C++ N threads", threads_row)
-    return "What is this app?", with_frame_time(note)
+        note = section_text("Info in short")
+    else:
+        threads_row = next(step.name for step in STEPS if step.section == "Threads")  # with this machine's count
+        note = section_text("Info in short, in the app").replace("C++ N threads", threads_row)
+    note = note.replace(f"\n  {STUTTER_LINE}", "")
+    if current_race().is_computing():
+        note += f"\n\n{STUTTER_LINE}"
+    return "What's this?", with_frame_time(note)
 
 
 def short_note_content(note: ShortNote, max_height: float) -> None:
@@ -1776,7 +1784,8 @@ def short_note_content(note: ShortNote, max_height: float) -> None:
         imgui.text(lack.in_short if lack else speedup)
         imgui.pop_font()
         under = lack.reason if lack else speed
-        room_beside = imgui.get_content_region_avail().x - imgui.get_item_rect_size().x - imgui.get_style().item_spacing.x
+        multiplier_width = imgui.get_item_rect_size().x + imgui.get_style().item_spacing.x
+        room_beside = imgui.get_content_region_avail().x - multiplier_width
         if imgui.calc_text_size(under).x <= room_beside:  # beside the multiplier, or under it in a narrow card
             imgui.same_line()
             imgui.align_text_to_frame_padding()
@@ -2949,10 +2958,8 @@ def place_content(wide: bool) -> None:
 
 
 def shows_frame_time() -> bool:
-    """A text in view gives the time Python takes to build a frame: the info note, the baseline's note or page, or
-    About"""
-    note_shows_it = SHORT_NOTE is not None and SHORT_NOTE.step in (None, PYTHON)
-    return note_shows_it or NAV.step == PYTHON or NAV.place == ABOUT_PLACE
+    """A text in view gives the time Python takes to build a frame: the info note, or About"""
+    return (SHORT_NOTE is not None and SHORT_NOTE.step is None) or NAV.place == ABOUT_PLACE
 
 
 def keep_frames_coming(idling: hello_imgui.FpsIdling) -> None:
