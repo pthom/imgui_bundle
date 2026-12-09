@@ -620,8 +620,8 @@ r"""::md GPU in short
   The picture stays on the GPU: the page shows the shader's texture.
 * *Why it is fast.* A GPU has thousands of small cores. It runs the shader once per pixel, on many pixels at once.
 * *It shines on heavy work.* Sending the work and waiting for the answer cost the same, however much the GPU
-  computes. At 4096 iterations, that cost is negligible. At 64, it takes most of the time.
-* *Try 64 iterations, in the band under the tracks.* The GPU's speed multiplier drops: its fixed cost takes over.
+  computes. At 4096 iterations, that cost is negligible. Try 64 in the band under the tracks: that cost takes most of
+  the time, and the GPU's speed multiplier drops.
 """
 
 
