@@ -561,13 +561,16 @@ r"""::md Max in short
 * *The simple loop wastes CPU cycles.* Each iteration needs the result of the one before. So the core
   [waits a few cycles](https://en.algorithmica.org/hpc/pipelining/) for each result, when it could start several
   operations per cycle.
-* *Fill the gaps.* This loop runs 4 or 8 neighbor pixels together, with
-  [no branch](https://en.algorithmica.org/hpc/pipelining/branchless/) per pixel: an escaped pixel just stops
-  counting. The core interleaves their chains, and the compiler can pack them into
-  [SIMD](https://en.algorithmica.org/hpc/simd/) instructions.
+* *Several pixels at once.* This loop computes 4 or 8 neighboring pixels together. Their chains don't depend on each
+  other, so the core fills its waits with the other pixels' work. The compiler can also pack them into
+  [SIMD](https://en.algorithmica.org/hpc/simd/) instructions: one instruction, several pixels.
+* *No branch per pixel.* An escaped pixel just stops counting, with
+  [no test that jumps](https://en.algorithmica.org/hpc/pipelining/branchless/). This keeps the loop simple enough for
+  the compiler to optimize.
 * *1.5 to 3.7 times faster.* It uses the same cores and the same math. The processor and the compiler decide where in
   that range.
-* *The price.* A group runs until its last pixel escapes, and the loop is harder to read.
+* *The price.* A group runs until its last pixel escapes: the pixels that escaped earlier keep computing for nothing.
+  And the code is a bit harder to read.
 """
 
 
