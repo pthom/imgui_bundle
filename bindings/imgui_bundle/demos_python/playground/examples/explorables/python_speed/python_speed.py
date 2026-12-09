@@ -530,8 +530,9 @@ r"""::md Web Workers in short
   core fills some of them.
 * *Why it is faster.* The gain follows the cores, a little under their number: cores are not all equal, and
   sharing the work has a cost.
-* *In a browser: [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API).* Python has one
-  thread there. Each worker is a thread with its own memory and its own copy of the C++. It answers by messages.
+* *In a browser: Web Workers.* Python has one thread there. Each
+  [Web Worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API) is a thread with its own memory
+  and its own copy of the C++. It answers by messages.
 * *Try other browsers.* A browser may hide your number of cores, showing fewer than your machine actually has.
 """
 
@@ -562,7 +563,7 @@ r"""::md Max in short
   [no branch](https://en.algorithmica.org/hpc/pipelining/branchless/) per pixel: an escaped pixel just stops
   counting. The core interleaves their chains, and the compiler can pack them into
   [SIMD](https://en.algorithmica.org/hpc/simd/) instructions.
-* *1.5 to 3.7 times faster*, with the same cores and the same math. The processor and the compiler decide where in
+* *1.5 to 3.7 times faster.* It uses the same cores and the same math. The processor and the compiler decide where in
   that range.
 * *The price.* A group runs until its last pixel escapes, and the loop is harder to read.
 """
