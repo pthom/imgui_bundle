@@ -1564,8 +1564,11 @@ def step_rows(look: RowLook, width: float, height: float) -> None:
     """The steps' rows, in a room of this height: it scrolls where they do not fit"""
     imgui.begin_child("rows", ImVec2(width, height))
     imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, em_size(ROW_GAP_EM)))
+    # Whole pixels, and one less than the room (or the room a scroll bar leaves): the frames' right side, a line on
+    # the room's edge, would be cut at some widths
+    row_width = math.floor(imgui.get_content_region_avail().x) - 1
     for i in range(len(STEPS)):
-        step_row(i, look, width)
+        step_row(i, look, row_width)
     imgui.pop_style_var()
     imgui.end_child()
 
