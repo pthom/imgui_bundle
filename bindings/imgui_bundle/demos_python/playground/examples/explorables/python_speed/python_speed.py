@@ -54,6 +54,12 @@ baseline (plain Python), on a log scale.
 Choose a track to see how it works.
 """
 
+r"""::md What's this, on a phone
+WAYS ways to run one hot loop, from plain Python to the GPU, on a log scale.
+
+Choose a track to see how it works.
+"""
+
 r"""::md Info in short
 * *A benchmark of your machine and your browser.* One simple but heavy task: drawing the
   [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set). Seven strategies, one track each: plain Python
@@ -297,6 +303,13 @@ ROW_MAX_EM = 9  # and at most: on a tall window, the pictures stay small beside 
 ROW_PICTURE_SHARE = 0.3  # a row's picture takes this share of its width at most
 ROW_GAIN_FONT = 1.6  # a row's gain over plain Python, in multiples of the text's (less in a low row)
 ROW_BAR_EM = 0.32  # the thickness of a row's bar, in em
+# A phone whose place is shorter than this, in em, shows the compact page, so that all the tracks fit: a smaller
+# title, "What's this?" in one sentence, and each track on one line. Below it, the tracks get their own scroll.
+COMPACT_BELOW_EM = 40
+COMPACT_TITLE_SHARE = 0.8  # the compact page's title, as a share of the title's size
+COMPACT_ROW_EM = 2.4  # a compact track's height, at least, in em
+COMPACT_GAP_PX = 4.0  # between two compact tracks, in pixels
+FADE_PX = 46.0  # where the tracks scroll: the fade over the edge that hides some of them, in pixels
 STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em at most
 STEP_PICTURE_SHARE = 0.45  # and as a share of the page's width at most: its figures stand beside it
 FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
@@ -1578,8 +1591,9 @@ def nav_rail(page: Box) -> None:
                                               imgui.get_color_u32(imgui.Col_.border))
 
 
-def title() -> None:
-    """The title and the subtitle. A window too narrow for the title in a large font shows it on two lines."""
+def title(compact: bool) -> None:
+    """The title and the subtitle. A window too narrow for the title in a large font shows it on two lines. The
+    compact page has it smaller."""
     room = imgui.get_content_region_avail().x
 
     def fit(text: str) -> float:  # the font that fills the room with this text, in multiples of the text's font
@@ -1587,7 +1601,7 @@ def title() -> None:
 
     on_one_line = fit(TITLE) >= NARROW_TITLE_FONT
     lines = [TITLE] if on_one_line else TITLE_LINES
-    largest = TITLE_FONT if on_one_line else NARROW_TITLE_FONT
+    largest = (TITLE_FONT if on_one_line else NARROW_TITLE_FONT) * (COMPACT_TITLE_SHARE if compact else 1.0)
     imgui.push_font(None, imgui.get_font_size() * min([largest] + [fit(line) for line in lines]))
     for line in lines:
         imgui.text(line)
@@ -1663,6 +1677,8 @@ class RowLook:
     picture_width: float
     gain_font: float  # in pixels
     gain_width: float  # the gains' column, at the right of a row
+    gap: float  # between two rows, in pixels
+    compact: bool  # each row on one line: its name and its speed, then its bar
 
     def track(self, left: float, width: float) -> tuple[float, float]:
         """In a row at this left and of this width: where its texts and its bar start, and where they end"""
@@ -1670,17 +1686,24 @@ class RowLook:
         return left + 2 * pad + self.picture_width, left + width - 2 * pad - self.gain_width
 
 
-def row_look(width: float, height: float) -> RowLook:
-    """The rows' look, for all of them to fit in this room: as high as it allows, from ROW_MIN_EM to ROW_MAX_EM"""
-    gap, pad = em_size(ROW_GAP_EM), em_size(ROW_PAD_EM)
-    row_height = float(np.clip((height - gap * (len(STEPS) - 1)) / len(STEPS), em_size(ROW_MIN_EM),
-                               em_size(ROW_MAX_EM)))
+def row_look(width: float, height: float, compact: bool) -> RowLook:
+    """The rows' look, for all of them to fit in this room: as high as it allows, from ROW_MIN_EM to ROW_MAX_EM.
+    Compact: from COMPACT_ROW_EM to ROW_MIN_EM, and where even these do not fit, the last row in view is cut at its
+    middle: a half row reads as "more below"."""
+    pad, n = em_size(ROW_PAD_EM), len(STEPS)
+    gap = COMPACT_GAP_PX if compact else em_size(ROW_GAP_EM)
+    lowest, highest = (em_size(COMPACT_ROW_EM), em_size(ROW_MIN_EM)) if compact else (em_size(ROW_MIN_EM),
+                                                                                       em_size(ROW_MAX_EM))
+    row_height = float(np.clip((height - gap * (n - 1)) / n, lowest, highest))
+    if compact and n * row_height + (n - 1) * gap > height:
+        in_view = max(1, math.floor((height + gap) / (lowest + gap) - 0.5))  # whole rows, then a half one
+        row_height = (height - in_view * gap) / (in_view + 0.5)
     picture_width = min((row_height - 2 * pad) * WIDTH / HEIGHT, ROW_PICTURE_SHARE * width)
     font = min(em_size(ROW_GAIN_FONT), 0.45 * row_height)
     imgui.push_font(None, font)
     gain_width = imgui.calc_text_size(f"{ROUGHLY}{count_text(88_800)}x").x
     imgui.pop_font()
-    return RowLook(row_height, picture_width, font, gain_width)
+    return RowLook(row_height, picture_width, font, gain_width, gap, compact)
 
 
 def text_width(text: str, font_size: float) -> float:
@@ -1736,12 +1759,23 @@ def step_row(i: int, look: RowLook, width: float) -> None:
     line = lack.reason if lack else play_text(PLAY, i) if PLAY is not None else speed
     left, right = look.track(top_left.x, width)
     name_font, line_font, bar, gap = em_size(1.0), em_size(0.85), em_size(ROW_BAR_EM), em_size(0.3)
-    texts_top = top_left.y + (look.height - (name_font + line_font + 2 * gap + bar)) / 2
     ink, faint_ink = imgui.get_color_u32(imgui.Col_.text, alpha), imgui.get_color_u32(imgui.Col_.text_disabled, alpha)
-    text_at(ImVec2(left, texts_top), name_font, ink, fitting_in_font(step.name, right - left, name_font))
-    line_top = texts_top + name_font + gap
-    text_at(ImVec2(left, line_top), line_font, faint_ink, fitting_in_font(line, right - left, line_font))
-    bar_top, bar_bottom = line_top + line_font + gap, line_top + line_font + gap + bar
+    if look.compact:  # the name and the speed on one line, the speed smaller: "NumPy  117 M/s"
+        line_font = em_size(0.8)
+        texts_top = top_left.y + (look.height - (name_font + gap + bar)) / 2
+        name = fitting_in_font(step.name, right - left, name_font)
+        text_at(ImVec2(left, texts_top), name_font, ink, name)
+        line_left = left + text_width(name, name_font) + em_size(0.5)
+        line_text = fitting_in_font(line.replace(" iterations/s", "/s"), right - line_left, line_font)
+        text_at(ImVec2(line_left, texts_top + 0.8 * (name_font - line_font)), line_font, faint_ink, line_text)
+        bar_top = texts_top + name_font + gap
+    else:
+        texts_top = top_left.y + (look.height - (name_font + line_font + 2 * gap + bar)) / 2
+        text_at(ImVec2(left, texts_top), name_font, ink, fitting_in_font(step.name, right - left, name_font))
+        line_top = texts_top + name_font + gap
+        text_at(ImVec2(left, line_top), line_font, faint_ink, fitting_in_font(line, right - left, line_font))
+        bar_top = line_top + line_font + gap
+    bar_bottom = bar_top + bar
     track = imgui.get_color_u32(imgui.Col_.text, 0.12)
     draw.add_rect_filled(ImVec2(left, bar_top), ImVec2(right, bar_bottom), track, bar / 2)
     speed_now = BENCHMARK.speed(i)
@@ -1802,9 +1836,9 @@ def growing_row(opening: Opening) -> None:
     hello_imgui.request_refresh()  # its frames follow each other at once: no idling meanwhile
 
 
-def rows_header(width: float) -> None:
-    """Above the tracks: "What's this?" and its (i), what the tracks show, and the call to choose one, under an arrow
-    that points down to them. A tap on it shows the info note."""
+def rows_header(width: float, compact: bool) -> None:
+    """Above the tracks: "What's this?" and its (i), what the tracks show (in one sentence on the compact page), and
+    the call to choose one, under an arrow that points down to them. A tap on it shows the info note."""
     imgui.push_style_color(imgui.Col_.child_bg, hex_color(ACCENT_SOFT))
     imgui.push_style_color(imgui.Col_.border, ACCENT)
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
@@ -1817,7 +1851,8 @@ def rows_header(width: float) -> None:
         imgui.spring(1)
         info_mark()
     ways = {5: "Six", 6: "Seven"}.get(len(STEPS) - 1, str(len(STEPS)))
-    what, call = section_text("What's this").replace("WAYS", ways).strip().split("\n\n")
+    section = "What's this, on a phone" if compact else "What's this"
+    what, call = section_text(section).replace("WAYS", ways).strip().split("\n\n")
     imgui.push_font(None, em_size(0.85))
     imgui.text_wrapped(" ".join(what.split()))  # the source's lines, wrapped again at the header's width
     imgui.pop_font()
@@ -1851,15 +1886,26 @@ def gains_axis(look: RowLook, width: float) -> None:
 
 
 def step_rows(look: RowLook, width: float, height: float) -> None:
-    """The steps' rows, in a room of this height: it scrolls where they do not fit"""
+    """The steps' rows, in a room of this height: it scrolls where they do not fit, with a fade over the edge that
+    hides some of them (the bottom one, then the top one once scrolled to the end)"""
     imgui.begin_child("rows", ImVec2(width, height))
-    imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, em_size(ROW_GAP_EM)))
+    imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, look.gap))
     # Whole pixels, and one less than the room (or the room a scroll bar leaves): the frames' right side, a line on
     # the room's edge, would be cut at some widths
     row_width = math.floor(imgui.get_content_region_avail().x) - 1
     for i in range(len(STEPS)):
         step_row(i, look, row_width)
     imgui.pop_style_var()
+    if imgui.get_scroll_max_y() > 0:
+        at_end = imgui.get_scroll_y() >= imgui.get_scroll_max_y() - 1
+        top, bottom = imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()
+        ground = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+        clear, full = imgui.get_color_u32(ImVec4(ground.x, ground.y, ground.z, 0.0)), imgui.get_color_u32(ground)
+        draw = imgui.get_window_draw_list()
+        if at_end:
+            draw.add_rect_filled_multi_color(top, ImVec2(bottom.x, top.y + FADE_PX), full, full, clear, clear)
+        else:
+            draw.add_rect_filled_multi_color(ImVec2(top.x, bottom.y - FADE_PX), bottom, clear, clear, full, full)
     imgui.end_child()
 
 
@@ -2187,11 +2233,18 @@ def short_note(wide: bool) -> None:
     imgui.end()
 
 
-def band(width: float) -> None:
-    """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again"""
+def band(width: float, compact: bool) -> None:
+    """The band under the cards: the benchmark, or a play at one of the limits of iterations, and Run again. The
+    compact page has it on one line, without "Iterations", its paddings tighter."""
     global PLAY
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    if compact:
+        style = imgui.get_style()
+        imgui.push_style_var(imgui.StyleVar_.frame_padding, ImVec2(0.6 * style.frame_padding.x, style.frame_padding.y))
+        imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0.5 * style.item_spacing.x, style.item_spacing.y))
+        imgui.push_style_var(imgui.StyleVar_.window_padding,
+                             ImVec2(0.6 * style.window_padding.x, style.window_padding.y))
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
     if imgui.begin_child("band", ImVec2(width, 0), flags):
         with imgui_kit.flow("band"):
@@ -2200,7 +2253,7 @@ def band(width: float) -> None:
             first_line = (imgui.calc_text_size("Benchmark").x + 2 * style.frame_padding.x + style.item_spacing.x
                           + imgui.calc_text_size("Iterations").x + style.item_spacing.x
                           + imgui_kit.segmented_switch_width(labels))
-            with_label = first_line <= imgui.get_content_region_avail().x
+            with_label = first_line <= imgui.get_content_region_avail().x and not compact  # compact: one row
 
             imgui_kit.flow_next()  # the benchmark: in the accent color while the cards show it alone
             if PLAY is None:
@@ -2231,26 +2284,27 @@ def band(width: float) -> None:
                 current_race().start()
             imgui.set_item_tooltip("Run again")
     imgui.end_child()
-    imgui.pop_style_var()
+    imgui.pop_style_var(4 if compact else 1)
     imgui.pop_style_color()
 
 
-def race(width: float, height: float) -> None:
-    """"What's this?", the steps' rows under their scale, and the band at the bottom of this room"""
+def race(width: float, height: float, compact: bool) -> None:
+    """"What's this?", the steps' rows under their scale, and the band at the bottom of this room. Compact: as the
+    compact page shows them, for all the rows to fit (COMPACT_BELOW_EM)."""
     global band_height, tracks_column
     imgui.begin_group()
     top_left, spacing = imgui.get_cursor_screen_pos(), imgui.get_style().item_spacing.y
     tracks_column = (top_left.x, top_left.x + width)
-    rows_header(width)
+    rows_header(width, compact)
     axis_height = em_size(0.75) + spacing
     room = height - (imgui.get_cursor_screen_pos().y - top_left.y) - axis_height - band_height - 2 * spacing
-    look = row_look(width, room)
+    look = row_look(width, room, compact)
     gains_axis(look, width)
-    rows_height = len(STEPS) * look.height + (len(STEPS) - 1) * em_size(ROW_GAP_EM)
+    rows_height = len(STEPS) * look.height + (len(STEPS) - 1) * look.gap
     step_rows(look, width, max(min(room, rows_height), look.height))
     band_top = max(imgui.get_cursor_screen_pos().y, top_left.y + height - band_height)
     imgui.set_cursor_screen_pos(ImVec2(top_left.x, band_top))
-    band(width)
+    band(width, compact)
     band_height = imgui.get_item_rect_size().y
     imgui.end_group()
 
@@ -3578,9 +3632,10 @@ def step_reading(i: int, wide: bool) -> None:
 def home(wide: bool) -> None:
     """The title, the steps' rows with their band and, on a wide window, the comparison with other machines beside
     them. The rows and the band fit in the window. Over them, the short note of a tapped row."""
-    title()
+    compact = not wide and imgui.get_content_region_avail().y < em_size(COMPACT_BELOW_EM)
+    title(compact)
     available = imgui.get_content_region_avail()
-    race(available.x * ROWS_SHARE if wide else available.x, available.y)
+    race(available.x * ROWS_SHARE if wide else available.x, available.y, compact)
     short_note(wide)
     if wide:
         imgui.same_line()
