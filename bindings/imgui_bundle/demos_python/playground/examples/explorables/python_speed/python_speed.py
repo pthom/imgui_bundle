@@ -552,7 +552,7 @@ a thread that finishes takes the next strip, and they all end at about the same 
 """
 def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
     """The same C++ on all the cores: each thread fills bands of rows.
-    lanes: with the C++ function that computes 8 pixels together (the step "C++, at its max")"""
+    lanes: with the C++ function that computes 8 pixels together (the step "C++ tuned")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * NB_THREADS + 1).astype(int).tolist()  # 4 bands per thread: slow ones get shared
     fill = KERNEL.mandelbrot_lanes if lanes else KERNEL.mandelbrot
@@ -598,7 +598,7 @@ with 14.
 """
 def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
     """In a browser: the same C++ in Web Workers (speed_web_workers.py). The bands come back between two frames.
-    lanes: with the C++ function that computes 8 pixels together (the step "C++, at its max")"""
+    lanes: with the C++ function that computes 8 pixels together (the step "C++ tuned")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * WORKERS.size + 1).astype(int).tolist()  # 4 bands per worker
     bands = list(zip(rows[:-1], rows[1:], strict=True))
