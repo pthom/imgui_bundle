@@ -334,11 +334,27 @@ def grid() -> tuple[float, float, float]:
 r"""::md Python
 > [!TIP]
 > If you can, keep [hot loops](https://en.wikipedia.org/wiki/Hot_spot_(computer_programming)) out of Python.
-> The first strategy shows the easiest way: NumPy.
+> The second strategy shows the easiest way: [[numpy|NumPy]].
 
-*The picture fills in.* A `yield` after each row lets the window draw a frame.
+*Plain, standard Python.* No library, no compiler, no trick: the loop below runs as written, on CPython. In a browser,
+Pyodide runs that same CPython (compiled to WebAssembly).
+
+*It reads like the math.* `z = z * z + c` is the formula itself, written with Python's built-in complex numbers. That
+is why it is the baseline: the clearest version, against which the other strategies are measured.
 
 ![[#Python#code]]
+
+*Why it is slow.* Each `z * z` creates a new complex object. Each `+`, each `abs()`, each comparison goes through the
+interpreter: it reads the instruction, checks the types of its operands, then dispatches the operation. A compiled
+loop does the same work in a few machine instructions, on numbers held in registers.
+
+*Single-threaded.* In standard Python, more threads would not help: the
+[GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock) lets only one thread run Python
+instructions at a time. Since Python 3.13, the
+[free-threaded](https://docs.python.org/3/howto/free-threading-python.html) build allows multiple threads to run Python
+code concurrently.
+
+*The interface remains responsive.* A `yield` lets the picture refresh after each row.
 ::code
 """
 def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
