@@ -463,8 +463,9 @@ r"""::md Cpp in short
   which runs at near native speed: within 15% of the desktop.
 * *Its limit: one core, and a chain.* Each iteration needs the result of the one before, so the core waits. That
   is why it is only a few times faster than NumPy.
-* *Try 64 iterations, in the band under the tracks.* This strategy gets faster: the core starts the next pixel while
-  this one still computes.
+* *Try 64 iterations, in the band under the tracks.* This strategy gets faster: thanks to
+  [speculative execution](https://en.wikipedia.org/wiki/Speculative_execution), the CPU core starts the next pixel
+  while this one still computes.
 """
 
 
