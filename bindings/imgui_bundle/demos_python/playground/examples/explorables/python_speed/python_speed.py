@@ -61,9 +61,11 @@ Choose a track to see how it works.
 """
 
 r"""::md The band in short
-* *A play.* It runs every strategy again, at the limit of iterations you choose.
-* *During it.* Each track's line under its name shows the play's figures ("at 256: 12x, 120 M iter/s"), while the big
-  multiplier stays the benchmark's. At 64 the GPU's speed drops, and the C++ gets faster.
+* *Run them all again.* Choose a limit: every strategy runs again, up to that many iterations per
+  pixel. "Benchmark" brings back the benchmark's own limits.
+* *The big numbers stay.* During a play, the line under each name shows the play's figures, e.g. "at 256: 12x".
+  The big multiplier stays the benchmark's.
+* *Try 64.* The GPU's speed drops: its fixed costs take over. The C++ gets faster: its short note tells why.
 """
 
 r"""::md Info in short
@@ -2156,7 +2158,7 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
     line above the buttons says that more is below."""
     i = note.step
     if note.about_band:
-        title_text, points = "The band under the tracks", section_text("The band in short")
+        title_text, points = "Play at another limit", section_text("The band in short")
     else:
         title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
     imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
