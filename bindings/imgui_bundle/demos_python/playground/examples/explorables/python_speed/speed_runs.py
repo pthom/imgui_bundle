@@ -17,6 +17,7 @@ import subprocess
 import sys
 import uuid
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -204,13 +205,7 @@ class Run:
         Where the processor is also the GPU, it is named once: "Apple M4 Max".
         Two browsers blur what they tell. Firefox names a family of GPUs, "GTX 980" for an RTX 4090: "or similar"
         says so. Brave gives a number of cores drawn at random: it is left out."""
-        processor, gpu = short_processor(self.processor), short_gpu(self.gpu)
-        if gpu and self.browser.startswith("Firefox"):
-            gpu += " or similar"
-        parts = [part for part in dict.fromkeys((processor, gpu)) if part] or [f"a {self.device}"]
-        if not processor and not self.browser.startswith("Brave"):
-            parts.append(f"{self.cores} cores")
-        return ", ".join(parts)
+        return hardware_name(self.processor, self.gpu, self.browser, self.device, self.cores)
 
     def shown_name(self) -> str:
         """The machine, then the run's tag: "i5-13400F, RTX 4090 · lab-3". The machine is the name that its sender
@@ -229,6 +224,18 @@ class Run:
     def runs_in_family(self) -> str:
         """Where it ran, without a version: "Chrome", or "Desktop Python" for a run of the desktop"""
         return (self.browser.rsplit(" ", 1)[0] or "Other") if self.runs_in == "browser" else "Desktop Python"
+
+
+@cache
+def hardware_name(processor: str, gpu: str, browser: str, device: str, cores: int) -> str:
+    """Run.hardware_name(), once per hardware: the page shows the runs' names at each frame"""
+    processor, gpu = short_processor(processor), short_gpu(gpu)
+    if gpu and browser.startswith("Firefox"):
+        gpu += " or similar"
+    parts = [part for part in dict.fromkeys((processor, gpu)) if part] or [f"a {device}"]
+    if not processor and not browser.startswith("Brave"):
+        parts.append(f"{cores} cores")
+    return ", ".join(parts)
 
 
 def run_from_json(d: dict[str, Any]) -> Run:

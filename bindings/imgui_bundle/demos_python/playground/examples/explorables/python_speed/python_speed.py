@@ -1392,7 +1392,7 @@ def bar_share(i: int) -> float:
     if not value or not speed:
         return GAIN_STUB
     low, high = (math.log10(g) for g in GAINS)
-    share = float(np.clip((math.log10(value) - low) / (high - low), GAIN_STUB, 1.0))
+    share = min(1.0, max(GAIN_STUB, (math.log10(value) - low) / (high - low)))
     since = bars_since.setdefault((i, speed), imgui.get_time())
     grown = 1.0 if hello_imgui.prefers_reduced_motion() else min(1.0, (imgui.get_time() - since) / GAIN_GROW_SECONDS)
     if grown < 1:
@@ -2692,6 +2692,20 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
     imgui.pop_style_var()
 
 
+runs_shown_kept: dict[tuple[Any, ...], tuple[list[speed_runs.Run], list[speed_runs.Run]]] = {}  # by list and filters
+
+
+def runs_shown() -> tuple[list[speed_runs.Run], list[speed_runs.Run]]:
+    """The shared runs but this machine's former one (its present run shows), and those of them that pass the filters:
+    kept until the list or a filter changes"""
+    key = (id(RUNS.runs), len(RUNS.runs), RUNS.own_id, LOOK.device, LOOK.runs_in, LOOK.system, LOOK.search)
+    if key not in runs_shown_kept:
+        runs_shown_kept.clear()  # one list at a time
+        others = [run for run in RUNS.runs if run.id != RUNS.own_id]
+        runs_shown_kept[key] = others, [run for run in others if LOOK.shows(run)]
+    return runs_shown_kept[key]
+
+
 def runs_view(wide: bool) -> None:
     """The comparison with other machines: this machine's run in a line, with its button to share it, then the
     view of the runs that others shared, chosen with a switch: You are here, All runs, or Table. Their filters are
@@ -2699,8 +2713,7 @@ def runs_view(wide: bool) -> None:
     rich_md.render("### Compare with other machines")
     own = own_run()
     participate(own)
-    others = [run for run in RUNS.runs if run.id != RUNS.own_id]  # this machine's former run: the present one shows
-    shown = [run for run in others if LOOK.shows(run)]
+    others, shown = runs_shown()
     count = filters_count()
     filters_label = f"Filters ({count})" if count else "Filters"
     with imgui_kit.flow("views"):  # the chip goes under the switch where they do not fit side by side
