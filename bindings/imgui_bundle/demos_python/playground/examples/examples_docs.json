@@ -100,11 +100,12 @@
   },
   "explorables/python_speed/python_speed.py": {
     "title": "How fast can Python and your computer be? An impromptu benchmark",
-    "text": "A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on\nall the cores, on the GPU and, in a browser, in JavaScript. Each card shows how many times faster than Python its\nstep is, and its speed. Click a card: it turns over and tells how its step works, in short, and a button opens the\nfull text with its code. The band under the cards runs the steps again, at another limit of iterations.",
+    "text": "A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on\nall the cores, on the GPU and, in a browser, in JavaScript. Each strategy's track shows its speed, and how many\ntimes faster than plain Python it is. Choose a track: its short note tells how the strategy works, and \"How it works\"\nopens its page, with its code. The band under the tracks runs them all again, at another limit of iterations.",
     "summary": "A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores, on the GPU and, in a browser, in JavaScript.",
     "uses": [
       "ImPlot",
       "ImmVision",
+      "code editor",
       "ImGuiKit",
       "browser APIs"
     ],
