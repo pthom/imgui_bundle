@@ -267,6 +267,9 @@ OPEN_SECONDS = 0.2  # Compare's "Participate?" box opens, or closes, in this lon
 PROSE_EM = 44  # the width of a text to read, in em: about 90 characters
 STEP_PAGE_EM = 64  # a strategy's page: its header, its folds and its code, centered (its text is PROSE_EM wide)
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
+BAR_TAP_HEIGHT_PX = 32.0  # the buttons of a strategy's page's bar on a phone: a thumb's height, in pixels at least
+CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes on the strategies' pages, as shares of its font
+CODE_SIZE_SHOWN_SECONDS = 1.0  # after A- or A+, the code's new size shows this long in the bar
 THESIS_FONT = 1.7  # About's first sentence: its size, in multiples of the text's (less on a narrow window)
 GAINS = (1.0, 125_000.0)  # the rows' bars: their log scale, as gains over plain Python (125 000x: a GPU's, Apple M1)
 GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000]  # the gains named above the bars
@@ -3018,11 +3021,30 @@ SNIPPET_LANGUAGES = {"python": immapp.snippets.SnippetLanguage.python, "py": imm
 step_files_shown: dict[int, str] = {}  # per step: the file of its own that its page shows ("": its first one)
 
 
+@dataclass
+class CodeSize:
+    """The code's size on the strategies' pages, which the bar's A- and A+ set: one for every page, kept in memory"""
+    index: int = len(CODE_SIZES) - 1  # in CODE_SIZES
+    changed_at: float | None = None  # when A- or A+ was last tapped (imgui.get_time()): the new size shows a moment
+
+
+CODE_SIZE = CodeSize()
+
+
 def code_block(code: str, language: str) -> None:
-    """Code at its full height, across the room: the page scrolls, never the code (sideways only)"""
+    """Code at its full height, across the room, at the size the bar's A- and A+ set: the page scrolls, never the
+    code (sideways only)"""
     highlight = SNIPPET_LANGUAGES.get(language, immapp.snippets.SnippetLanguage.plain_text)
     data = immapp.snippets.SnippetData(code, highlight, show_cursor_position=False, max_height_in_lines=0)
+    # The snippet pushes the code's font itself: a smaller font scale shrinks it, its buttons with it. Our own
+    # push and pop keep the page's font: its size is computed again at the pop, with the scale restored.
+    style = imgui.get_style()
+    unscaled = style.font_scale_main
+    imgui.push_font(None, 0.0)
+    style.font_scale_main = unscaled * CODE_SIZES[CODE_SIZE.index]
     immapp.snippets.show_code_snippet(data, imgui.get_content_region_avail().x)
+    style.font_scale_main = unscaled
+    imgui.pop_font()
 
 
 def fenced_code_block(markdown: str) -> None:
@@ -3094,22 +3116,69 @@ def step_page(i: int) -> None:
         code_block(read_source(str(HERE / shown)) or "", Path(shown).suffix.lstrip("."))
 
 
-def reading_bar(name: str) -> None:
-    """At the top of a step's page: the way back to the cards, and the step's name"""
+def code_size_buttons(height: float) -> None:
+    """A- and A+: the size of the code on the strategies' pages, from 70% to 100%. Greyed at either end."""
+    for k, (label, change) in enumerate((("A\u2212", -1), ("A+", 1))):
+        if k > 0:
+            imgui.same_line()
+        reached_its_end = not 0 <= CODE_SIZE.index + change < len(CODE_SIZES)
+        imgui.begin_disabled(reached_its_end)
+        if imgui.button(f"{label}###code size {change}", ImVec2(max(height, imgui.calc_text_size(label).x), height)):
+            CODE_SIZE.index += change
+            CODE_SIZE.changed_at = imgui.get_time()
+        imgui.end_disabled()
+
+
+def code_size_shown(buttons: Box) -> None:
+    """For a moment after A- or A+, the code's new size, "85%", in a small label under the buttons, over the page"""
+    since = CODE_SIZE.changed_at
+    if since is None or imgui.get_time() - since > CODE_SIZE_SHOWN_SECONDS:
+        return
+    hello_imgui.request_refresh()  # it leaves by itself: no idling meanwhile
+    text = f"{100 * CODE_SIZES[CODE_SIZE.index]:g}%"  # 77.5%, 100%
+    size, padding = imgui.calc_text_size(text), imgui.get_style().frame_padding
+    middle, top = (buttons[0].x + buttons[1].x) / 2, buttons[1].y + padding.y
+    top_left = ImVec2(middle - size.x / 2 - padding.x, top)
+    bottom_right = ImVec2(middle + size.x / 2 + padding.x, top + size.y + 2 * padding.y)
+    draw = imgui.get_foreground_draw_list()  # out of the bar: over the page, under it
+    draw.add_rect_filled(top_left, bottom_right, imgui.get_color_u32(imgui.Col_.popup_bg), em_size(0.3))
+    draw.add_rect(top_left, bottom_right, imgui.get_color_u32(imgui.Col_.border), em_size(0.3))
+    draw.add_text(top_left + padding, imgui.get_color_u32(imgui.Col_.text), text)
+
+
+def reading_bar(name: str, wide: bool) -> None:
+    """At the top of a step's page: the way back to the cards, the step's name, and A- and A+ for the code's size,
+    at the right. On a phone, its buttons are a thumb's height."""
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
+    height = imgui.get_frame_height() if wide else max(imgui.get_frame_height(), BAR_TAP_HEIGHT_PX)
     if imgui.begin_child("reading bar", ImVec2(0, 0), flags):
+        style = imgui.get_style()
+        sizes_width = 2 * height + style.item_spacing.x  # A- and A+, square
+        line_top = imgui.get_cursor_pos_y()
         with imgui_kit.flow("reading bar"):
             imgui_kit.flow_next()
-            if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back"):
+            if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back", ImVec2(0, height)):
                 NAV.go(BENCHMARK_PLACE)
             imgui_kit.flow_next()
-            beside_button = (imgui.get_frame_height() - imgui.get_font_size() * PAGE_NAME_FONT) / 2
+            beside_button = (height - imgui.get_font_size() * PAGE_NAME_FONT) / 2
             imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
             imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + beside_button)
             imgui.text(name)
             imgui.pop_font()
+        # A- and A+ at the right of the name's line, where they fit beside it; under it otherwise
+        name_right = imgui.get_item_rect_max().x - imgui.get_window_pos().x
+        sizes_left = imgui.get_window_width() - style.window_padding.x - sizes_width
+        fits_beside = name_right + 2 * style.item_spacing.x <= sizes_left
+        bottom = imgui.get_cursor_pos_y()
+        imgui.set_cursor_pos(ImVec2(sizes_left, line_top if fits_beside else bottom))
+        buttons_top_left = imgui.get_cursor_screen_pos()
+        code_size_buttons(height)
+        code_size_shown((buttons_top_left, ImVec2(buttons_top_left.x + sizes_width, buttons_top_left.y + height)))
+        if fits_beside:
+            imgui.set_cursor_pos_y(bottom)
+            imgui.dummy(ImVec2(0, 0))
     imgui.end_child()
     imgui.pop_style_var()
     imgui.pop_style_color()
@@ -3178,9 +3247,9 @@ def about_page(wide: bool) -> None:
             about_text()
 
 
-def step_reading(i: int) -> None:
+def step_reading(i: int, wide: bool) -> None:
     """A step's page: its bar, then its content, which scrolls under the bar: STEP_PAGE_EM wide at most, centered"""
-    reading_bar(STEPS[i].name)
+    reading_bar(STEPS[i].name, wide)
     if NAV.step is None:
         return  # the bar's button was clicked: the cards show at the next frame
     if NAV.just_opened:
@@ -3216,7 +3285,7 @@ def place_content(wide: bool) -> None:
     """What the current place shows, in the room left by the bar or the rail"""
     if NAV.place == BENCHMARK_PLACE:
         if NAV.step is not None:
-            step_reading(NAV.step)
+            step_reading(NAV.step, wide)
         else:
             home(wide)
     elif NAV.place == COMPARE_PLACE:
