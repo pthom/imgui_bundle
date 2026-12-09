@@ -558,8 +558,9 @@ def max_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> P
 
 
 r"""::md Max in short
-* *The simple loop wastes CPU cycles.* Each iteration needs the result of the one before. So the core waits a few
-  cycles for each result, when it could start several operations per cycle.
+* *The simple loop wastes CPU cycles.* Each iteration needs the result of the one before. So the core
+  [waits a few cycles](https://en.algorithmica.org/hpc/pipelining/) for each result, when it could start several
+  operations per cycle.
 * *Fill the gaps.* This loop runs 4 or 8 neighbor pixels together, with
   [no branch](https://en.algorithmica.org/hpc/pipelining/branchless/) per pixel: an escaped pixel just stops
   counting. The core interleaves their chains, and the compiler can pack them into
