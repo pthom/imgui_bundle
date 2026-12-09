@@ -2897,6 +2897,9 @@ def reading_bar(name: str) -> None:
     imgui.pop_style_color()
 
 
+DESKTOP_COMMAND_LINE = "Run it on your desktop: `uvx mandelbench`."  # in About's opening, in a browser only
+
+
 def about_opening() -> None:
     """How About opens: the page's thesis, then what the first runs told"""
     ways = {6: "six", 7: "seven"}.get(len(STEPS), str(len(STEPS)))
@@ -2907,7 +2910,10 @@ def about_opening() -> None:
         imgui.text(line)
     imgui.pop_font()
     imgui.spacing()
-    rich_md.render_this_file("Welcome")
+    welcome = section_text("Welcome")
+    if not IN_BROWSER:  # the desktop app is there already
+        welcome = welcome.replace(f"{DESKTOP_COMMAND_LINE}\n\n", "")
+    rich_md.render(welcome)
 
 
 def more_like_this(width: float) -> None:
