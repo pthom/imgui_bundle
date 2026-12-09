@@ -403,9 +403,12 @@ def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) ->
     for n in range(1, max_iter + 1):
         z = z * z + c
         abs_z = np.abs(z)
+        # ::code The escaped pixels leave
         escaped = abs_z > ESCAPE_RADIUS
-        flat_iterations[remaining[escaped]], flat_last_abs_z[remaining[escaped]] = n, abs_z[escaped]
+        escaped_places = remaining[escaped]  # the places in the picture of the pixels that just escaped
+        flat_iterations[escaped_places], flat_last_abs_z[escaped_places] = n, abs_z[escaped]
         z, c, remaining = z[~escaped], c[~escaped], remaining[~escaped]
+        # ::endcode The escaped pixels leave
         yield n / max_iter
 # ::endcode
 
