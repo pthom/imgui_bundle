@@ -310,6 +310,7 @@ SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Tuned", "GPU"]  # whe
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_TIGHT_EM = 22  # a plot narrower than this, in em, draws its texts in the table's smaller font
 RUNS_PLOT_NAMES_EM = 26  # You are here, at least this wide, in em, names its steps in full ("Python", "Threads")
+HERE_SPEED_EM = 30  # and at least this wide, in em, gives your speed beside your share ("42%, 127 M"), else under it
 PLOT_LEFT_AXIS_EM = 6  # All runs' left axis, its title and its speeds, in em: the steps' names share the rest
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
@@ -2848,11 +2849,13 @@ def here_marks(crowded: int) -> tuple[implot.Spec, implot.Spec]:
 
 def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int,
                    height: float) -> None:
-    """You are here, on every step at once: a line per step, from its slowest run at the left to its fastest at the
-    right, a dot per run, and this machine's mark, with the share of the other runs that it beats. The run picked in
-    the table: an orange ring on each line (a faint one for the run under the mouse). Under the plot, the average of
-    these shares."""
-    titles = SPEED_TITLES if imgui.get_content_region_avail().x >= em_size(RUNS_PLOT_NAMES_EM) else SPEED_SHORT_TITLES
+    """You are here, on every step at once: a line per step, on a log scale from its slowest run at the left to its
+    fastest at the right (their speeds under its ends), a dot per run, and this machine's mark, with the share of the
+    other runs that it beats (and its speed, where the room allows). The run picked in the table: an orange ring on
+    each line (a faint one for the run under the mouse). Under the plot, the average of these shares."""
+    width = imgui.get_content_region_avail().x
+    titles = SPEED_TITLES if width >= em_size(RUNS_PLOT_NAMES_EM) else SPEED_SHORT_TITLES
+    with_speed = width >= em_size(HERE_SPEED_EM)
     rows = np.arange(len(titles), dtype=np.float64)[::-1]  # the first step at the top
     shares: list[int] = []
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select | implot.Flags_.no_legend
@@ -2864,7 +2867,8 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
     ring_ys: list[list[float]] = [[] for _ in rings]
     if implot.begin_plot("##you are here", ImVec2(-1, height), flags):
         implot.setup_axes("", "", implot.AxisFlags_.no_decorations, implot.AxisFlags_.no_grid_lines)
-        implot.setup_axis_limits(implot.ImAxis_.x1, -0.06, 1.24, implot.Cond_.always)  # room for the shares
+        right = 1.36 if with_speed else 1.24  # room for the shares, and the speeds
+        implot.setup_axis_limits(implot.ImAxis_.x1, -0.06, right, implot.Cond_.always)
         implot.setup_axis_limits(implot.ImAxis_.y1, -0.6, len(titles) - 0.4, implot.Cond_.always)
         implot.setup_axis_ticks(implot.ImAxis_.y1, rows[::-1].tolist(), titles[::-1], False)
         others_spec, you_spec = here_marks(crowded)
@@ -2882,6 +2886,7 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
 
             implot.plot_line(f"##line {step}", np.array([0.0, 1.0]), np.array([row, row]),
                              implot.Spec(line_color=imgui.get_style_color_vec4(imgui.Col_.border)))
+            line_ends(min(every), max(every), float(row))
             xs += [place(speed) for speed in others]
             ys += [float(row)] * len(others)
             share = share_beaten(own, others) if own else None
@@ -2892,9 +2897,12 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
                 if speed := run.speeds_to_rank()[step]:
                     ring_xs[k].append(place(speed))
                     ring_ys[k].append(float(row))
-            if share is not None:
+            if share is not None and own:
                 shares.append(share)
-                implot.plot_text(f"{share}%", 1.13, float(row))
+                implot.plot_text(f"{share}%, {speed_text(own)}" if with_speed else f"{share}%", (1 + right) / 2,
+                                 float(row))
+                if not with_speed:
+                    under_line(speed_text(own), (1 + right) / 2, float(row), 0)
         if xs:
             implot.plot_scatter("Others", np.array(xs), np.array(ys), others_spec)
         for k, (_, alpha) in enumerate(rings):
@@ -2906,14 +2914,32 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
             implot.plot_scatter("You", np.array(own_xs), np.array(own_ys), you_spec)
         implot.end_plot()
     if own_speeds is None:
-        dimmed_text("Each line runs from the slowest run of a step to its fastest. Your mark comes with your run.")
+        dimmed_text("Each line runs from the slowest run of a step to its fastest, on a log scale. Your mark comes "
+                    "with your run.")
     elif shares:
         imgui.text_wrapped(f"Over these {len(shares)} steps, you are faster than {round(sum(shares) / len(shares))}% of "
                            "the other runs, on average.")
-        dimmed_text("Each line runs from the slowest run of a step to its fastest. At its right: the share of the "
-                    "other runs that you beat.")
+        dimmed_text("Each line runs from the slowest run of a step to its fastest, on a log scale. At its right: the "
+                    "share of the other runs that you beat, and your speed.")
     else:
         dimmed_text("No other run to compare with yet.")
+
+
+def under_line(text: str, x: float, row: float, side: int) -> None:
+    """A small dimmed text under a line of You are here, at x: starting there (side 1), ending there (-1), or
+    centered (0)"""
+    imgui.push_font(None, em_size(0.8))
+    implot.push_style_color(implot.Col_.inlay_text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+    offset = ImVec2(side * imgui.calc_text_size(text).x / 2, 0.75 * imgui.get_text_line_height())
+    implot.plot_text(text, x, row, offset)
+    implot.pop_style_color()
+    imgui.pop_font()
+
+
+def line_ends(slowest: float, fastest: float, row: float) -> None:
+    """Under a line of You are here, its ends' speeds: the slowest at its left, the fastest at its right"""
+    under_line(speed_text(slowest), 0.0, row, 1)
+    under_line(speed_text(fastest), 1.0, row, -1)
 
 
 def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
