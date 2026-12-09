@@ -265,7 +265,7 @@ FADE_OUT_SECONDS = 0.1  # a card that closes: its content fades out in this long
 SHRINK_SECONDS = 0.2  # then it shrinks back into its track in this long
 OPEN_SECONDS = 0.2  # Compare's "Participate?" box opens, or closes, in this long
 PROSE_EM = 44  # the width of a text to read, in em: about 90 characters
-STEP_PAGE_EM = 64  # a strategy's page: its header, its folds and its code, centered (its text is PROSE_EM wide)
+STEP_PAGE_EM = 64  # a strategy's page, centered: its header, its folds and its code (its text: PROSE_EM wide)
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 BAR_TAP_HEIGHT_PX = 32.0  # the buttons of a strategy's page's bar on a phone: a thumb's height, in pixels at least
 CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes on the strategies' pages, as shares of its font
@@ -3001,11 +3001,9 @@ def center_next(width: float) -> None:
 
 
 @contextmanager
-def text_column(str_id: str, centered: bool) -> Iterator[None]:
+def text_column(str_id: str) -> Iterator[None]:
     """A column for a text to read: PROSE_EM wide where the window has the room, and as tall as what is drawn in it"""
     width = min(em_size(PROSE_EM), imgui.get_content_region_avail().x)
-    if centered:
-        center_next(width)
     imgui.begin_child(str_id, ImVec2(width, 0), imgui.ChildFlags_.auto_resize_y)
     try:
         yield
@@ -3083,22 +3081,23 @@ def step_header(i: int) -> None:
 
 def step_page(i: int) -> None:
     """A step's page, in one scroll: its picture and its figures, its four points (folded), its text with its code
-    (open), then the files of its own, one at a time. The code shows at its full height. Its text is centered."""
+    (open), then the files of its own, one at a time. The code shows at its full height. Its text, narrower than
+    its code, starts at the same left edge."""
     step, parts = STEPS[i], step_text(STEPS[i].section)
     step_header(i)
     imgui.spacing()
     if imgui.collapsing_header("In short"):
-        with text_column("in short", centered=True):
+        with text_column("in short"):
             render_points(step_note(i))
     if imgui.collapsing_header("Details", imgui.TreeNodeFlags_.default_open):
         for k, (is_code, markdown) in enumerate(parts):
             if is_code:
                 fenced_code_block(markdown)
             else:
-                with text_column(f"text {k}", centered=True):
+                with text_column(f"text {k}"):
                     rich_md.render_raw(markdown)
         if step.on_gpu:
-            with text_column("shader", centered=True):
+            with text_column("shader"):
                 rich_md.render("The shader, for one pixel:")
             code_block(FRAGMENT_SHADER, "glsl")
     if step.files:
@@ -3232,7 +3231,7 @@ def about_page(wide: bool) -> None:
         gap = em_size(3)
         text_width = min(em_size(PROSE_EM) + imgui.get_style().scrollbar_size, imgui.get_content_region_avail().x / 2)
         with scrolling_area_keeping_its_width("about text", ImVec2(text_width, 0)):
-            with text_column("text", centered=False):
+            with text_column("text"):
                 about_opening()
                 imgui.dummy(ImVec2(0, em_size(1)))
                 about_text()
