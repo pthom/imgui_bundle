@@ -281,7 +281,8 @@ SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ tuned", 
 SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Tuned", "GPU"]  # where the columns are too narrow for them
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_TIGHT_EM = 22  # a plot narrower than this, in em, draws its texts in the table's smaller font
-RUNS_PLOT_NAMES_EM = 26  # a plot at least this wide, in em, names its steps in full ("Python", "Threads")
+RUNS_PLOT_NAMES_EM = 26  # You are here, at least this wide, in em, names its steps in full ("Python", "Threads")
+PLOT_LEFT_AXIS_EM = 6  # All runs' left axis, its title and its speeds, in em: the steps' names share the rest
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
 HOVERED_ALPHA = 0.4  # and, this faint, the run under the mouse in the table
@@ -2305,9 +2306,11 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: fl
     """The speeds across the steps, on a log scale, or a linear one. The shared runs are dots, or lines. This
     machine's run is a line in the accent color, and the run picked in the table a line in orange."""
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select
-    has_room = imgui.get_content_region_avail().x >= em_size(RUNS_PLOT_NAMES_EM)  # for the steps' names in full
     is_tight = imgui.get_content_region_avail().x < em_size(RUNS_PLOT_TIGHT_EM)  # even their short names touch
     imgui.push_font(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
+    # The steps' names in full where the widest one fits its slot, with a space on each side
+    slot = (imgui.get_content_region_avail().x - em_size(PLOT_LEFT_AXIS_EM)) / len(speed_runs.SPEEDS)
+    has_room = max(imgui.calc_text_size(name).x for name in ("Python", "Threads", "NumPy")) + em_size(1.2) <= slot
     if not implot.begin_plot("##shared runs plot", ImVec2(-1, height), flags):
         imgui.pop_font()
         return
