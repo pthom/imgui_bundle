@@ -23,7 +23,8 @@
         <h1>How fast can Python and your computer be?</h1>
         <p class="subtitle">An impromptu benchmark</p>
         <canvas id="dive"></canvas>
-        <p id="dive-caption" class="caption"></p>
+        <canvas id="dive-count" hidden></canvas>  <!-- the count, drawn by the dive's worker -->
+        <p id="dive-caption" class="caption"></p>  <!-- or by the page, where a worker cannot draw the dive -->
         <div class="bar"><div id="bar-fill"></div></div>
         <p class="progress"><span id="percent">0%</span><span id="status">Loading Python…</span></p>
         <p id="python-line"></p>

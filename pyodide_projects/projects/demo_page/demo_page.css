@@ -43,6 +43,7 @@ html, body {
     border: 1px solid #3a3b3e;
     background: #000;
 }
+#dive-count { width: min(560px, 100%, 56vh); height: 1.4rem; }  /* the count, drawn by the dive's worker */
 #loader .caption, #python-line { margin: 0; font-variant-numeric: tabular-nums; }
 #loader .caption { color: #9a9a9a; font-size: 0.9rem; }
 #python-line { font-weight: 600; }
