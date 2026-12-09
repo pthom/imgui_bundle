@@ -170,6 +170,7 @@ This benchmark compiles the C++ functions into a shared library, native or WebAs
 
 A more complex project would likely ship Python bindings via [pybind11](https://github.com/pybind/pybind11) or
 [nanobind](https://nanobind.readthedocs.io).
+
 *Note: The author also wrote [litgen](https://github.com/pthom/litgen), a tool to automate the generation of Python
 bindings from C++ code.*
 
