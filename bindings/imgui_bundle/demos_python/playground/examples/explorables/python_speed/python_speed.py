@@ -1636,8 +1636,9 @@ def info_note() -> tuple[str, str]:
     return "What is this app?", section_text("Info in short, in the app").replace("C++ N threads", threads_row)
 
 
-def short_note_content(note: ShortNote) -> None:
-    """The note's title and its ×, the step's figures, its points, and its buttons: How it works, or About and Code"""
+def short_note_content(note: ShortNote, max_height: float) -> None:
+    """The note's title and its ×, the step's figures and its points, then its buttons: How it works, or About and
+    Code. In a note taller than max_height, its figures and its points scroll between its title and its buttons."""
     i = note.step
     title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
     cross = icons_fontawesome_6.ICON_FA_XMARK
@@ -1647,6 +1648,11 @@ def short_note_content(note: ShortNote) -> None:
     imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height())
     if imgui.button(f"{cross}##close the note", ImVec2(imgui.get_frame_height(), 0)):
         imgui.close_current_popup()
+    style = imgui.get_style()
+    buttons_height = imgui.get_frame_height() + 2 * style.item_spacing.y + style.window_padding.y
+    text_height = max(max_height - imgui.get_cursor_pos_y() - buttons_height, imgui.get_frame_height())
+    imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(imgui.FLT_MAX, text_height))
+    imgui.begin_child("note text", ImVec2(0, 0), imgui.ChildFlags_.auto_resize_y)
     if i is not None:
         lack = step_lack(STEPS[i])
         speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
@@ -1658,18 +1664,20 @@ def short_note_content(note: ShortNote) -> None:
         imgui.text_disabled(lack.reason if lack else speed)
     imgui.spacing()
     rich_md.render(points)
+    imgui.end_child()
     imgui.spacing()
     if i is not None:
         if accent_button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works###how it works"):
             imgui.close_current_popup()
             open_step(i, (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()))
     else:
-        for label, place in (("About", ABOUT_PLACE), (f"{icons_fontawesome_6.ICON_FA_CODE}  Code", CODE_PLACE)):
+        for k, (label, place) in enumerate((("About", ABOUT_PLACE),
+                                            (f"{icons_fontawesome_6.ICON_FA_CODE}  Code", CODE_PLACE))):
+            if k > 0:
+                imgui.same_line()
             if imgui.button(label):
                 imgui.close_current_popup()
                 NAV.go(place)
-            imgui.same_line()
-        imgui.new_line()
 
 
 def short_note(wide: bool) -> None:
@@ -1701,14 +1709,19 @@ def short_note(wide: bool) -> None:
     imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(room.x, 0.9 * room.y))
     imgui.push_style_var(imgui.StyleVar_.popup_rounding, em_size(0.9))
     imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(em_size(1.0), em_size(0.8)))
-    is_open = imgui.begin_popup("short note", imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings)
+    # Its text scrolls, not the note: the title and the buttons stay in place
+    flags = (imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings | imgui.WindowFlags_.no_scrollbar
+             | imgui.WindowFlags_.no_scroll_with_mouse)
+    is_open = imgui.begin_popup("short note", flags)
     imgui.pop_style_var(2)
     if not is_open:
         SHORT_NOTE = None  # closed by a tap out of it
         return
-    short_note_content(note)
-    swiped_down = (imgui.is_window_hovered() and imgui.is_mouse_dragging(0)
-                   and imgui.get_mouse_drag_delta(0).y > em_size(SWIPE_EM))
+    short_note_content(note, 0.9 * room.y)
+    # A drag over its text makes that text the active item: the note counts as hovered all the same
+    over_note = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows
+                                        | imgui.HoveredFlags_.allow_when_blocked_by_active_item)
+    swiped_down = over_note and imgui.is_mouse_dragging(0) and imgui.get_mouse_drag_delta(0).y > em_size(SWIPE_EM)
     if imgui.is_key_pressed(imgui.Key.escape) or (swiped_down and not wide):
         imgui.close_current_popup()
     position, size = imgui.get_window_pos(), imgui.get_window_size()
