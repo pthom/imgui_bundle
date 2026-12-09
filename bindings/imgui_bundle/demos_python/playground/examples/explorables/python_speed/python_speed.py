@@ -1000,7 +1000,7 @@ def step_lack(step: Step) -> Lack | None:
     if step.needs_cpp and KERNEL is None:
         return Lack("No C++", KERNEL_ERROR.splitlines()[0])
     if step.on_gpu and GPU_ERROR:
-        return Lack("No GPU step", GPU_ERROR)
+        return Lack("No GPU", GPU_ERROR)
     return None
 
 
@@ -2257,9 +2257,9 @@ def race(width: float, height: float) -> None:
 
 DEFINITION_LINE = re.compile(r"^(?:def|class|(?:async )?function|EXPORT \w+) (\w+)")  # a function, or a class
 # In python_speed.py, after its steps: the places of its code that a reader looks for, with their function or class
-LANDMARKS = [("Loading the C++", "load_kernel"), ("The race, the steps in turn", "Race"),
-             ("The colors of the picture", "colors"), ("A step's row", "step_row"), ("The comparison", "runs_view"),
-             ("The whole GUI", "gui")]
+LANDMARKS = [("Loading the C++", "load_kernel"), ("The race: the strategies in turn", "Race"),
+             ("The colors of the picture", "colors"), ("A strategy's track", "step_row"),
+             ("The comparison", "runs_view"), ("The whole GUI", "gui")]
 TOP_OF_FILE = "Top of the file"
 
 
