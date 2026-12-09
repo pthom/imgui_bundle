@@ -339,25 +339,30 @@ r"""::md Python
 > If you can, keep [hot loops](https://en.wikipedia.org/wiki/Hot_spot_(computer_programming)) out of Python.
 > The second strategy shows the easiest way: [[numpy|NumPy]].
 
-*Plain, standard Python.* No library, no compiler, no trick: the loop below runs as written, on CPython. In a browser,
+##### **Plain, standard Python**
+No library, no compiler, no trick: the loop below runs as written, on CPython. In a browser,
 Pyodide runs that same CPython (compiled to WebAssembly).
 
-*It reads like the math.* `z = z * z + c` is the formula itself, written with Python's built-in complex numbers. That
+##### **It reads like the math**
+`z = z * z + c` is the formula itself, written with Python's built-in complex numbers. That
 is why it is the baseline: the clearest version, against which the other strategies are measured.
 
 ![[#Python#code]]
 
-*Why it is slow.* Each `z * z` creates a new complex object. Each `+`, each `abs()`, each comparison goes through the
+##### **Why it is slow**
+Each `z * z` creates a new complex object. Each `+`, each `abs()`, each comparison goes through the
 interpreter: it reads the instruction, checks the types of its operands, then dispatches the operation. A compiled
 loop does the same work in a few machine instructions, on numbers held in registers.
 
-*Single-threaded.* In standard Python, more threads would not help: the
+##### **Single-threaded**
+In standard Python, more threads would not help: the
 [GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock) lets only one thread run Python
 instructions at a time. Since Python 3.13, the
 [free-threaded](https://docs.python.org/3/howto/free-threading-python.html) build allows multiple threads to run Python
 code concurrently.
 
-*The interface remains responsive.* A `yield` lets the picture refresh after each row.
+##### **The interface remains responsive**
+A `yield` lets the picture refresh after each row.
 ::code
 """
 def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
@@ -387,11 +392,13 @@ r"""::md Python in short
 
 
 r"""::md NumPy
-*Whole arrays at once.* With NumPy, z and c hold all the pixels. Each line of Python runs one
+##### **Whole arrays at once**
+With NumPy, z and c hold all the pixels. Each line of Python runs one
 [vectorized](https://numpy.org/doc/stable/user/whatisnumpy.html#why-is-numpy-fast) operation: a loop over all the
 elements, in compiled C. The interpreter's cost is paid once per line, not once per pixel.
 
-*The simple version.* Written plainly, the NumPy loop reads almost like the math:
+##### **The simple version**
+Written plainly, the NumPy loop reads almost like the math:
 
 ```python
 c = xs[None, :] + 1j * ys[:, None]        # one complex number per pixel
@@ -407,7 +414,8 @@ It is simplified: the textbook radius of 2, and no smoothing of the colors. It i
 computed at every iteration, even after it escaped, and the escaped ones grow until they overflow. It runs about 3
 times slower than the benchmark's version.
 
-*Fewer and fewer pixels.* The benchmark's version avoids that waste. After each iteration, a mask marks the pixels
+##### **Fewer and fewer pixels**
+The benchmark's version avoids that waste. After each iteration, a mask marks the pixels
 that just escaped. Their counts go into the picture, then they leave the arrays:
 
 ![[#The escaped pixels leave]]
@@ -416,17 +424,20 @@ that just escaped. Their counts go into the picture, then they leave the arrays:
 escaped, and their counts are written there. `~escaped` keeps the others. Many pixels escape within a few
 iterations, so the arrays shrink fast, and the later iterations cost less.
 
-*Not NumPy's best case for readability.* Each pixel stops at its own time, so the code must track which pixels
+##### **Not NumPy's best case for readability**
+Each pixel stops at its own time, so the code must track which pixels
 remain, and the formula gets lost in the bookkeeping. NumPy reads best when every element gets the same work.
 Blending two images, for example, is one line: `mix = 0.7 * photo + 0.3 * overlay`.
 
 ![[#NumPy#code]]
 
-*Why it is not faster.* Each operation reads whole arrays from memory and writes a new one. A pixel's numbers travel
+##### **Why it is not faster**
+Each operation reads whole arrays from memory and writes a new one. A pixel's numbers travel
 between memory and the processor at every step, where a compiled loop keeps them in registers. And NumPy runs this
 on one core.
 
-*In a browser.* NumPy is compiled to WebAssembly there, and runs about half as fast as on the desktop.
+##### **In a browser**
+NumPy is compiled to WebAssembly there, and runs about half as fast as on the desktop.
 ::code
 """
 def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
@@ -540,14 +551,17 @@ r"""::md Cpp in short
 
 
 r"""::md Threads
-*The same C++ function, on all the cores.* Python starts a pool of threads, one per core. Each thread calls the C++
+##### **The same C++ function, on all the cores**
+Python starts a pool of threads, one per core. Each thread calls the C++
 function on its own rows.
 
-*Why Python threads work here.* `ctypes` releases the GIL during a call to the C++. While one thread is inside the
+##### **Why Python threads work here**
+`ctypes` releases the GIL during a call to the C++. While one thread is inside the
 C++, the others can call it too, so the C++ runs on all the cores at once. A loop written in Python would not: the
 GIL lets one thread run Python at a time.
 
-*Sharing the work fairly.* Not all rows cost the same: a pixel inside the set runs all 4096 iterations, a pixel far
+##### **Sharing the work fairly**
+Not all rows cost the same: a pixel inside the set runs all 4096 iterations, a pixel far
 outside escapes after a few. With one band per thread, the thread that gets the middle of the set would still work
 while the others wait. So the picture is cut into more strips than threads, 4 per thread, handed out one at a time:
 a thread that finishes takes the next strip, and they all end at about the same time.
@@ -583,21 +597,25 @@ r"""::md Threads in short
 
 
 r"""::md Web Workers
-*The same C++ function, in Web Workers.* A browser gives Python a single thread. Web Workers are the browser's
+##### **The same C++ function, in Web Workers**
+A browser gives Python a single thread. Web Workers are the browser's
 threads: each has its own memory and its own copy of the WebAssembly module. The page starts one worker per core but
 one, and keeps that one core for Python and the interface.
 
-*Sharing the work fairly.* Not all rows cost the same: a pixel inside the set runs all 4096 iterations, a pixel far
+##### **Sharing the work fairly**
+Not all rows cost the same: a pixel inside the set runs all 4096 iterations, a pixel far
 outside escapes after a few. With one band per worker, the worker that gets the middle of the set would still work
 while the others wait. So the picture is cut into 4 strips per worker, and each worker takes every Nth strip, spread
 from the top of the picture to the bottom: each gets its share of the slow rows.
 
-*Messages, not shared memory.* Each worker fills its strips in its own memory, and sends them back as messages. They
+##### **Messages, not shared memory**
+Each worker fills its strips in its own memory, and sends them back as messages. They
 arrive between two frames, and their rows land in the arrays.
 
 ![[#Web Workers#code]]
 
-*A browser may hide your cores.* The page asks the browser how many cores there are. Safari stops at 8, on a Mac
+##### **A browser may hide your cores**
+The page asks the browser how many cores there are. Safari stops at 8, on a Mac
 with 14.
 ::code
 """
@@ -627,10 +645,11 @@ r"""::md Web Workers in short
 
 # Its Compiler Explorer link holds today's mandel_kernel.cpp (ARM64 clang -O3, one pane): remake it after a change
 r"""::md Max
-*The C++ function.* `mandelbrot_lanes()`, the second function of `mandel_kernel.cpp`. Same arguments, same results as
+##### **The C++ function**
+`mandelbrot_lanes()`, the second function of `mandel_kernel.cpp`. Same arguments, same results as
 the first one, but it computes 4 or 8 neighboring pixels together.
 
-*What to look for.*
+##### **What to look for**
 * `for (int k = 0; k < N; ++k)` runs over the N pixels of a group. Their chains don't depend on each other, so the
   core works on one while it waits for another.
 * `x[k] = active ? new_x : x[k];` is a choice, not a branch: both values are computed, and an escaped pixel keeps
@@ -645,12 +664,14 @@ the first one, but it computes 4 or 8 neighboring pixels together.
 
 ![[#Max#code]]
 
-*What the compiler made of it.* On an Apple M4, clang turns the loop into NEON instructions (`fmla.2d`,
+##### **What the compiler made of it**
+On an Apple M4, clang turns the loop into NEON instructions (`fmla.2d`,
 `fcmge.2d`...): `.2d` means 2 doubles, so 8 pixels fill 4 registers. MSVC, the page's compiler on Windows, does not
 vectorize this loop at all. [See both functions in Compiler Explorer](https://godbolt.org/z/55a9r8Wac), compiled
 for ARM64: the simple one works on one double at a time, the tuned one on 2.
 
-*Explicit SIMD types.* Written with clang and gcc's vector types, the loop gains a few percent more natively (4 to 8%
+##### **Explicit SIMD types**
+Written with clang and gcc's vector types, the loop gains a few percent more natively (4 to 8%
 on the M4), and much more in WebAssembly: ×4 on one core, in place of ×3. They are an extension MSVC does not have,
 so the page keeps plain C++.
 ::code
@@ -680,7 +701,8 @@ r"""::md Max in short
 
 
 r"""::md GPU
-*A program per pixel.* The loop becomes a small [GLSL](https://thebookofshaders.com/01/) program, a fragment shader,
+##### **A program per pixel**
+The loop becomes a small [GLSL](https://thebookofshaders.com/01/) program, a fragment shader,
 which the GPU runs once for each pixel, on thousands of pixels at once. Python sends the view's numbers (the corner,
 the pixel size, the limit), draws one triangle that covers the picture, and the GPU fills it. In a browser, Python
 reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes through PyOpenGL.
@@ -689,7 +711,7 @@ reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes th
 > The shader computes in float32: WebGL has no 64-bit floats, and the desktop runs the same text. A few pixels
 > on the boundary differ from the other strategies, and a deep zoom would need more precision.
 
-*How is it timed?*
+##### **How is it timed?**
 * A drawing call only queues the work, and returns at once. So the strategy reads one pixel back, which waits until the
   GPU is done. The time includes that wait.
 * Waiting costs about as much as one picture on a fast card, and one small picture leaves most of a GPU idle.
@@ -701,18 +723,21 @@ reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes th
   long as the next ones. So the strategy first computes pictures without timing them (`GPU_WARM_UP_SECONDS`). Then it
   goes on until half a second brings no better time (`GPU_MAX_SECONDS` at most), and keeps the best.
 
-*Why 4096 iterations in the benchmark?* A picture has fixed costs: the call, and the wait for the pixel. At 256
+##### **Why 4096 iterations in the benchmark?**
+A picture has fixed costs: the call, and the wait for the pixel. At 256
 iterations they take most of the time, and two GPUs look alike. Try it with the band under the tracks: at a lower
 limit, the GPU's speed drops.
 
-*How close to the card's ceiling?* An RTX 4090 runs this loop at 1.5 T iterations per second: at least 15 T
+##### **How close to the card's ceiling?**
+An RTX 4090 runs this loop at 1.5 T iterations per second: at least 15 T
 operations. With all its cores busy, it could do about 41 T. So the shader uses about 40% of the card. The rest is
 lost in two places: a pixel that escapes early waits for its neighbors, and the square root is slower than a
 multiplication.
 
 ![[#GPU#code]]
 
-**This only scratches the surface.** WebGL, used here, draws pixels. Its successor,
+##### **This only scratches the surface**
+WebGL, used here, draws pixels. Its successor,
 [WebGPU](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status), runs general GPU programs, and Chrome, Edge,
 Safari and Firefox now ship it (Firefox not yet on Linux). With it, a web page can run a language model with no
 server ([WebLLM](https://github.com/mlc-ai/web-llm), [Transformers.js](https://huggingface.co/blog/transformersjs-v4)),
@@ -741,17 +766,20 @@ r"""::md GPU in short
 
 
 r"""::md JavaScript
-*Plain JavaScript.* No WebAssembly, no library: the browser's
+##### **Plain JavaScript**
+No WebAssembly, no library: the browser's
 [JIT](https://en.wikipedia.org/wiki/Just-in-time_compilation) compiles this function while it runs. It is the C++
 loop, line for line. JavaScript has no complex numbers, so z is written as x and y, and |z| is compared without a
 square root.
 
 ![[mandel_loop.js]]
 
-*Why the JIT does well here.* Every value in the loop is a number, and the arrays are typed arrays. Since the types
+##### **Why the JIT does well here**
+Every value in the loop is a number, and the arrays are typed arrays. Since the types
 never change, the JIT can compile the loop to machine code close to what a C++ compiler makes.
 
-*The call from Python.* Pyodide lets Python call a JavaScript function like a Python one. The function fills two
+##### **The call from Python**
+Pyodide lets Python call a JavaScript function like a Python one. The function fills two
 typed arrays, and Python copies them into its NumPy arrays. The time includes that copy.
 
 ![[#JavaScript#code]]
