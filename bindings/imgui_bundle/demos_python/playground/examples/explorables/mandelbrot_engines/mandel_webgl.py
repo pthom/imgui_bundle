@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 from imgui_bundle import webgl
-from js import Float32Array, Uint8Array, document, window  # type: ignore
+from js import Float32Array, Function, Uint8Array, document, window  # type: ignore
 
 MAX_STOPS = 6  # the stops of a palette, at most
 REF_WIDTH = 4096  # the reference orbit is a texture of this width: Z(m) at (m % REF_WIDTH, m / REF_WIDTH)
@@ -97,6 +97,21 @@ void main() {
 """
 
 
+# For a debug in the browser's console: the figures of JS, as a text (Safari can read JS's fractions wrong in Python)
+DESCRIBE_DEVICE = Function.new("gl", """
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    return "dpr=" + devicePixelRatio + " canvas=" + gl.canvas.width + "x" + gl.canvas.height
+        + " css=" + gl.canvas.clientWidth + "x" + gl.canvas.clientHeight + " renderer=" + renderer
+        + " max_texture=" + gl.getParameter(gl.MAX_TEXTURE_SIZE) + " ua=" + navigator.userAgent;""")
+MEMORY_TEXT = Function.new("""
+    const wasm = globalThis.pyodide ? Math.round(pyodide._module.HEAP8.length / 1048576) + "MB" : "?";
+    const js = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + "MB" : "n/a";
+    return "wasm=" + wasm + " js_heap=" + js;""")
+LOG_LOSS = Function.new("canvas", """
+    canvas.addEventListener("webglcontextlost", () => console.log("[tour] CONTEXT LOST. Last line: " + globalThis.tourLastLine));""")
+
+
 class Target:
     """A texture, and the framebuffer that draws into it"""
 
@@ -145,6 +160,11 @@ class GpuPicture:
         self.ref_count = 0
         touch = window.matchMedia("(pointer: coarse)").matches
         self.iterations_per_draw = PHONE_DRAW_ITERATIONS if touch else DESKTOP_DRAW_ITERATIONS
+        LOG_LOSS(gl.canvas)
+
+    def device_text(self) -> str:
+        """The device, as the browser sees it: for a debug"""
+        return f"{DESCRIBE_DEVICE(self.gl)} budget={self.iterations_per_draw:.0e}"
 
     def uniform(self, name: str) -> Any:
         if name not in self.locations:

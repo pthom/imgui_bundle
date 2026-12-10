@@ -581,13 +581,36 @@ def load_places() -> None:
 load_places()
 
 
+# A debug of the GPU on a phone: "&gpu_debug=1" in the page's address shows the figures of the last pictures over
+# the picture, and prints them in the browser's console (Safari's Web Inspector shows it)
+GPU_DEBUG = False
+if IN_BROWSER:
+    import js  # type: ignore
+    GPU_DEBUG = "gpu_debug=1" in str(js.location.search)
+DEBUG_LINES: list[str] = []  # the last lines, shown over the picture
+
+
+def debug(line: str) -> None:
+    """A line of the GPU's debug: in the browser's console, and over the picture"""
+    if not GPU_DEBUG:
+        return
+    import js  # type: ignore
+    from mandel_webgl import MEMORY_TEXT
+    line = f"f{imgui.get_frame_count() if imgui.get_current_context() else 0} {line} {MEMORY_TEXT()}"
+    js.console.log("[tour] " + line)
+    js.globalThis.tourLastLine = line
+    DEBUG_LINES[:] = [*DEBUG_LINES[-3:], line]
+
+
 GPU: Any = None  # in a browser: the shader of the tour (see mandel_webgl.py)
 if IN_BROWSER and USE_GPU:
     try:
         from mandel_webgl import GpuPicture
         GPU = GpuPicture()
+        debug("load: " + GPU.device_text())
     except Exception as error:  # noqa: BLE001  # then the CPU engines only
         print("WebGL is not available:", error)
+        debug(f"load: no WebGL ({error})")
 
 
 # ======================================================================================================================
@@ -752,6 +775,7 @@ class State:
             center_re, center_im, width, w, h = self.where
             full = View(center_re, center_im, width / w, w, h, self.max_iter, background=True)
             self.all_pixels = AllPixels(side, engine.compute(full), self.computed, time.perf_counter())
+            debug(f"all the pixels: {engine.name} {w}x{h} workers={WORKERS.size if WORKERS is not None else 0}")
 
     def add_view(self, name: str, short: str, sentence: str) -> None:
         """The current view joins my places, and their file"""
@@ -1030,8 +1054,10 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         # No pixel escapes (a black picture): more too, up to a point, since the inside of the set stays black.
         if state.late > 0.4 * state.max_iter and (state.late < math.inf or state.max_iter < ALL_BLACK_LIMIT):
             state.max_iter, state.late = min(int(state.max_iter * 1.5), 500000), None
+            debug(f"iterations up: {state.max_iter}")
         elif state.late < 0.05 * state.max_iter and state.max_iter > 300:
             state.max_iter, state.late = max(int(state.max_iter / 1.5), 300), None
+            debug(f"iterations down: {state.max_iter}")
     state.on_gpu = on_gpu and state.other is None  # the split view composes two pictures of the CPU
     if state.on_gpu and state.fade is None:
         gpu_picture(top_left, w, h)
@@ -1074,6 +1100,8 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             state.counts[i] = whole(engine.compute(view))
             state.each_seconds[i] = time.perf_counter() - start_time
             state.costs.setdefault(engine.name, {})[view.w * view.h] = state.each_seconds[i]
+            debug(f"cpu {engine.name} {view.w}x{view.h} (1/{shrink * shrink}) max_iter={state.max_iter} "
+                  f"zoom={depth_text(state.width)}")
             if same_view:
                 state.shrinks[i] = shrink
         if not same_view:
@@ -1138,6 +1166,7 @@ def gpu_reference(pixel: float) -> tuple[Decimal, Decimal]:
             point = (re1, im1) if w1 <= w0 else (re0, im0)
             ref_pixel = min(ref_pixel, pixel * min(w0, w1) / state.width)
         GPU.set_reference(reference_orbit(View(point[0], point[1], ref_pixel, 1, 1, state.max_iter)))
+        debug(f"reference orbit: {GPU.ref_count} points, digits={getcontext().prec}")
         state.gpu_ref = ref = (point[0], point[1], state.max_iter, ref_pixel)
     return ref[0], ref[1]
 
@@ -1201,6 +1230,11 @@ def gpu_draw(w: int, h: int, moving: bool) -> None:
     state.escaped_mean = float(escaped.mean()) if escaped.size else 0.0
     scale = max(GPU_MOVING_SCALE, gpu_scale(w, h, GPU_MOVING_SHARE)) if moving else gpu_scale(w, h, 1.0)
     state.gpu_scale = scale
+    drawn = (w // scale) * (h // scale)
+    debug(f"gpu {strategy_label()} {'moving' if moving else 'still'} {w}x{h} drawn={w // scale}x{h // scale} "
+          f"(1/{scale * scale}) max_iter={state.max_iter} black={state.black_share:.2f} "
+          f"mean={state.escaped_mean:.0f} estimated={drawn * iterations_per_pixel():.2e} probe={probe_w}x{probe_h} "
+          f"perturbation={perturbation} ref={GPU.ref_count} zoom={depth_text(state.width)}")
     GPU.draw(GPU.picture, w // scale, h // scale, center, pixel * scale, state.max_iter, perturbation,
              float(escaped.min()) if escaped.size else 0.0, PALETTES[state.palette])
 
@@ -2253,6 +2287,13 @@ def gui() -> None:
             end_over_picture()
     else:
         depth_gauge(right - margin, top_left.y + em_size(1.6), bottom - em_size(1.6))
+    if DEBUG_LINES:  # "&gpu_debug=1": the figures of the last pictures
+        begin_over_picture("##debug", imgui.ImVec2(top_left.x + margin, top + margin), imgui.ImVec2(w - 2 * margin, 0))
+        imgui.push_font(None, imgui.get_style().font_size_base * 0.75)
+        for line in DEBUG_LINES:
+            imgui.text_wrapped(line)
+        imgui.pop_font()
+        end_over_picture()
     if state.other is not None and len(state.shrinks) > 1:
         split_pickers(top_left, w, top + margin, right - (0 if narrow else em_size(GAUGE_EM)) - margin, narrow)
 
