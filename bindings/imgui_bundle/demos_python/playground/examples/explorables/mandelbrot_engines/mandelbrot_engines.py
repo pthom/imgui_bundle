@@ -1917,11 +1917,15 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> N
     pad = imgui.ImVec2(em_size(0.75 if narrow else 1.1), em_size(0.45 if narrow else 0.55))
     width = (w - 2 * em_size(MARGIN_EM) if narrow else min(w - 2 * em_size(MARGIN_EM), em_size(SUBTITLES_EM))) \
         - 2 * pad.x
+    gap = em_size(0.15)  # between two lines
+    # The lines' heights: the fonts' sizes as drawn, which the DPI's scale multiplies (e.g. Windows at 150%)
     imgui.push_font(bold, title_size)
     titles = wrapped_lines(short, width)
     title_widths = [imgui.calc_text_size(title).x for title in titles]
+    title_line = imgui.get_font_size() * 1.15 + gap
     imgui.pop_font()
     imgui.push_font(None, story_size)
+    story_line = imgui.get_font_size() * 1.15 + gap
     lines = wrapped_lines(story, width)
     folded = narrow and len(lines) > SUBTITLE_LINES and state.subtitle_unfolded != index
     more = "  more"
@@ -1935,8 +1939,6 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> N
     imgui.pop_font()
     if not titles and not lines:
         return
-    gap = em_size(0.15)  # between two lines
-    title_line, story_line = title_size * 1.15 + gap, story_size * 1.15 + gap
     panel = imgui.ImVec2(max(title_widths + line_widths) + 2 * pad.x,
                          len(titles) * title_line + len(lines) * story_line - gap + 2 * pad.y)
     center_x = top_left.x + w / 2
@@ -2307,8 +2309,9 @@ def gui() -> None:
     else:
         depth_gauge(right - margin, top_left.y + em_size(1.6), bottom - em_size(1.6))
     if DEBUG_LINES:  # "&gpu_debug=1": the figures of the last pictures, drawn under the panels: taps go through
-        draw_list, size = imgui.get_window_draw_list(), imgui.get_style().font_size_base * 0.75
-        imgui.push_font(None, size)
+        draw_list = imgui.get_window_draw_list()
+        imgui.push_font(None, imgui.get_style().font_size_base * 0.75)
+        size = imgui.get_font_size()  # as drawn, with the DPI's scale
         shown = DEBUG_LINES[-1:] if state.advanced_open else DEBUG_LINES  # the last one, above the panel
         lines = [part for line in shown for part in greedy_lines(line, w - 4 * margin)]
         y = top + margin
