@@ -1,9 +1,9 @@
 """A guided tour of the Mandelbrot set, down to 10^30
 
-Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
-page opens: zoom and drag to explore on your own, or pick another trip.
-In a browser, the GPU draws the tour at 60 frames per second. Four engines on the CPU compute the same pictures:
-Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick "Engines" to compare them, and read how each one works
+Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
+page opens: zoom and drag to explore on your own, or pick another tour.
+In a browser, the GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures:
+Python, NumPy, C++, and a C++ deep zoom down to 10^300. Open "Advanced" to compare them, and read how each one works
 beside its code.
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
@@ -15,38 +15,67 @@ r"""::md Intro
 Every pixel is a number $c$. Iterate $z \leftarrow z^2 + c$ from $z = 0$, and count the steps until $|z| > 16$:
 the count gives the color. Points that never escape are in the set, in black.
 
-The trips dive into the set, a view at a time. Pick one in the menu of the place, on the card at the bottom left.
-The gauge on the right shows how deep we are.
+The tours dive into the set, a view at a time. Pick one with the place's name: in the bar at the bottom, or at the
+top left on a phone. The gauge on the right shows how deep we are.
 
-Four engines can compute the picture. Tick **Engines** on the card to pick one and watch its time. On the gauge,
-the white part, down to a zoom of 10^13, is where every engine works. The orange part is for the perturbation
-only.
+Several strategies can compute the picture. **Automatic** picks the fastest one that stays exact. Open
+**Advanced** (the gear) to pick another one and watch its time. On the gauge, the white part, down to a zoom of
+10^13, is where every strategy works. The orange part is for the perturbation only.
 """
 
-r"""::md Help
+r"""::md Manual
 **Moving around**
 * **Wheel** or **pinch**: zoom. **Drag**: move the view.
-* **Double click**: dive towards the clicked point.
-* The arrow, bottom left, or **Backspace**: back to the view before your last jump, zoom or drag.
+* **Double click** or **double tap**: dive towards that point.
+* The arrow at the left of the bar, or **Backspace**: back to the view before your last jump, zoom or drag.
 
-**The card, bottom left**
-* The **place's name** is a menu: the places, then the trips (a trip has several views, from the whole set).
-* **Engines**: show the engine that computes the picture. Its name is a menu: pick another one, and watch its time.
-  **Split**: a second engine draws the right part of the picture. Drag the divider; each side has its own menu.
-* The gear: the iterations and the colors. The bookmark: add this view to my places (a file beside the demo).
-* The copy button: this location as a line of text. The places menu pastes one, and travels there.
+**The bar at the bottom**
+* **Play** shows the tour's views in turn, from the whole set. A tap on the picture pauses it.
+* **Previous** and **next**, or the **arrow keys**: the views one by one. The line above them has a tick per view:
+  a tap goes there.
+* The **place's name** (at the top left on a phone) is a menu: the tours, the places, my places, and "Paste a
+  location".
+* **?**: how to move around, in short.
 
-**A place's views, top left**
-* The small arrows, or the **arrow keys**: the previous and the next view. The step between them ("3 / 7") is
-  a menu of all the views. **Play** shows them in turn, from the whole set.
+**Advanced** (the gear)
+* **The strategy**: Automatic, or one of the strategies, with its time.
+* **Split**: a second strategy draws the right part of the picture. Drag the divider; each side has its own menu at
+  its top.
+* **The settings**: the iterations, and the colors.
+* **Add to my places**: this view, in a file beside the demo. **Copy its location**: this view as a line of text,
+  that "Paste a location" travels to.
 
-**Engines**
-* Every engine gets the same time for a picture: 0.3 s, and much less while the view moves.
-* An engine that cannot afford all the pixels computes one out of 4, 16 or 64.
-  **All the pixels** then computes them all, a little at each frame: the picture fills in, with its
-  progress and a button to cancel. It starts by itself when it would take less than 2.5 s.
+**The strategies**
+* Every strategy gets the same time for a picture: 0.3 s, and much less while the view moves.
+* A strategy that cannot afford all the pixels computes one out of 4, 16 or 64. **All the pixels** then computes
+  them all, a little at each frame: the picture fills in, with its progress and a button to cancel. It starts by
+  itself when it would take less than 2.5 s.
 
-**The gauge** on the right: how deep the view is. White: every engine works. Orange: the perturbation only.
+**The gauge** on the right (on a phone, tap the depth at the top right): how deep the view is. White: every
+strategy works. Orange: the perturbation only.
+"""
+
+r"""::md Mouse
+**With a mouse**
+* **Wheel**: zoom, around the mouse.
+* **Drag**: move the view.
+* **Double click**: dive towards that point.
+* **Backspace**, or the arrow at the left of the bar: back to the view before.
+"""
+
+r"""::md Finger
+**With a finger**
+* **Pinch**: zoom.
+* **Drag**: move the view.
+* **Double tap**: dive towards that point.
+* **Tap** the picture during a tour: pause.
+"""
+
+r"""::md Controls
+**The tour**
+* **Play** plays it, **previous** and **next** step through it, a tick on the line above them jumps to a view.
+* The place's name picks another tour, or a place.
+* The gear holds the strategies, Split and the settings.
 """
 
 # ruff: noqa: E402  # the story comes first
@@ -69,8 +98,7 @@ import numpy as np
 from imgui_bundle import (em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, imgui_touch, immapp, immvision,
                           rich_md)
 
-START_TRIP = "The Sun King"  # the trip that plays when the page opens ("": none)
-SHOW_ENGINES = False  # the engines' controls at start (their menu, their times, the split view)
+START_TRIP = "The Sun King"  # the tour that plays when the page opens ("": none)
 THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ engines (in a browser: one)
 MOVING_BUDGET = 0.04  # seconds for a picture while the view moves. An engine that cannot afford all the pixels
 STILL_BUDGET = 0.3  # in its budget computes one out of 4, 16 or 64. This one: once the view stopped
@@ -109,21 +137,21 @@ In a browser, the GPU draws the tour: a WebGL shader computes all the pixels at 
 (`mandel_webgl.py`).
 * WebGL computes in float32, which holds about 7 digits. For pixels larger than about 1e-7, the shader runs the
   plain loop.
-* Deeper, it runs the perturbation, as the C++ engine below: Python computes the reference orbit once per glide,
+* Deeper, it runs the perturbation, as the C++ strategy below: Python computes the reference orbit once per glide,
   and the shader iterates each pixel's small difference from it. A float32 holds tiny numbers down to 1e-38: the
   tour goes down to a zoom of about 10^32.
 * While the view moves, the shader computes one pixel out of 4. Once it stops, all of them.
 
-Tick **Engines** on the card: the CPU engines draw the same pictures, more slowly.
+Pick a strategy in **Advanced**: the CPU strategies draw the same pictures, more slowly.
 """
 
 r"""::md View
-### What an engine receives, and returns
-Every engine is one function. It receives a **view**: the rectangle of the plane to compute, as a center, the
+### What a strategy receives, and returns
+Every strategy is one function. It receives a **view**: the rectangle of the plane to compute, as a center, the
 size of a pixel, and a grid of `w` x `h` pixels. It fills two arrays of that shape: for each pixel, its count
 of steps, and $|z|^2$ at the last one (which smooths the colors). The page turns them into a picture.
 
-An engine works step by step (a Python generator): at each `yield` it says how far it is, and which rows are
+A strategy works step by step (a Python generator): at each `yield` it says how far it is, and which rows are
 ready. A quick picture runs it to its end at once. **All the pixels** runs it a little at each frame: the page
 stays alive, shows the progress, and the picture fills in.
 ::code
@@ -174,7 +202,7 @@ def python_engine(view: View) -> Steps:
 
 
 r"""::md numpy
-### numpy
+### NumPy
 All the pixels advance together, one step per line of Python. The pixels that escaped leave the computation.
 Its progress is the iterations done: while it computes, the black recedes.
 ::code
@@ -199,7 +227,7 @@ def numpy_engine(view: View) -> Steps:
 
 r"""::md Cpp
 ### C++
-The same two loops as the Python engine, in C++ (`mandel_double`, below). Python gives it two numpy arrays to
+The same two loops as the Python strategy, in C++ (`mandel_double`, below). Python gives it two numpy arrays to
 fill, through `ctypes`: no copy, no wrapper to generate.
 
 *On the desktop*, `ctypes` releases Python's lock during the call, so a pool of threads computes several bands
@@ -234,7 +262,7 @@ $C + dc$ that needs many digits, and it is never computed.
   the reference at $Z_0 = 0$, with $d = z$.
 
 It zooms down to a pixel size of 1e-300. Checked against a computation with 300 digits per pixel: the same
-counts, where the C++ engine in `double` already has 20% of wrong pixels at 1e-12.
+counts, where the C++ strategy in `double` already has 20% of wrong pixels at 1e-12.
 ::code
 """
 def reference_orbit(view: View) -> np.ndarray:
@@ -314,7 +342,7 @@ if IN_BROWSER and USE_WEB_WORKERS and KERNELS is not None:
 
 
 r"""::md Bands
-`run_in_bands` is what both C++ engines call. It creates the two arrays, cuts the picture into bands of a few
+`run_in_bands` is what both C++ strategies call. It creates the two arrays, cuts the picture into bands of a few
 rows, and calls the C++ loop on each band, with pointers to the arrays: no copy.
 * *On the desktop*, all the bands go to a pool of threads, and a step waits for some of them to finish.
   `ctypes` releases Python's lock during a call, so the bands truly run at once.
@@ -371,17 +399,21 @@ def run_in_bands(view: View, kernel: str, args: list[Any]) -> Steps:
 
 @dataclass
 class Engine:
+    """A strategy on the CPU"""
     name: str
+    short: str  # its name where the room is short: a half of the split view on a phone
+    exact_to: str  # the zoom where it stops being exact, in its menu
     section: str  # its ::md section in this file
     compute: Callable[[View], Steps]
     cpp_region: str = ""  # its function in mandel_kernels.cpp (empty: an engine in Python only)
 
 
 ENGINES = [
-    Engine("Python", "Python", python_engine),
-    Engine("numpy", "numpy", numpy_engine),
-    Engine("C++", "Cpp", cpp_engine, cpp_region="Double"),
-    Engine("C++ with perturbation", "Perturbation", perturbation_engine, cpp_region="Perturbation"),
+    Engine("Python", "Python", "10^12", "Python", python_engine),
+    Engine("NumPy", "NumPy", "10^12", "numpy", numpy_engine),
+    Engine("C++", "C++", "10^12", "Cpp", cpp_engine, cpp_region="Double"),
+    Engine("C++ with perturbation", "Perturbation", "10^300", "Perturbation", perturbation_engine,
+           cpp_region="Perturbation"),
 ]
 
 # Places to visit: a name, a point (re, im), and its zooms: the width of the view, the iterations, a short name,
@@ -394,18 +426,18 @@ BUILT_IN_PLACES = [
     ("The whole set", WHOLE_SET[:2], [(WHOLE_SET[2], 300, "", "")]),
     ("Elephant valley", ("0.275", "0.0068"), [
         (WHOLE_SET[2], 300, "The whole set",
-         "This trip starts from the whole set, then dives into the valley at its right end, near the cusp of the "
+         "This tour starts from the whole set, then dives into the valley at its right end, near the cusp of the "
          "heart shape.")]),
     ("The Sun King", ("-0.7453", "0.1127"), [
         (WHOLE_SET[2], 300, "The whole set",
-         "This trip starts from the whole set, then dives into the valley between its two largest bulbs."),
+         "This tour starts from the whole set, then dives into the valley between its two largest bulbs."),
         (6.5e-4, 2000, "The double spiral", "A spiral made of spirals, at the entrance of Seahorse valley.")]),
     ("Feigenbaum point", ("-1.401155189092050593", "0"), [
         (0.06, 2000, "bulbs", "Each bulb carries a smaller one, about 4.669 times smaller: Feigenbaum's constant."),
         (6e-5, 6000, "the same, 1000 times smaller", "A thousand times closer: the cascade of bulbs goes on.")]),
     ("Seahorse valley", SEAHORSE, [
         (3e-9, 3000, "spirals",
-         "Spirals within spirals. The C++ engine starts to drift here: compare it with the perturbation.")]),
+         "Spirals within spirals. C++ in double starts to drift here: compare it with the perturbation.")]),
     ("The point i", ("0", "1"), [
         (1e-8, 600, "a tree",
          "The point c = i is on the boundary: a branching tree, with detail at every scale."),
@@ -422,7 +454,7 @@ BUILT_IN_VIEWS: list[dict[str, Any]] = [
      "re": "-0.60000000",
      "im": "0.00000000",
      "short": "The whole",
-     "sentence": "This trip starts from the whole set, then zooms on the left end of the needle."},
+     "sentence": "This tour starts from the whole set, then zooms on the left end of the needle."},
     {"name": "Needle Deep Dive", "width": 9.371630623154783e-09, "iterations": 300,
      "re": "-1.9999858810619333",
      "im": "-0.0000000001894534",
@@ -452,7 +484,7 @@ BUILT_IN_VIEWS: list[dict[str, Any]] = [
      "re": "-1.999985881240652192193462790159410354691",
      "im": "0.000000000000432227993029688005649686627",
      "short": "The pupil: a mini Mandelbrot",
-     "sentence": "Inside the pupil, the set again: the trip could start over from here."},
+     "sentence": "Inside the pupil, the set again: the tour could start over from here."},
     {"name": "The Sun King", "width": 5.12860613056932e-07, "iterations": 2000,
      "re": "-0.74522928058969",
      "im": "0.11270944083319",
@@ -535,7 +567,7 @@ def load_places() -> None:
         zooms = places.setdefault(view["name"], (point, []))[1]
         zooms.append((view["width"], view["iterations"], view["short"], view["sentence"], point))
         zooms.sort(key=lambda zoom: -zoom[0])  # the widest view first
-    whole: Zoom = (WHOLE_SET[2], 300, "The whole set", "The trip starts here: press Play, or step with the arrow keys.",
+    whole: Zoom = (WHOLE_SET[2], 300, "The whole set", "The tour starts here: press Play, or step with the arrow keys.",
                    (WHOLE_SET[0], WHOLE_SET[1]))
     for _point, zooms in places.values():  # a trip (several views) starts at the whole set
         if len(zooms) > 1 and zooms[0][0] < WHOLE_SET[2] / 2:
@@ -646,7 +678,8 @@ class State:
         self.dive: list[tuple[Leg, Leg]] | None = None
         self.leg_start = 0.0  # when the current leg started
         self.stop: int | None = None  # the view of the place we are at, in its list: its caption shows
-        self.arrived_at = 0.0  # when the journey to it ended
+        self.arrived_at = 0.0  # when the journey to it ended, or its picture got sharp: the time to look at it starts
+        self.landed_at = 0.0  # when the journey to it ended: its subtitle fades in
         self.playing = False  # the views of the place, one after the other
         self.fade: tuple[np.ndarray, float] | None = None  # a fade from this picture, since this time
         self.center_re, self.center_im, self.width = Decimal(0), Decimal(0), float(WHOLE_SET[2])
@@ -656,13 +689,24 @@ class State:
         self.by_hand = False  # the view was moved by hand since the last place
         self.late: float | None = None  # in the last picture: the count below which 90% of the escaped pixels are
         self.notes_open = False  # the explanations beside the picture
-        self.caption_height = em_size(5.0)
-        self.card_height = em_size(5.0)  # the sizes of the panels over the picture, measured at the last frame
-        self.card_width = em_size(25.0)
-        self.side_widths = [em_size(20), em_size(20)]
+        self.bar_height = em_size(5.0)  # the sizes of the panels over the picture, measured at the last frame
+        self.chip_height = em_size(2.0)
+        self.side_widths = [em_size(10), em_size(10)]
         self.explained = self.engine  # the engine that the explanations are about: it follows the engine chosen
         self.shown_tab: Engine | None = None  # the tab open at the last frame
-        self.show_engines = SHOW_ENGINES  # the engines' controls. Hidden: the engine follows the depth
+        self.automatic = True  # the strategy follows the depth: the GPU while it holds, then C++, then perturbation
+        self.automatic_before_split = True  # Split picks the strategies by hand: closing it gives Automatic back
+        self.picked_gpu = False  # picked by hand: the GPU draws the picture (in a browser)
+        self.on_gpu = False  # the GPU drew the last picture
+        self.journey_at = -1e9  # when the last journey to a view started: the subtitle fades out
+        self.subtitled: int | None = None  # the view whose subtitle shows (or fades out)
+        self.subtitle_unfolded: int | None = None  # the view whose long subtitle was unfolded with "more"
+        self.gauge_open = False  # on a phone: the gauge, opened from the depth chip
+        self.advanced_open = False  # the advanced panel, above the bar
+        self.advanced_size = imgui.ImVec2(em_size(24), em_size(14))  # its size, measured at the last frame
+        self.help_resumes = False  # the help card paused the tour: it plays again when the card closes
+        self.popup_seen_at: dict[str, float] = {}  # for each popup, the last time it was open
+        self.press_closed_popup: dict[str, bool] = {}  # for each popup: the press on its button closed it
         self.gpu_ref: tuple[Decimal, Decimal, int, float] | None = None  # the GPU's reference orbit: its point,
         # its iterations, and the pixel size it has the digits for
         self.gpu_drawn: tuple[Any, ...] | None = None  # what the GPU's texture shows: a still view is not drawn again
@@ -764,15 +808,10 @@ class State:
         self.costs.clear()  # a new place: new costs
         self.place = name  # the place we went to: its name shows while its point is in view
         self.stop, self.by_hand = stop, False
-        if KERNELS is not None:  # an engine that can draw the view
-            if target_width < WHOLE_SET[2] / 10.0 ** (DOUBLE_ENDS - 1):  # too deep for double precision
-                self.engine = self.explained = ENGINES[3]
-            elif self.playing and stop is not None:  # a trip that plays shows the fastest engine that is right
-                self.engine = self.explained = ENGINES[2]
-            if self.other is self.engine:
-                self.other = None
+        self.journey_at = imgui.get_time()
         if not animate:
             self.center_re, self.center_im, self.width, self.dive = target_re, target_im, target_width, None
+            self.arrived_at = self.landed_at = self.journey_at
             return
         self.remember()
         here, there = (self.center_re, self.center_im, self.width), (target_re, target_im, target_width)
@@ -804,6 +843,31 @@ class State:
             width, max_iter, _short, _story, point = views[index]
             self.go_to((*point, width), max_iter, self.place, stop=index)
 
+    def play(self, views: list[Zoom]) -> None:
+        """Plays the tour on: from the view we are at, from the next one when we left the views, or from the start
+        at its end"""
+        self.playing = True
+        at_end = self.stop == len(views) - 1
+        if self.stop is None:
+            self.step(1)
+        if at_end or self.stop is None:
+            width, max_iter, _short, _story, point = views[0]
+            self.go_to((*point, width), max_iter, self.place, stop=0)
+
+    def pause(self) -> None:
+        """Stops the tour, and its journey where it is, as a video"""
+        self.playing = False
+        if self.dive:
+            self.dive, self.stop = None, None
+
+    def next_view(self, views: list[Zoom]) -> None:
+        """To the next view. During a journey: at once to the view it goes to."""
+        if self.dive and self.stop is not None:
+            width, max_iter, _short, _story, point = views[self.stop]
+            self.go_to((*point, width), max_iter, self.place, animate=False, stop=self.stop)
+        else:
+            self.step(1)
+
     def move(self, d_re: float, d_im: float) -> None:
         getcontext().prec = digits_for(self.width / 2000)
         self.center_re += Decimal(d_re)
@@ -816,7 +880,7 @@ CLICK_SPEED = 2.0  # a journey asked with a click is this many times faster than
 
 
 ALL_BLACK_LIMIT = 50000  # the automatic iterations stop here when no pixel escapes
-HANDLE_EM = 1.8  # the split view's handle and its two panels: this far from the top of the picture, in em
+HANDLE_EM = 1.8  # the split view's handle: this far from the top of the picture, in em (on a phone: at mid-height)
 GESTURE_PAUSE = 0.5  # seconds without a move of the view: the next wheel or drag is a new step for Back
 PAN_SECONDS = 0.9  # a journey between two views of the same width: a slide (or a pause, when they are the same)
 PLAY_SECONDS = 5.0  # playing a place's views: the time to look at each, once its picture is complete
@@ -825,11 +889,23 @@ FADE_DECADES = 2.0  # a journey that would zoom out by more decades fades instea
 FADE_SECONDS = 0.7
 DOUBLE_CLICK_ZOOM = 6.0  # a double click zooms in by this factor, around the clicked point
 WHEEL_ZOOM = 1.25  # a notch of the wheel zooms in by this factor
-STILL_SECONDS = 0.3  # "All the pixels" shows its button once the view stopped for this long
-NARROW_EM = 36  # a picture narrower than this, in em (a phone), gets a slim gauge with no labels
+STILL_SECONDS = 0.3  # the GPU computes all the pixels once the view stopped for this long
+NARROW_EM = 36  # a picture narrower than this, in em (a phone): the place and the depth as chips at the top
 DEEPEST = 300  # the deepest zoom, in decades: a double holds numbers down to 1e-308
 GAUGE_DECADES = 60  # the gauge's last decade: deeper pictures take minutes
 DOUBLE_ENDS = 13  # the decade where the engines in double precision start to be wrong
+MARGIN_EM = 0.6  # between the panels over the picture and its edges, in em
+BAR_MAX_EM = 58  # the player's bar, on a wide picture: centered, and at most this wide, in em
+BAR_BUTTON_EM = 2.1  # the bar's buttons, in em
+BAR_TAP_PX = 34.0  # and on a phone, a thumb's size at least, in pixels
+PLAY_SHARE = 1.25  # the play button, round: this many times as large as the others
+GAUGE_EM = 5.2  # the width kept for the gauge, along the right edge of a wide picture, in em
+SUBTITLE_EM = 36  # the subtitles: at most this wide, in em
+SUBTITLE_LINES = 2  # on a phone, a view's story shows this many lines, then "more"
+SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
+SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
+HELP_EM = 26  # the help card's width, in em
+POPUP_CLOSE_FRAMES = 5  # a press on a popup's button within this many frames after the popup was open closed it
 
 
 def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
@@ -877,6 +953,11 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         state.dive, state.leg_start = [(here, there)], imgui.get_time()
         state.stop, state.playing = None, False
         state.by_hand = True
+    tapped = imgui.is_item_deactivated() and io.mouse_drag_max_distance_sqr[0] < io.mouse_drag_threshold ** 2
+    if tapped and state.advanced_open:  # a tap on the picture closes the advanced panel
+        state.advanced_open = False
+    elif tapped and state.playing:  # or pauses a tour that plays, as a video
+        state.pause()
 
     # A journey: its current leg moves the view
     if state.dive:
@@ -904,7 +985,7 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             state.dive.pop(0)
             state.leg_start = imgui.get_time()
     if state.dive is not None and not state.dive:
-        state.dive, state.arrived_at = None, imgui.get_time()
+        state.dive, state.arrived_at, state.landed_at = None, imgui.get_time(), imgui.get_time()
     # Playing: once the picture of a view is complete and was shown for a while, on to the next
     if state.playing and state.dive is None:
         complete = state.all_pixels is None and state.shrinks and max(state.shrinks) == 1
@@ -917,9 +998,12 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             state.playing = state.stop != before  # the last view: the trip is over
         state.playing = state.playing and state.stop is not None
 
-    tour = state.tour_engine()
-    if not state.show_engines and tour is not state.engine:  # the tour: the engine follows the depth
-        state.engine = state.explained = tour
+    # The strategy: Automatic follows the depth (the GPU while float32 holds, then the fastest CPU engine that is
+    # right), else the one picked by hand, even where it stops being exact
+    gpu_holds = GPU is not None and state.width / w > GPU_DEEPEST_PIXEL
+    on_gpu = gpu_holds if state.automatic else GPU is not None and state.picked_gpu
+    if state.automatic and state.tour_engine() is not state.engine:
+        state.engine = state.explained = state.tour_engine()
     # Compute, when the view or the engine changed, and again once the view stopped, with a larger budget
     where = (state.center_re, state.center_im, state.width, w, h)
     if where != state.where:
@@ -932,7 +1016,8 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             state.max_iter, state.late = min(int(state.max_iter * 1.5), 500000), None
         elif state.late < 0.05 * state.max_iter and state.max_iter > 300:
             state.max_iter, state.late = max(int(state.max_iter / 1.5), 300), None
-    if GPU is not None and not state.show_engines and state.fade is None and state.width / w > GPU_DEEPEST_PIXEL:
+    state.on_gpu = on_gpu and state.other is None  # the split view composes two pictures of the CPU
+    if state.on_gpu and state.fade is None:
         gpu_picture(top_left, w, h)
         return top_left, w, h
     engines = [state.engine] + ([state.other] if state.other is not None else [])  # two: a split view
@@ -1116,7 +1201,9 @@ def divider(top_left: imgui.ImVec2, w: int, h: int) -> None:
     assert state is not None and state.other is not None
     draw_list = imgui.get_window_draw_list()
     white, black = imgui.IM_COL32(255, 255, 255, 255), imgui.IM_COL32(0, 0, 0, 255)
-    x, y, r = top_left.x + state.split * w, top_left.y + HANDLE_EM * em_size(1), em_size(0.75)  # near the top
+    narrow = w < em_size(NARROW_EM)  # a phone: the handle at mid-height, clear of the chips and the pickers
+    x, r = top_left.x + state.split * w, em_size(0.75)
+    y = top_left.y + (h / 2 if narrow else HANDLE_EM * em_size(1))
     draw_list.add_line((x, top_left.y), (x, top_left.y + h), black, 4)
     draw_list.add_line((x, top_left.y), (x, top_left.y + h), white, 2)
     draw_list.add_circle_filled((x, y), r + 2, black)
@@ -1147,30 +1234,54 @@ def zoom_in_words(width: float) -> str:
     if ratio < 30:
         thing = f"about as wide as {name}"
     elif ratio < 1e6:
-        thing = f"{round(ratio, -int(math.log10(ratio))):,.0f} times smaller than {name}"
+        thing = f"{round(ratio, -int(math.log10(ratio))):,.0f} times smaller than {name}".replace(",", " ")
     else:
         thing = f"10^{round(math.log10(ratio))} times smaller than {name}"
     return f"If the whole set were as wide as the observable universe, this picture would be {thing}."
 
 
-def same_line_if_room(next_label: str) -> None:
-    """Puts the next widget on the same line, when it fits"""
-    imgui.same_line()
-    if imgui.get_cursor_pos_x() + imgui.calc_text_size(next_label).x + em_size(2.5) > imgui.get_window_width():
-        imgui.new_line()
+def depth_text(width: float) -> str:
+    """A zoom, as a power of ten: 10^3.0"""
+    return f"10^{max(math.log10(WHOLE_SET[2] / width), 0.0):.1f}"
 
 
 # ======================================================================================================================
 #                             The panels over the picture, and the explanations beside it
 # ======================================================================================================================
+# The page's one theme, the speed page's: Dear ImGui Bundle's dark theme (Darcula, darker), with these colors
+THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#27292d",
+                "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
+ACCENT = imgui.ImVec4(0.247, 0.478, 0.839, 1.0)  # the tour's progress, the depth on the gauge
+
+
+def hex_color(color: str) -> imgui.ImVec4:
+    """A color written "#rrggbb", opaque"""
+    red, green, blue = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
+    return imgui.ImVec4(red, green, blue, 1.0)
+
+
+def tuned_theme() -> None:
+    """The page's one theme: Dear ImGui Bundle's dark one, with THEME_COLORS. The pictures shine on a dark ground."""
+    tweaked_theme = hello_imgui.get_runner_params().imgui_window_params.tweaked_theme
+    tweaked_theme.theme = hello_imgui.ImGuiTheme_.darcula_darker
+    hello_imgui.apply_tweaked_theme(tweaked_theme)
+    style = imgui.get_style()
+    for name, color in THEME_COLORS.items():
+        style.set_color_(getattr(imgui.Col_, name), hex_color(color))
+
+
 def begin_over_picture(name: str, pos: imgui.ImVec2, size: imgui.ImVec2 | None = None) -> None:
-    """A semi-transparent panel at a fixed place over the picture (no size: as large as its content).
-    To be closed with end_over_picture(), which returns its size."""
+    """A semi-transparent panel at a fixed place over the picture (no size: as large as its content; a size with no
+    height: as tall as its content). To be closed with end_over_picture(), which returns its size."""
     background = imgui.get_style_color_vec4(imgui.Col_.window_bg)
     imgui.set_cursor_screen_pos(pos)
     imgui.push_style_color(imgui.Col_.child_bg, imgui.ImVec4(background.x, background.y, background.z, 0.82))
-    fit = imgui.ChildFlags_.auto_resize_x | imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_auto_resize
-    imgui.begin_child(name, size or (0, 0), imgui.ChildFlags_.borders | (0 if size else fit))
+    fit = 0
+    if size is None:
+        fit = imgui.ChildFlags_.auto_resize_x | imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_auto_resize
+    elif size.y == 0:
+        fit = imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_auto_resize
+    imgui.begin_child(name, size or (0, 0), imgui.ChildFlags_.borders | fit)
     imgui.pop_style_color()
 
 
@@ -1179,48 +1290,131 @@ def end_over_picture() -> imgui.ImVec2:
     return imgui.get_item_rect_size()
 
 
-def menu_button(label: str, popup: str, title: bool = False, upwards: bool = True) -> None:
-    """A text with a small arrow, which opens a menu above it (the card is at the bottom of the picture) or under
-    it: `if imgui.begin_popup(popup): ...` follows"""
-    imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
-    if title:
-        imgui.push_font(None, imgui.get_style().font_size_base * 1.45)
-    if imgui.button(f"{label}  {icons_fontawesome_6.ICON_FA_CARET_DOWN}###{popup}"):
+def popup_button(label: str, popup: str, size: imgui.ImVec2 | None = None) -> bool:
+    """A button that opens a popup, or closes it. A press outside an open popup closes it before the button sees
+    the click: the button then leaves it closed. Returns True when it opened the popup."""
+    state = STATE
+    assert state is not None
+    clicked = imgui.button(label, size or imgui.ImVec2(0, 0))
+    if imgui.is_item_activated():
+        frames_since_open = imgui.get_frame_count() - state.popup_seen_at.get(popup, -1000)
+        state.press_closed_popup[popup] = frames_since_open <= POPUP_CLOSE_FRAMES
+    if clicked and not state.press_closed_popup.get(popup, False):
         imgui.open_popup(popup)
-    if title:
-        imgui.pop_font()
+        return True
+    return False
+
+
+def begin_popup(popup: str, flags: int = 0) -> bool:
+    """imgui.begin_popup, which remembers when the popup was open (see popup_button)"""
+    state = STATE
+    assert state is not None
+    shown = imgui.begin_popup(popup, flags)
+    if shown:
+        state.popup_seen_at[popup] = imgui.get_frame_count()
+    return shown
+
+
+def menu_button(label: str, popup: str, upwards: bool = True) -> None:
+    """A text with a small arrow, which opens a menu above it or under it: `if begin_popup(popup): ...` follows"""
+    imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
+    popup_button(f"{label}  {icons_fontawesome_6.ICON_FA_CARET_DOWN}###{popup}", popup)
     imgui.pop_style_color()
     low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
     imgui.set_next_window_pos((low.x, low.y if upwards else high.y), imgui.Cond_.always, (0, 1 if upwards else 0))
 
 
-def engine_menu(popup: str, current: Engine, other: Engine | None) -> Engine:
-    """The menu of the engines, opened by a menu_button: returns the chosen one"""
+def menu_item(label: str, note: str, selected: bool, note_at: float) -> bool:
+    """A line of a menu: a label, and a note in a lighter color at note_at. Whether it was picked."""
+    clicked = imgui.selectable(f"{label}##{note}", selected)[0]
+    imgui.same_line(note_at)
+    imgui.text_disabled(note)
+    return clicked
+
+
+def exact_note(deepest: str, narrow: bool, wide_note: str = "") -> str:
+    """Where a strategy stays exact, in its menu: shorter on a phone"""
+    return f"to {deepest}" if narrow else wide_note or f"exact to {deepest}"
+
+
+def heading(text: str) -> None:
+    """A section's title in a panel: small capitals, dimmed"""
+    imgui.text_disabled(text.upper())
+
+
+def strategy_label() -> str:
+    """The strategy, as its picker shows it: "Automatic: GPU", or the one picked by hand"""
+    state = STATE
+    assert state is not None
+    drawn_by = "GPU" if state.on_gpu else state.engine.name
+    return f"Automatic: {drawn_by}" if state.automatic else drawn_by
+
+
+def strategy_menu(popup: str, narrow: bool) -> None:
+    """The strategies: Automatic first, then the engines of the CPU, each with how deep it stays exact, then the
+    GPU (in a browser). On a phone, shorter notes."""
+    state = STATE
+    assert state is not None
+    if not begin_popup(popup):
+        return
+    note_at = em_size(11 if narrow else 12)
+    automatic = "Automatic" if narrow else "Automatic: the fastest that stays exact"
+    if menu_item(automatic, f"here: {'GPU' if state.on_gpu else state.engine.name}", state.automatic,
+                 note_at if narrow else em_size(18)):
+        state.automatic, state.picked_gpu = True, False
+    heading("On the CPU")
+    for engine in ENGINES:
+        imgui.begin_disabled(bool(engine.cpp_region) and KERNELS is None)
+        if menu_item(engine.name, exact_note(engine.exact_to, narrow), not state.automatic and not state.picked_gpu
+                     and engine is state.engine, note_at):
+            state.automatic, state.picked_gpu = False, False
+            state.engine = state.explained = engine  # the explanations follow the strategy, when it changes
+        imgui.end_disabled()
+    if KERNELS is None:
+        imgui.text_disabled("The C++ strategies need a C++ compiler (c++ or cl) at the first run.")
+    if GPU is not None:
+        heading("On the GPU")
+        if menu_item("GPU", exact_note("10^36", narrow, "float32, with perturbation, to 10^36"),
+                     not state.automatic and state.picked_gpu, note_at):
+            state.automatic, state.picked_gpu = False, True
+    imgui.end_popup()
+
+
+def engine_menu(popup: str, current: Engine, other: Engine | None, narrow: bool) -> Engine:
+    """A side of the split view: the engines of the CPU, opened by a menu_button. Returns the chosen one."""
     chosen = current
-    if imgui.begin_popup(popup):
+    if begin_popup(popup):
         for engine in ENGINES:
             imgui.begin_disabled(engine is other or (bool(engine.cpp_region) and KERNELS is None))
-            if imgui.selectable(engine.name, engine is current)[0]:
+            if menu_item(engine.name, exact_note(engine.exact_to, narrow), engine is current,
+                         em_size(11 if narrow else 12)):
                 chosen = engine
             imgui.end_disabled()
-        if KERNELS is None:
-            imgui.text_disabled("The C++ engines need a C++ compiler (c++ or cl) at the first run.")
         imgui.end_popup()
     return chosen
 
 
-def cost_text(side: int) -> str:
+def time_text(side: int, short: bool = False) -> str:
+    """The time of a side's picture, and its share of the pixels when the budget did not afford them all"""
     state = STATE
     assert state is not None
-    text = f"{state.each_seconds[side] * 1000:.0f} ms for {state.counts[side][0].size / 1e6:.2f} million pixels"
-    return text + (f" (1 out of {state.shrinks[side] ** 2})" if state.shrinks[side] > 1 else "")
+    if side == 0 and state.on_gpu:
+        return "all the pixels, at each frame"
+    if side >= len(state.shrinks) or side >= len(state.each_seconds):
+        return ""
+    milliseconds, shrink = state.each_seconds[side] * 1000, state.shrinks[side]
+    if short:
+        return f"{milliseconds:.0f} ms" + (f", 1/{shrink * shrink}" if shrink > 1 else "")
+    return f"{milliseconds:.0f} ms, " + ("all the pixels" if shrink == 1 else f"1 pixel out of {shrink * shrink}")
 
 
 def palette_swatches() -> None:
     """A row of gradients: a click picks the palette. The picture is recolored at once, not computed again."""
     state = STATE
     assert state is not None
-    draw_list, size, steps = imgui.get_window_draw_list(), imgui.ImVec2(em_size(5.3), em_size(1.3)), 48
+    gap = em_size(0.35)
+    width = min(em_size(5.3), (imgui.get_content_region_avail().x - gap * (len(PALETTES) - 1)) / len(PALETTES))
+    draw_list, size, steps = imgui.get_window_draw_list(), imgui.ImVec2(width, em_size(1.3)), 48
     for name in PALETTES:
         if imgui.invisible_button(f"##palette {name}", size):
             state.palette = name
@@ -1234,7 +1428,7 @@ def palette_swatches() -> None:
                                thickness=2.5)
         elif imgui.is_item_hovered():
             draw_list.add_rect(low, high, imgui.get_color_u32(imgui.Col_.text_disabled))
-        imgui.same_line(0, em_size(0.35))
+        imgui.same_line(0, gap)
     imgui.new_line()
 
 
@@ -1297,208 +1491,456 @@ def add_view_popup() -> None:
     imgui.end_popup()
 
 
-def caption(top_left: imgui.ImVec2, width: float) -> None:
-    """Top left, in a place with views: the trip's player. Previous, the step (a menu of the views), next, play;
-    then, at a view, its name and what to see there."""
-    state = STATE
-    assert state is not None
+def tour_now() -> tuple[str, list[Zoom]] | None:
+    """The tour in view: its name and its views. None: a place of one view, or elsewhere."""
     place = where_we_are()
     views = next((zooms for name, _point, zooms in PLACES[1:] if name == place), None)
-    at_view = state.stop is not None and views is not None and state.stop < len(views)
-    if views is None or (len(views) < 2 and not at_view):
-        return
-    margin = em_size(0.6)
-    begin_over_picture("##caption", imgui.ImVec2(top_left.x + margin, top_left.y + margin),
-                       imgui.ImVec2(width, state.caption_height))
-    imgui.push_font(None, imgui.get_style().font_size_base * 1.45)  # the trip's name, first
-    imgui.text(place)
-    imgui.pop_font()
-    if len(views) > 1:
-        typing = imgui.get_io().want_text_input
-        if imgui.button(icons_fontawesome_6.ICON_FA_CHEVRON_LEFT) or \
-                (not typing and imgui.is_key_pressed(imgui.Key.left_arrow, False)):
-            state.playing = False
-            state.step(-1)
-        imgui.set_item_tooltip("Previous view (the left arrow key)")
-        imgui.same_line(0, em_size(0.2))
-        menu_button(f"{state.stop + 1} / {len(views)}" if at_view and state.stop is not None else f"{len(views)} views",
-                    "views", upwards=False)  # the step: a menu of the views, each with an (i) for what to see there
-        imgui.set_next_window_size_constraints((em_size(23), 0), (imgui.FLT_MAX, imgui.FLT_MAX))  # room for the (i)
-        if imgui.begin_popup("views"):
-            for index, (width, max_iter, short, story, point) in enumerate(list(views)):
-                zoom = math.floor(math.log10(WHOLE_SET[2] / width))
-                label = f"Zoom 10^{zoom}: {short}" if zoom >= 6 else f"Zoom {WHOLE_SET[2] / width:,.0f}: {short}"
-                if imgui.selectable(f"{label}##{width}", index == state.stop, size=(em_size(17), 0))[0]:
-                    state.go_to((*point, width), max_iter, place, stop=index)
-                if story:
-                    imgui.same_line()
-                    imgui_kit.help_marker(story)
-                if any((view["name"], view["width"]) == (place, width) for view in MY_VIEWS):  # one of mine
-                    imgui.same_line(em_size(20.5))
-                    if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_TRASH}##{width}"):
-                        state.remove_view(place, width)
-                    imgui.set_item_tooltip("Remove this view from my places")
-            imgui.end_popup()
-        imgui.same_line(0, em_size(0.2))
-        if imgui.button(icons_fontawesome_6.ICON_FA_CHEVRON_RIGHT) or \
-                (not typing and imgui.is_key_pressed(imgui.Key.right_arrow, False)):
-            state.playing = False
-            state.step(1)
-        imgui.set_item_tooltip("Next view (the right arrow key)")
-        imgui.same_line(0, em_size(0.6))
-        if imgui.button(icons_fontawesome_6.ICON_FA_PAUSE if state.playing else icons_fontawesome_6.ICON_FA_PLAY):
-            state.playing = not state.playing
-            if state.playing and (state.stop is None or state.stop == len(views) - 1):
-                view = views[0]  # from the start: the whole set
-                state.go_to((*view[4], view[0]), view[1], place, stop=0)
-        imgui.set_item_tooltip("Play: the views of this place, one after the other")
-    if at_view and state.stop is not None:
-        _width, _max_iter, short, story, _point = views[state.stop]
-        if len(views) > 1:
-            same_line_if_room(short)  # after the player, or under it on a narrow picture
-        imgui.push_font(None, imgui.get_style().font_size_base * 1.15)
-        imgui.align_text_to_frame_padding()
-        imgui.text_wrapped(short)
-        imgui.pop_font()
-        if story:
-            imgui.text_wrapped(story)
-    state.caption_height = imgui.get_cursor_pos_y() + imgui.get_style().window_padding.y
-    end_over_picture()
+    return (place, views) if views is not None and len(views) > 1 else None
 
 
-def title_card(top_left: imgui.ImVec2, h: int, narrow: bool) -> None:
-    """Bottom left: where we are, and the controls. First line: back, the place (a menu) and its zoom, the help.
-    Second line: the engines' toggle, the settings (and the zoom, on a narrow picture). Third line, with the engines:
-    the engine (a menu) and its cost, the split view."""
+def view_label(view: Zoom) -> str:
+    """A view of a tour, by its zoom and its short name"""
+    zoom = WHOLE_SET[2] / view[0]
+    return f"Zoom 10^{math.floor(math.log10(zoom))}: {view[2]}" if zoom >= 1e6 else f"Zoom {zoom:.0f}: {view[2]}"
+
+
+def places_menu(popup: str, place: str) -> None:
+    """The tours (several views, played in turn), the places, my places, and a location to paste"""
     state = STATE
     assert state is not None
-    margin = em_size(0.6)
-    begin_over_picture("##card", imgui.ImVec2(top_left.x + margin, top_left.y + h - margin - state.card_height))
-    place = where_we_are()
+    if not begin_popup(popup):
+        return
+    for title, tours in (("Tours", True), ("Places", False)):
+        heading(title)
+        for name, _point, zooms in PLACES:
+            if (len(zooms) > 1) != tours:
+                continue
+            deepest = math.floor(math.log10(WHOLE_SET[2] / zooms[-1][0]))
+            note = f"{len(zooms)} views, to 10^{deepest}" if tours else ""
+            if menu_item(name, note, name == place, em_size(11)):
+                state.playing = tours  # a tour plays from its start
+                state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
+    if MY_VIEWS and imgui.begin_menu("My places"):  # the views added with "Add to my places"
+        for view in MY_VIEWS:
+            if imgui.selectable(f"{view['name']}: {view['short']}##{view['width']}", False,
+                                imgui.SelectableFlags_.no_auto_close_popups)[0]:
+                state.go_to((view["re"], view["im"], view["width"]), view["iterations"], view["name"])
+                imgui.close_current_popup()
+            imgui.same_line()
+            if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_TRASH}##{view['width']}"):
+                state.remove_view(view["name"], view["width"])
+            imgui.set_item_tooltip("Remove this view from my places")
+        imgui.end_menu()
+    imgui.separator()
+    if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PASTE}  Paste a location", False)[0]:
+        if not state.go_to_text(imgui.get_clipboard_text() or ""):
+            state.paste_failed_at = imgui.get_time()
+    imgui.set_item_tooltip("Go to a location copied as text with \"Copy its location\", in Advanced")
+    imgui.end_popup()
 
-    # Back, in the height of the place's name
-    imgui.push_font(None, imgui.get_style().font_size_base * 1.45)
-    tall = imgui.get_frame_height()
-    imgui.pop_font()
+
+def tour_position(views: list[Zoom]) -> float:
+    """Where we are in the tour, in views: at a view, its index; elsewhere (a journey, a view moved by hand),
+    from the depth, between the views around it"""
+    state = STATE
+    assert state is not None
+    if state.stop is not None and not state.dive:
+        return float(state.stop)
+    depths = [math.log10(WHOLE_SET[2] / view[0]) for view in views]
+    return float(np.interp(math.log10(WHOLE_SET[2] / state.width), depths, np.arange(len(views))))
+
+
+def steps_line(name: str, views: list[Zoom], width: float) -> None:
+    """The tour's progress: a line with a tick per view, filled up to where we are. A tap goes to the nearest view;
+    the mouse over it names that view."""
+    state = STATE
+    assert state is not None
+    top_left, height, knob = imgui.get_cursor_screen_pos(), em_size(1.3), em_size(0.42)
+    x0, x1, y = top_left.x + knob, top_left.x + width - knob, top_left.y + height / 2
+    clicked = imgui.invisible_button("##steps", (width, height))
+    nearest = min(max(round((imgui.get_io().mouse_pos.x - x0) / (x1 - x0) * (len(views) - 1)), 0), len(views) - 1)
+    if imgui.is_item_hovered() or imgui.is_item_active():
+        imgui.set_tooltip(view_label(views[nearest]))
+    if clicked:
+        width_there, max_iter, _short, _story, point = views[nearest]
+        state.go_to((*point, width_there), max_iter, name, stop=nearest)
+    draw_list, thickness = imgui.get_window_draw_list(), em_size(0.2)
+    at = x0 + (x1 - x0) * tour_position(views) / (len(views) - 1)
+    draw_list.add_line((x0, y), (x1, y), imgui.IM_COL32(255, 255, 255, 70), thickness)
+    draw_list.add_line((x0, y), (at, y), imgui.get_color_u32(ACCENT), thickness)
+    for i in range(len(views)):
+        x = x0 + (x1 - x0) * i / (len(views) - 1)
+        draw_list.add_line((x, y - em_size(0.3)), (x, y + em_size(0.3)), imgui.IM_COL32(255, 255, 255, 200), 1.5)
+    draw_list.add_circle_filled((at, y), knob, imgui.IM_COL32(255, 255, 255, 255))
+
+
+def play_button(diameter: float, playing: bool) -> bool:
+    """The play button of a video player: round and white, play or pause"""
+    imgui.push_style_var(imgui.StyleVar_.frame_rounding, diameter / 2)
+    imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(1, 1, 1, 1))
+    imgui.push_style_color(imgui.Col_.button_hovered, imgui.ImVec4(0.85, 0.88, 0.95, 1))
+    imgui.push_style_color(imgui.Col_.button_active, imgui.ImVec4(0.7, 0.75, 0.85, 1))
+    imgui.push_style_color(imgui.Col_.text, imgui.ImVec4(0.08, 0.08, 0.1, 1))
+    icon = icons_fontawesome_6.ICON_FA_PAUSE if playing else icons_fontawesome_6.ICON_FA_PLAY
+    clicked = imgui.button(f"{icon}##play", (diameter, diameter))
+    imgui.pop_style_color(4)
+    imgui.pop_style_var()
+    return clicked
+
+
+def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[float, float, float]:
+    """At the bottom, as a video player. In a tour: the steps' line, then back, previous, play, next and the step.
+    Then the place (a menu; on a phone, the chip at the top left), the zoom, the help, the explanations, and
+    Advanced. Returns the bar's left, right and top."""
+    state = STATE
+    assert state is not None
+    margin = 0.0 if narrow else em_size(MARGIN_EM)
+    width = float(w) if narrow else min(em_size(BAR_MAX_EM), w - 2 * (em_size(GAUGE_EM) + margin))
+    left, top = top_left.x + (w - width) / 2, top_left.y + h - margin - state.bar_height
+    begin_over_picture("##bar", imgui.ImVec2(left, top), imgui.ImVec2(width, state.bar_height))
+    padding, spacing = imgui.get_style().window_padding, imgui.get_style().item_spacing.x
+    job = state.all_pixels
+    if job is not None:  # "All the pixels" computes: its progress along the bar's top, as a video that loads
+        hello_imgui.set_item_is_live()  # the computation goes on at each frame: no idling meanwhile
+        imgui.get_window_draw_list().add_line((left, top + 1), (left + width * job.fraction, top + 1),
+                                              imgui.get_color_u32(ACCENT), 3)
+    tour = tour_now()
+    if tour is not None:
+        steps_line(tour[0], tour[1], width - 2 * padding.x)
+    side = max(em_size(BAR_BUTTON_EM), BAR_TAP_PX if narrow else 0.0)
+    row_y, row_height = imgui.get_cursor_pos_y(), side * PLAY_SHARE
+
+    def centered(height: float) -> None:  # the next item, centered on the row
+        imgui.set_cursor_pos_y(row_y + (row_height - height) / 2)
+
+    typing = imgui.get_io().want_text_input  # in a text field, the keys type
+    centered(side)
     imgui.begin_disabled(not state.history)
-    typing = imgui.get_io().want_text_input  # in a text field, Backspace erases
-    shortcut = not typing and (imgui.is_key_pressed(imgui.Key.backspace, False) or imgui.is_mouse_clicked(3))
-    if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_LEFT, (tall, tall)) or (shortcut and state.history):
+    back_key = not typing and (imgui.is_key_pressed(imgui.Key.backspace, False) or imgui.is_mouse_clicked(3))
+    if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_LEFT, (side, side)) or (back_key and state.history):
         state.back()
     imgui.end_disabled()
     imgui.set_item_tooltip("Back to the previous view (Backspace, or the mouse's back button)")
-
-    imgui.same_line()
-    menu_button(place, "places", title=True)  # the place: a menu of the places
-    if imgui.begin_popup("places"):
-        for title, trips in (("Places", False), ("Trips", True)):  # a trip: several views, played in turn
-            imgui.separator_text(title)
-            for name, _point, zooms in PLACES:
-                if (len(zooms) > 1) != trips:
-                    continue
-                if imgui.selectable(name, name == place)[0]:
-                    state.playing = trips  # a trip plays from its start
-                    state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
-                if trips:
-                    imgui.same_line()
-                    imgui.text_disabled(f"{len(zooms)} views")
-        imgui.separator()
-        if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PASTE}  Paste a location", False)[0]:
-            if not state.go_to_text(imgui.get_clipboard_text() or ""):
-                state.paste_failed_at = imgui.get_time()
-        imgui.set_item_tooltip("Go to a location copied as text with the card's copy button")
-        imgui.end_popup()
+    if tour is not None:
+        views = tour[1]
+        imgui.same_line()
+        centered(side)
+        if imgui.button(icons_fontawesome_6.ICON_FA_BACKWARD_STEP, (side, side)) or \
+                (not typing and imgui.is_key_pressed(imgui.Key.left_arrow, False)):
+            state.step(-1)
+        imgui.set_item_tooltip("Previous view (the left arrow key)")
+        imgui.same_line()
+        centered(row_height)
+        if play_button(row_height, state.playing):
+            if state.playing:
+                state.pause()
+            else:
+                state.play(views)
+        imgui.set_item_tooltip("Pause" if state.playing else "Play the tour")
+        imgui.same_line()
+        centered(side)
+        if imgui.button(icons_fontawesome_6.ICON_FA_FORWARD_STEP, (side, side)) or \
+                (not typing and imgui.is_key_pressed(imgui.Key.right_arrow, False)):
+            state.next_view(views)
+        imgui.set_item_tooltip("Next view (the right arrow key)")
+        imgui.same_line()
+        centered(imgui.get_text_line_height())
+        imgui.text(f"{state.stop + 1} / {len(views)}" if state.stop is not None else f"{len(views)} views")
+    place = where_we_are()
+    if not narrow:
+        imgui.same_line()
+        centered(imgui.get_frame_height())
+        menu_button(place, "places")
+        places_menu("places", place)
     if imgui.get_time() - state.paste_failed_at < 3:
         imgui.set_tooltip("The clipboard holds no location (a text with re=, im= and width=).")
 
-    if not narrow:
-        imgui.same_line()
-        imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + tall - imgui.get_frame_height())  # on the name's baseline
-        imgui.align_text_to_frame_padding()
-        imgui.text(f"zoom {zoom_number(state.width)}")
-    imgui.same_line(0, em_size(1.0))
-    imgui.dummy((imgui_kit.help_marker_width() + em_size(0.5), 1))  # room for the (i), drawn last in this corner
-
-    # Second line: the engines (shown on demand), the settings. Third line: the engine and its cost, the split view
-    changed, state.show_engines = imgui.checkbox("Engines", state.show_engines)
-    if changed and not state.show_engines:  # back to the tour: one engine, which follows the depth
-        state.other = None
-    imgui.set_item_tooltip("The engine that computes the picture, its time, and a split view to compare two")
-    imgui.same_line(0, em_size(1.5))
-    if imgui.button(icons_fontawesome_6.ICON_FA_GEAR):
-        imgui.open_popup("settings")
-    imgui.set_item_tooltip("Iterations and colors")
+    # At the right end: the zoom, the help, the explanations, Advanced. What does not fit is left out, or shorter.
+    zoom = f"zoom {depth_text(state.width)}"
+    frame_x = 2 * imgui.get_style().frame_padding.x
+    gear = icons_fontawesome_6.ICON_FA_GEAR
+    advanced = f"{gear}  Advanced"
     imgui.same_line()
-    if imgui.button(icons_fontawesome_6.ICON_FA_BOOKMARK):  # add this view to my places
+    free = width - padding.x - imgui.get_cursor_pos_x()
+    show_zoom, show_book = not narrow, not narrow
+    if narrow or imgui.calc_text_size(advanced).x + frame_x + 2 * side + imgui.calc_text_size(zoom).x \
+            + 4 * spacing > free:
+        show_zoom = False
+        if narrow or imgui.calc_text_size(advanced).x + frame_x + 2 * side + 3 * spacing > free:
+            advanced = gear
+    advanced_width = side if advanced == gear else imgui.calc_text_size(advanced).x + frame_x
+    right_items = (imgui.calc_text_size(zoom).x + spacing if show_zoom else 0) + side + spacing \
+        + (side + spacing if show_book else 0) + advanced_width
+    imgui.set_cursor_pos_x(max(width - padding.x - right_items, imgui.get_cursor_pos_x()))
+    if show_zoom:
+        centered(imgui.get_text_line_height())
+        imgui.text_disabled(zoom)
+        imgui.set_item_tooltip(zoom_in_words(state.width))
+        imgui.same_line()
+    centered(side)
+    if popup_button("?", "help", imgui.ImVec2(side, side)):
+        state.advanced_open = False
+        if state.playing:
+            state.playing, state.help_resumes = False, True  # the tour waits while the help is open
+    imgui.set_item_tooltip("How to move around")
+    help_card(imgui.ImVec2(top_left.x + w / 2, top_left.y + h / 2), narrow, min(em_size(HELP_EM), w - 2 * margin))
+    if show_book:
+        imgui.same_line()
+        centered(side)
+        if imgui.button(icons_fontawesome_6.ICON_FA_BOOK_OPEN, (side, side)):
+            state.notes_open = not state.notes_open
+        imgui.set_item_tooltip("The explanations: the equation, how each strategy works, and its code")
+    imgui.same_line()
+    centered(side)
+    lit = state.advanced_open  # the button stays lit while its panel is open
+    if lit:
+        imgui.push_style_color(imgui.Col_.button, imgui.get_style_color_vec4(imgui.Col_.button_active))
+    if imgui.button(f"{advanced}###advanced", imgui.ImVec2(advanced_width, side)):
+        state.advanced_open = not state.advanced_open
+    if lit:
+        imgui.pop_style_color()
+    imgui.set_item_tooltip("The strategies, Split, the settings, and this view")
+    state.bar_height = row_y + row_height + padding.y
+    end_over_picture()
+    return left, left + width, top
+
+
+def wrapped_lines(text: str, width: float) -> list[str]:
+    """The text cut into lines of at most this width, at its spaces, in the current font"""
+    lines: list[str] = []
+    line = ""
+    for word in text.split():
+        longer = f"{line} {word}" if line else word
+        if line and imgui.calc_text_size(longer).x > width:
+            lines.append(line)
+            line = word
+        else:
+            line = longer
+    return lines + [line] if line else lines
+
+
+def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> None:
+    """Above the bar, as a film's subtitles: the view's name, and what to see there. They fade out when a journey
+    starts, and in once it arrived. On a phone, the story shows two lines, then "more" unfolds it."""
+    state = STATE
+    assert state is not None
+    now = imgui.get_time()
+    views = next((zooms for name, _point, zooms in PLACES if name == state.place), [])
+    if state.dive is None:
+        state.subtitled = state.stop
+        alpha = min((now - state.landed_at) / SUBTITLE_FADE_IN, 1.0)
+    else:
+        alpha = max(1.0 - (now - state.journey_at) / SUBTITLE_FADE_OUT, 0.0)
+    index = state.subtitled
+    hidden = state.advanced_open or (narrow and state.gauge_open)  # the panel or the gauge is over them
+    if hidden or index is None or index >= len(views) or alpha <= 0:
+        return
+    if alpha < 1:
+        hello_imgui.set_item_is_live()  # a fade goes on by itself
+    _width, _max_iter, short, story, _point = views[index]
+    margin, pad = em_size(MARGIN_EM), em_size(0.3)
+    width = min(w - 2 * margin - 2 * pad, em_size(SUBTITLE_EM))
+    title_font = imgui.get_style().font_size_base * 1.15
+    imgui.push_font(None, title_font)
+    titles = wrapped_lines(short, width)
+    imgui.pop_font()
+    lines = wrapped_lines(story, width)
+    folded = narrow and len(lines) > SUBTITLE_LINES and state.subtitle_unfolded != index
+    more = "  more"
+    if folded:
+        lines = lines[:SUBTITLE_LINES]
+        while lines[-1] and imgui.calc_text_size(lines[-1] + "…" + more).x > width:
+            lines[-1] = lines[-1].rsplit(" ", 1)[0] if " " in lines[-1] else lines[-1][:-1]
+        lines[-1] += "…"
+    draw_list, center_x = imgui.get_window_draw_list(), top_left.x + w / 2
+    line_height = imgui.get_text_line_height() + 2 * pad
+    y = bar_top - em_size(MARGIN_EM) - len(lines) * line_height - len(titles) * (title_font + 2 * pad)
+    ground, ink = imgui.IM_COL32(0, 0, 0, int(160 * alpha)), imgui.IM_COL32(255, 255, 255, int(255 * alpha))
+    for title in titles:
+        imgui.push_font(None, title_font)
+        size = imgui.calc_text_size(title)
+        x = center_x - size.x / 2  # the name, bigger
+        draw_list.add_rect_filled((x - pad, y), (x + size.x + pad, y + title_font + 2 * pad), ground, pad)
+        draw_list.add_text((x, y + pad), ink, title)
+        imgui.pop_font()
+        y += title_font + 2 * pad
+    for i, line in enumerate(lines):
+        last_folded = folded and i == len(lines) - 1
+        size = imgui.calc_text_size(line + (more if last_folded else ""))
+        x = center_x - size.x / 2
+        draw_list.add_rect_filled((x - pad, y), (x + size.x + pad, y + line_height), ground, pad)
+        draw_list.add_text((x, y + pad), ink, line)
+        if last_folded:  # "more": a button of its own, so that a tap on it unfolds the story
+            at = imgui.ImVec2(x + imgui.calc_text_size(line).x, y)
+            imgui.set_cursor_screen_pos(at)
+            imgui.push_style_var(imgui.StyleVar_.window_padding, (0, 0))
+            imgui.begin_child("##more", (imgui.calc_text_size(more).x + pad, line_height))
+            imgui.pop_style_var()
+            if imgui.invisible_button("##more", (imgui.calc_text_size(more).x + pad, line_height)):
+                state.subtitle_unfolded = index
+            draw_list.add_text((at.x, y + pad), imgui.get_color_u32(ACCENT), more)
+            imgui.end_child()
+        y += line_height
+
+
+def tour_chip(top_left: imgui.ImVec2) -> float:
+    """On a phone, at the top left: the place (a menu of the tours and the places) and the step. Returns its
+    bottom."""
+    state = STATE
+    assert state is not None
+    margin = em_size(MARGIN_EM)
+    begin_over_picture("##tour chip", imgui.ImVec2(top_left.x + margin, top_left.y + margin))
+    place = where_we_are()
+    menu_button(place, "places", upwards=False)
+    places_menu("places", place)
+    tour = tour_now()
+    if tour is not None and state.stop is not None:
+        imgui.same_line()
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled(f"{state.stop + 1}/{len(tour[1])}")
+    if imgui.get_time() - state.paste_failed_at < 3:
+        imgui.set_tooltip("The clipboard holds no location (a text with re=, im= and width=).")
+    size = end_over_picture()
+    return top_left.y + margin + size.y
+
+
+def depth_chip(right: float, top: float) -> None:
+    """On a phone, at the top right: the depth, and a small gauge. A tap opens the whole gauge."""
+    state = STATE
+    assert state is not None
+    margin, line = em_size(MARGIN_EM), em_size(3.2)
+    text = depth_text(state.width)
+    padding = imgui.get_style().window_padding
+    content = imgui.ImVec2(imgui.calc_text_size(text).x + em_size(0.6) + line, imgui.get_frame_height())
+    begin_over_picture("##depth chip", imgui.ImVec2(right - margin - content.x - 2 * padding.x, top + margin),
+                       content + padding * 2)
+    if imgui.invisible_button("##depth", content):
+        state.gauge_open = not state.gauge_open
+    low = imgui.get_item_rect_min()
+    draw_list, y = imgui.get_window_draw_list(), low.y + content.y / 2
+    draw_list.add_text((low.x, y - imgui.get_text_line_height() / 2), imgui.IM_COL32(255, 255, 255, 255), text)
+    x0 = low.x + content.x - line
+    x_double = x0 + line * DOUBLE_ENDS / GAUGE_DECADES
+    draw_list.add_line((x0, y), (x_double, y), imgui.IM_COL32(255, 255, 255, 255), 3)  # where every engine works
+    draw_list.add_line((x_double, y), (x0 + line, y), imgui.IM_COL32(255, 170, 0, 255), 3)  # the perturbation only
+    depth = min(max(math.log10(WHOLE_SET[2] / state.width), 0), GAUGE_DECADES)
+    draw_list.add_circle_filled((x0 + line * depth / GAUGE_DECADES, y), em_size(0.35), imgui.IM_COL32(255, 255, 255,
+                                                                                                    255))
+    end_over_picture()
+
+
+def help_card(center: imgui.ImVec2, narrow: bool, width: float) -> None:
+    """The help, opened by "?": how to move around, with a mouse and with a finger (on a phone first), and the
+    tour's controls. A tap outside it, its x, or Escape closes it. The tour waits meanwhile."""
+    state = STATE
+    assert state is not None
+    imgui.set_next_window_pos(center, imgui.Cond_.always, (0.5, 0.5))
+    imgui.set_next_window_size_constraints((width, 0), (width, imgui.FLT_MAX))
+    if not begin_popup("help", imgui.WindowFlags_.always_auto_resize):
+        if state.help_resumes:
+            state.playing, state.help_resumes = True, False
+        return
+    imgui.push_font(None, imgui.get_style().font_size_base * 1.25)
+    imgui.text("How to move around")
+    imgui.pop_font()
+    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height())
+    if imgui.button(icons_fontawesome_6.ICON_FA_XMARK, (imgui.get_frame_height(), imgui.get_frame_height())) or \
+            imgui.is_key_pressed(imgui.Key.escape):
+        imgui.close_current_popup()
+    for section in ("Finger", "Mouse", "Controls") if narrow else ("Mouse", "Finger", "Controls"):
+        rich_md.render_this_file(section)
+    if imgui.button("The whole manual, and how it works"):
+        state.notes_open = True
+        imgui.close_current_popup()
+    imgui.end_popup()
+
+
+def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> None:
+    """Above the bar, opened by Advanced: the strategy and its time, All the pixels, Split; the settings; this view,
+    to keep or to copy. On a phone it takes the width."""
+    state = STATE
+    assert state is not None
+    if not state.advanced_open:
+        return
+    if imgui.is_key_pressed(imgui.Key.escape):
+        state.advanced_open = False
+    size = state.advanced_size  # measured at the last frame: the panel's bottom sits on the bar
+    if narrow:
+        begin_over_picture("##advanced", imgui.ImVec2(left, bar_top - size.y), imgui.ImVec2(right - left, 0))
+    else:
+        begin_over_picture("##advanced", imgui.ImVec2(right - size.x, bar_top - em_size(MARGIN_EM) - size.y))
+    heading("Strategy")
+    if state.other is None:
+        menu_button(strategy_label(), "strategy")
+        strategy_menu("strategy", narrow)
+        imgui.same_line()
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled(time_text(0))
+    else:
+        imgui.align_text_to_frame_padding()
+        imgui.text("Two strategies: pick each one at the top of its half")
+    for side, engine in enumerate([state.engine] + ([state.other] if state.other is not None else [])):
+        if needs_all_pixels(side):
+            if state.other is not None:
+                imgui.align_text_to_frame_padding()
+                imgui.text(f"{engine.short}:")
+                imgui.same_line()
+            all_pixels_control(side, engine, em_size(17))
+    split = state.other is not None
+    if imgui.checkbox("Split: compare two strategies", split)[0]:
+        if split:
+            state.other, state.automatic = None, state.automatic_before_split
+        else:  # a second engine draws the right part of the picture
+            state.automatic_before_split, state.automatic, state.picked_gpu = state.automatic, False, False
+            fallback = ENGINES[3] if state.engine is not ENGINES[3] else ENGINES[2]
+            state.other = fallback if KERNELS is not None else ENGINES[1 - ENGINES.index(state.engine)]
+
+    heading("Settings")
+    imgui.set_next_item_width(em_size(7 if narrow else 9))
+    changed, state.max_iter = imgui.slider_int("iterations", state.max_iter, 50, 500000,
+                                               flags=imgui.SliderFlags_.logarithmic)
+    if changed:
+        state.auto_iterations = False  # set by hand: the page stops adapting them
+        state.costs.clear()
+    imgui.same_line()
+    _, state.auto_iterations = imgui.checkbox("automatic", state.auto_iterations)
+    imgui.same_line()
+    imgui_kit.help_marker("Automatic: while you move the view by hand, the page raises the iterations when the "
+                          "boundary needs them (black where there should be detail), and lowers them when it can.")
+    palette_swatches()
+
+    heading("This view")
+    place = where_we_are()
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Add to my places"):
         known = place not in (PLACES[0][0], "Uncharted waters")
         state.new_view = [place if known else "", "", ""]
         imgui.open_popup("add view")
-    imgui.set_item_tooltip("Add this view to my places")
     add_view_popup()
     imgui.same_line()
-    if imgui.button(icons_fontawesome_6.ICON_FA_COPY):  # this location, as text
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}  Copy its location"):
         imgui.set_clipboard_text(state.location_text())
         state.copied_at = imgui.get_time()
     if imgui.get_time() - state.copied_at < 1.5:
         imgui.set_tooltip("Copied")
     else:
-        imgui.set_item_tooltip("Copy this location as text (its center, its width, its iterations).\n"
-                               "The places menu can paste it.")
-    settings_at = imgui.get_item_rect_min()  # the settings' menu opens above the gear's line
-    if narrow:
-        imgui.same_line(0, em_size(1.0))
-        imgui.text(f"zoom {zoom_number(state.width)}")
-    if state.show_engines:
-        engines_line()
-    imgui.set_next_window_pos(settings_at, imgui.Cond_.always, (0, 1))
-    if imgui.begin_popup("settings"):
-        imgui.set_next_item_width(em_size(9))
-        changed, state.max_iter = imgui.slider_int("iterations", state.max_iter, 50, 500000,
-                                                   flags=imgui.SliderFlags_.logarithmic)
-        if changed:
-            state.auto_iterations = False  # set by hand: the page stops adapting them
-            state.costs.clear()
-        imgui.same_line()
-        _, state.auto_iterations = imgui.checkbox("automatic", state.auto_iterations)
-        imgui.same_line()
-        imgui_kit.help_marker("Automatic: while you move the view by hand, the page raises the iterations when the "
-                              "boundary needs them (black where there should be detail), and lowers them when it can.")
-        palette_swatches()
-        imgui.end_popup()
-    padding = imgui.get_style().window_padding
-    imgui.set_cursor_pos((imgui.get_window_width() - imgui_kit.help_marker_width() - padding.x, padding.y))
-    with imgui_kit.help_marker_ctx("##help", width_em=28) as shown:  # an (i): the zoom in words, then the guide
-        if shown:
-            imgui.text_wrapped(zoom_in_words(state.width))
-            imgui.separator()
-            rich_md.render_this_file("Help")
-    card = end_over_picture()
-    state.card_width, state.card_height = card.x, card.y
+        imgui.set_item_tooltip("This view as a line of text: its center, its width, its iterations.\n"
+                               "\"Paste a location\", in the places' menu, travels there.")
+    if narrow:  # on a phone, the explanations open from here (and from the help)
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  The explanations, and the code"):
+            state.notes_open, state.advanced_open = True, False
+    state.advanced_size = end_over_picture()
 
 
-def engines_line() -> None:
-    """On the card, once "Engines" is ticked: the engine (a menu) and its cost, the split view"""
+def needs_all_pixels(side: int) -> bool:
+    """Whether a side's picture misses pixels, or computes them all now"""
     state = STATE
     assert state is not None
-    if state.other is None:
-        menu_button(state.engine.name, "engine")
-        chosen = engine_menu("engine", state.engine, None)
-        if chosen is not state.engine:
-            state.engine = state.explained = chosen  # the explanations follow the engine, when it changes
-        if state.counts and state.shrinks:
-            imgui.same_line()
-            imgui.text(cost_text(0))
-    else:
-        imgui.align_text_to_frame_padding()
-        imgui.text("Two engines: pick each one beside the divider")
-    imgui.same_line(0, em_size(1.5))
-    split = state.other is not None
-    if imgui.checkbox("Split", split)[0]:  # a second engine draws the right part of the picture
-        fallback = ENGINES[3] if state.engine is not ENGINES[3] else ENGINES[2]
-        state.other = None if split else (fallback if KERNELS is not None else ENGINES[1 - ENGINES.index(state.engine)])
+    job = state.all_pixels
+    computing = job is not None and job.side == side
+    return not (side == 0 and state.on_gpu) and (computing or (side < len(state.shrinks) and state.shrinks[side] > 1))
 
 
-def all_pixels_control(side: int, width: float) -> None:
+def all_pixels_control(side: int, engine: Engine, width: float) -> None:
     """For one engine's picture, when the budget did not afford all its pixels: a button to compute them, then
     their progress and a button to cancel"""
     state = STATE
@@ -1507,48 +1949,53 @@ def all_pixels_control(side: int, width: float) -> None:
     if job is not None and job.side == side:
         seconds_left = (time.perf_counter() - job.start_time) * (1 - job.fraction) / max(job.fraction, 0.02)
         imgui.progress_bar(job.fraction, (width - em_size(5), 0), f"{job.fraction:.0%}, {seconds_left:.0f} s left")
-        hello_imgui.set_item_is_live()  # the computation goes on at each frame: no idling meanwhile
         imgui.same_line()
         if imgui.button("Cancel", (em_size(4.4), 0)):
             job.steps.close()  # the engine stops there
             state.all_pixels, state.painted = None, None  # and the coarse picture comes back
             state.cancelled = (job.wanted, side)  # it will not start again by itself
-    elif side < len(state.shrinks) and state.shrinks[side] > 1 and state.where is not None:
+    elif state.where is not None:
         imgui.begin_disabled(job is not None)  # one at a time
-        engine = state.engine if side == 0 else state.other
-        assert engine is not None
         seconds = state.all_pixels_seconds(engine) or 0.0
         if imgui.button(f"All the pixels (about {seconds:.0f} s)", (width, 0)):
             state.start_all_pixels(side, engine)
         imgui.end_disabled()
 
 
-def side_panel(side: int, x: float, y: float) -> None:
-    """In a split view, beside the divider: the engine of this side (a menu), its cost, and "All the pixels".
-    The left one ends at x, the right one starts there."""
+def split_pickers(top_left: imgui.ImVec2, w: int, top: float, right_end: float, narrow: bool) -> None:
+    """In a split view, at the top of each half: its strategy (a menu) and its time. On a phone, the short name,
+    and the time under it."""
     state = STATE
     assert state is not None and state.other is not None
-    left = x - state.side_widths[side] if side == 0 else x
-    begin_over_picture(f"##side {side}", imgui.ImVec2(left, y))
-    engines = [state.engine, state.other]
-    menu_button(engines[side].name, f"engine {side}", upwards=False)
-    chosen = engine_menu(f"engine {side}", engines[side], engines[1 - side])
-    if chosen is not engines[side]:
-        state.explained = chosen  # the explanations follow the engine, when it changes
-        if side == 0:
-            state.engine = chosen
-        else:
-            state.other = chosen
-    if side < len(state.shrinks) and side < len(state.counts):
-        imgui.same_line()
-        imgui.text(cost_text(side))
-    all_pixels_control(side, em_size(17))
-    state.side_widths[side] = end_over_picture().x
+    x, inset = top_left.x + state.split * w, em_size(0.3)
+    for side, (x0, x1) in enumerate(((top_left.x, x), (x, right_end))):
+        width = state.side_widths[side]
+        left = max(min((x0 + x1 - width) / 2, x1 - width - inset), x0 + inset)  # centered in its half, inside it
+        begin_over_picture(f"##side {side}", imgui.ImVec2(left, top))
+        engines = [state.engine, state.other]
+        menu_button(engines[side].short if narrow else engines[side].name, f"engine {side}", upwards=False)
+        chosen = engine_menu(f"engine {side}", engines[side], engines[1 - side], narrow)
+        if chosen is not engines[side]:
+            state.explained = chosen  # the explanations follow the strategy, when it changes
+            if side == 0:
+                state.engine = chosen
+            else:
+                state.other = chosen
+        text = time_text(side, short=narrow)
+        if text:
+            if narrow:  # under the name, centered
+                imgui.set_cursor_pos_x(max((imgui.get_item_rect_size().x - imgui.calc_text_size(text).x) / 2, 0)
+                                       + imgui.get_style().window_padding.x)
+            else:
+                imgui.same_line()
+                imgui.align_text_to_frame_padding()
+            imgui.text_disabled(text)
+        state.side_widths[side] = end_over_picture().x
 
 
-def depth_gauge(right: float, top: float, bottom: float, labels: bool) -> None:
-    """Along the right edge: how deep we are, from a zoom of 1 to 10^60, and where double precision ends. A deeper
-    view stays at its bottom, with its decade. Without labels: a slim gauge, for a narrow picture."""
+def depth_gauge(right: float, top: float, bottom: float) -> None:
+    """Along the right edge: how deep we are, from a zoom of 1 to 10^60, and where double precision ends. The depth
+    glides beside its mark. A deeper view stays at its bottom, with its decade."""
     state = STATE
     assert state is not None
     draw_list = imgui.get_window_draw_list()
@@ -1559,8 +2006,8 @@ def depth_gauge(right: float, top: float, bottom: float, labels: bool) -> None:
     def y_of(decade: float) -> float:
         return top + (bottom - top) * min(max(decade, 0), GAUGE_DECADES) / GAUGE_DECADES
 
-    draw_list.add_rect_filled((right - em_size(4.6 if labels else 1.8), top - em_size(0.8)),
-                              (right, bottom + em_size(0.8)), imgui.IM_COL32(0, 0, 0, 170), em_size(0.4))
+    draw_list.add_rect_filled((right - em_size(4.6), top - em_size(0.8)), (right, bottom + em_size(0.8)),
+                              imgui.IM_COL32(0, 0, 0, 170), em_size(0.4))
     draw_list.add_line((x, top), (x, y_of(DOUBLE_ENDS)), white, 3)  # where every engine works
     draw_list.add_line((x, y_of(DOUBLE_ENDS)), (x, bottom), orange, 3)  # the perturbation only
     depth = math.log10(WHOLE_SET[2] / state.width)
@@ -1569,17 +2016,21 @@ def depth_gauge(right: float, top: float, bottom: float, labels: bool) -> None:
         if decade == GAUGE_DECADES and depth > GAUGE_DECADES:  # deeper than the gauge: the view's decade
             label, color = f"10^{depth:.0f}", white
         draw_list.add_line((x - em_size(0.3), y_of(decade)), (x, y_of(decade)), color, 1)
-        if labels:
-            draw_list.add_text((x - em_size(0.6) - imgui.calc_text_size(label).x, y_of(decade) - line_height / 2),
-                               color, label)
+        draw_list.add_text((x - em_size(0.6) - imgui.calc_text_size(label).x, y_of(decade) - line_height / 2),
+                           color, label)
     here = y_of(depth)
+    label = depth_text(state.width)  # the depth, on the accent, beside its mark
+    size, pad = imgui.calc_text_size(label), em_size(0.25)
+    corner = imgui.ImVec2(x - em_size(0.7) - size.x - pad, here - line_height / 2 - pad / 2)
+    draw_list.add_rect_filled(corner, corner + size + imgui.ImVec2(2 * pad, pad), imgui.get_color_u32(ACCENT), pad)
+    draw_list.add_text(corner + imgui.ImVec2(pad, pad / 2), white, label)
     draw_list.add_circle_filled((x, here), em_size(0.45), white)
     draw_list.add_circle_filled((x, here), em_size(0.28), orange if here > y_of(DOUBLE_ENDS) else imgui.IM_COL32(
         32, 107, 203, 255))
 
 
 def explanations() -> None:
-    """The side panel: the equation, then a tab per engine: how it works, and its code"""
+    """The side panel: the equation, the manual, then a tab per strategy: how it works, and its code"""
     state = STATE
     assert state is not None
     if imgui.button(icons_fontawesome_6.ICON_FA_ANGLES_RIGHT):
@@ -1589,6 +2040,8 @@ def explanations() -> None:
     imgui.text_disabled("Explanations")
     imgui.begin_child("##explanations text")  # under the header, which stays: the text scrolls
     rich_md.render_this_file("Intro")
+    if imgui.collapsing_header("How to use this page"):
+        rich_md.render_this_file("Manual")
     if GPU is not None and imgui.collapsing_header("The tour on the GPU"):
         from mandel_webgl import FRAGMENT_SHADER
         rich_md.render_this_file("GPU")
@@ -1637,39 +2090,27 @@ def gui() -> None:
                                           available.y))
     right, bottom = top_left.x + w, top_left.y + h
 
-    # Over the picture: the gauge, the title card with the controls, and "All the pixels"
-    narrow = w < em_size(NARROW_EM)  # a phone: a slim gauge, and a narrower card
-    gauge = em_size(2.4 if narrow else 5.2)  # the width kept for the gauge, along the right edge
-    card_top = bottom - em_size(0.6) - state.card_height
-    under_card = top_left.x + em_size(0.6) + state.card_width > right - gauge  # the card reaches the gauge
-    depth_gauge(right - em_size(0.6), top_left.y + em_size(4.2),
-                card_top - em_size(1.4) if under_card else bottom - em_size(4.2), labels=not narrow)
-    title_card(top_left, h, narrow)
-    caption(top_left, min(em_size(27), w - em_size(1.2) - gauge))
-    if state.other is None:  # bottom right
-        job = state.all_pixels
-        still = imgui.get_time() - state.moved_at > STILL_SECONDS  # a quick "All the pixels" has started by then
-        if job is not None or (state.shrinks and state.shrinks[0] > 1 and still):
-            width = em_size(18)
-            frame = imgui.get_frame_height() + 2 * imgui.get_style().window_padding.y
-            at = imgui.ImVec2(top_left.x + em_size(0.6), card_top - em_size(0.6) - frame) if narrow else \
-                imgui.ImVec2(right - gauge - em_size(1.8) - width, bottom - em_size(0.6) - frame)  # beside the card
-            begin_over_picture("##all pixels", at)
-            all_pixels_control(0, width)
+    # Over the picture: the player's bar and the subtitles at the bottom, the gauge on the right (on a phone: the
+    # place and the depth as chips at the top), and in a split view the strategy of each half
+    narrow = w < em_size(NARROW_EM)
+    margin = em_size(MARGIN_EM)
+    bar_left, bar_right, bar_top = player_bar(top_left, w, h, narrow)
+    advanced_panel(bar_left, bar_right, bar_top, narrow)
+    subtitles(top_left, w, bar_top, narrow)
+    top = top_left.y
+    if narrow:
+        top = tour_chip(top_left)
+        depth_chip(right, top_left.y)
+        if state.gauge_open:  # opened from the depth chip, over the picture, with the zoom in words beside it
+            depth_gauge(right - margin, top + em_size(1.6), bar_top - em_size(1.6))
+            begin_over_picture("##zoom in words", imgui.ImVec2(top_left.x + margin, top + margin),
+                               imgui.ImVec2(w - em_size(4.6) - 3 * margin, 0))
+            imgui.text_wrapped(zoom_in_words(state.width))
             end_over_picture()
-    elif len(state.shrinks) > 1:  # beside the divider: each side has its engine, its cost and its button
-        x, y = top_left.x + state.split * w, top_left.y + (HANDLE_EM - 1.1) * em_size(1)
-        side_panel(0, x - em_size(1.4), y)
-        side_panel(1, x + em_size(1.4), y)
-    if not state.notes_open:  # an arrow to bring the explanations back
-        padding, side = imgui.get_style().window_padding, imgui.get_frame_height()
-        begin_over_picture("##notes button", imgui.ImVec2(right - em_size(0.6) - side - 2 * padding.x,
-                                                          top_left.y + em_size(0.6)),
-                           imgui.ImVec2(side + 2 * padding.x, side + 2 * padding.y))
-        if imgui.button(icons_fontawesome_6.ICON_FA_ANGLES_LEFT, (side, side)):
-            state.notes_open = True
-        imgui.set_item_tooltip("Show the explanations: the equation, how the engine works, its code")
-        imgui.end_child()
+    else:
+        depth_gauge(right - margin, top_left.y + em_size(1.6), bottom - em_size(1.6))
+    if state.other is not None and len(state.shrinks) > 1:
+        split_pickers(top_left, w, top + margin, right - (0 if narrow else em_size(GAUGE_EM)) - margin, narrow)
 
     if state.notes_open:
         imgui.set_cursor_screen_pos(imgui.ImVec2(right + spacing, top_left.y))
@@ -1680,7 +2121,13 @@ def gui() -> None:
 
 
 def main() -> None:
-    immapp.run(gui, window_title="Mandelbrot engines", window_size=(1500, 900), with_markdown=True, with_latex=True)
+    params = hello_imgui.RunnerParams()
+    params.callbacks.show_gui = gui
+    params.callbacks.default_icon_font = hello_imgui.DefaultIconFont.font_awesome6
+    params.callbacks.setup_imgui_style = tuned_theme
+    params.app_window_params.window_title = "A guided tour of the Mandelbrot set"
+    params.app_window_params.window_geometry.size = (1500, 900)
+    immapp.run(params, immapp.AddOnsParams(with_markdown=True, with_latex=True))
 
 
 if __name__ == "__main__":
