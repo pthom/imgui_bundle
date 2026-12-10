@@ -2287,13 +2287,18 @@ def gui() -> None:
             end_over_picture()
     else:
         depth_gauge(right - margin, top_left.y + em_size(1.6), bottom - em_size(1.6))
-    if DEBUG_LINES:  # "&gpu_debug=1": the figures of the last pictures
-        begin_over_picture("##debug", imgui.ImVec2(top_left.x + margin, top + margin), imgui.ImVec2(w - 2 * margin, 0))
-        imgui.push_font(None, imgui.get_style().font_size_base * 0.75)
-        for line in DEBUG_LINES:
-            imgui.text_wrapped(line)
+    if DEBUG_LINES:  # "&gpu_debug=1": the figures of the last pictures, drawn under the panels: taps go through
+        draw_list, size = imgui.get_window_draw_list(), imgui.get_style().font_size_base * 0.75
+        imgui.push_font(None, size)
+        shown = DEBUG_LINES[-1:] if state.advanced_open else DEBUG_LINES  # the last one, above the panel
+        lines = [part for line in shown for part in greedy_lines(line, w - 4 * margin)]
+        y = top + margin
+        draw_list.add_rect_filled((top_left.x + margin, y), (right - margin, y + len(lines) * size + 2 * margin),
+                                  imgui.IM_COL32(0, 0, 0, 170), margin)
+        for part in lines:
+            draw_list.add_text((top_left.x + 2 * margin, y + margin), imgui.IM_COL32(255, 255, 255, 255), part)
+            y += size
         imgui.pop_font()
-        end_over_picture()
     if state.other is not None and len(state.shrinks) > 1:
         split_pickers(top_left, w, top + margin, right - (0 if narrow else em_size(GAUGE_EM)) - margin, narrow)
 
