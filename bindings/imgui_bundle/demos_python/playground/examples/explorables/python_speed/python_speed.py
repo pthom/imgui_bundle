@@ -275,7 +275,7 @@ PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in mul
 BAR_TAP_HEIGHT_PX = 32.0  # the buttons of a strategy's page's bar on a phone: a thumb's height, in pixels at least
 CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes, on the strategies' pages and the Code view
 CODE_GLYPH_COLOR = "#8db3f0"  # the code glyph of the code size's stepper: the accent, lighter
-GAINS = (1.0, 1_000_000.0)  # the rows' bars: their log scale, as gains over plain Python (a GPU's: up to 550 000x)
+GAINS = (1.0, 1_000_000.0)  # the rows' bars: their log scale, as gains over plain Python (a 4090 in Chrome: ~660 000x)
 GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000]  # the gains named above the bars
 GAIN_STUB = 0.03  # a bar's length at least, as a share of its track: a step with no gain yet keeps this stub
 GAIN_GROW_SECONDS = 0.5  # a bar grows to its length in this long, when its step's run ends
@@ -716,7 +716,7 @@ r"""::md GPU
 ##### **A program per pixel**
 The loop becomes a small [GLSL](https://thebookofshaders.com/01/) program, a fragment shader,
 which the GPU runs once for each pixel, on thousands of pixels at once. Python sends the view's numbers (the corner,
-the pixel size, the limit), draws one triangle that covers the picture, and the GPU fills it. In a browser, Python
+the pixel size, the limit), draws a rectangle that covers the picture, and the GPU fills it. In a browser, Python
 reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes through PyOpenGL.
 
 > [!NOTE]
@@ -729,6 +729,9 @@ reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes th
 * The wait has a cost of its own, and one small picture leaves most of a GPU idle. So the strategy draws many
   pictures side by side into one large texture, up to 64, then waits once, and divides.
   Side by side, not one over the other: some GPUs skip a picture that the next one covers.
+* The batch is one call: each picture is a copy (an instance) of the same rectangle, which the vertex shader places
+  in its tile. In a browser, each call from Python crosses Pyodide's bridge to JavaScript: 64 pictures in 64 calls
+  cost the 4090 a seventh of its speed.
 * A browser's clock may tick every millisecond only, and a fast card draws 64 pictures in about two of them. So a time
   is taken over a tenth of a second of such batches (`GPU_TIMING_SECONDS`).
 * A graphics card that was idle speeds up under load, after a second or so: its first pictures can take twice as
@@ -741,18 +744,21 @@ iterations they take most of the time, and two GPUs look alike. Try it with the 
 limit, the GPU's speed drops.
 
 ##### **How close to the card's ceiling?**
-An iteration has two parts: the step (`z = z^2 + c`, six operations), and the test of the escape. Tested at each
-iteration, the test costs more than the step: a square root, comparisons and a branch.
+An iteration has two parts: the step (`z = z^2 + c`), and the test of the escape. Tested at each iteration, the
+test costs more than the step: a square root, comparisons and a branch.
 
 So the shader tests the escape once every 32 iterations only. A pixel that escaped within a block goes back to the
-block's start, and finishes one iteration at a time. It gets the same number of iterations as before, and the same
-color. Until the block ends, an escaped z keeps growing, up to infinity or NaN: the test compares the bits of
-`|z|^2`, which catches both.
+block's start, and finishes one iteration at a time: its count stays exact. Until the block ends, an escaped z keeps
+growing, up to infinity or NaN: the test compares the bits of `|z|^2`, which catches both.
 
-An RTX 4090 went from 1.75 T to 4.7 T iterations per second on the desktop, and from 1.35 T to 4.1 T in Chrome. An
-Apple M4 Max went from 0.39 T to 1.19 T.
+The step is also written so that each multiplication fuses with its addition into one instruction: four
+instructions per step instead of six. The rounding changes, so a few pixels on the set's edge change, as they do
+between two GPUs.
 
-With all its cores busy on the six operations, the 4090 could reach about 7.5 T. A group of 32 pixels runs until
+An RTX 4090 went from 1.75 T to 5.5 T iterations per second on the desktop, and from 1.3 T to 4.9 T in Chrome. An
+Apple M4 Max went from 0.39 T to 1.16 T.
+
+With all its cores busy, the 4090 could reach about 11 T. A group of 32 pixels runs until
 its last pixel escapes: here, that leaves about 13% of the cores idle, since almost all the work is inside the set,
 where every pixel runs to the limit. The rest is harder to see from a shader.
 
