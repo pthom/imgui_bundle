@@ -759,12 +759,16 @@ M4 Max went from 0.39 T to 1.16 T.
 In theory, the 4090 could reach about 11 T iterations per second: 16 384 cores, each running one of the step's four
 instructions per clock tick. The shader reaches half of it.
 
-Part of the gap comes from how a GPU works. It runs pixels in groups of 32, in lockstep, and a pixel that escaped early
-waits, idle, for the last one of its group. Here, that leaves about 13% of the cores idle (our estimate, from each
-pixel's number of iterations).
+The loop itself is close to the card's limit. On a view inside the set, where every pixel runs all its iterations, the
+4090 reaches 9 T: 89% of what it can do at that clock.
 
-A profiler would probably point to other optimizations. But they would likely make the shader harder to read, less
-interesting as a lesson, and specific to one vendor.
+On the benchmark's picture, the gap comes from the picture itself:
+* The GPU runs pixels in groups of 32, in lockstep. A pixel that escapes early waits, idle, for the last one of its
+  group: about 13% of the cores here (our estimate).
+* Most pixels escape after a few iterations, but each still computes a whole block of 32, then its color.
+
+A profiler would probably find more. But those optimizations would make the shader harder to read, and specific to one
+vendor.
 
 ![[#GPU#code]]
 
