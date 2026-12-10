@@ -61,7 +61,7 @@ class WorkerPool:
     def start(self, left: float, top: float, pixel_size: float, max_iter: int, bands: list[tuple[int, int]],
               iterations: np.ndarray, last_abs_z: np.ndarray, lanes: bool = False) -> Job:
         """Each worker gets one band out of `size`: the slow bands are shared.
-        lanes: with the kernel that computes 8 pixels together (mandelbrot_lanes)"""
+        lanes: with the kernel that computes 4 or 8 pixels together (mandelbrot_lanes)"""
         self.job_id += 1
         self.job = Job(len(bands), iterations, last_abs_z)
         height, width = iterations.shape

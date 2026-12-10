@@ -106,7 +106,7 @@ In a browser, it runs on [Pyodide](https://pyodide.org), which brings Python to 
 This benchmark is also available in Dear ImGui Bundle's
 [playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed), where you can edit and run it directly.
 
-You may also run this benchmark on your desktop:
+You can also run this benchmark on your desktop:
 ```bash
 uvx mandelbench
 ```
@@ -123,13 +123,18 @@ New to the Mandelbrot set?
 """
 
 r"""::md About, the method
-### How does the benchmark try to provide fair comparisons?
+### How the comparisons are kept fair
 * *The same pixels.* Every strategy computes the same 480 x 320 pixels.
 * *The number of iterations depends on the strategy.* Plain Python and NumPy stop at 256 iterations per pixel (to
   keep the measure fast). The faster strategies go up to 4096.
 * *Speed is measured in iterations per second.* Plain Python's speed is about the same at both limits, so every
   strategy compares with it. An iteration (`z = z^2 + c`) is worth about ten operations, most of them on
   floating-point numbers.
+* *Plain Python and NumPy, as usually written.* Their code is the idiomatic one, on purpose, not tuned: it shows
+  what everyday code gets.
+* *The multipliers depend on where Python runs.* In the shared runs, plain Python does mostly 10 to 30 M iterations
+  per second on the desktop, 6 to 10 in Chrome, Edge and Safari, and 3 to 4 in Firefox. The same machine shows
+  different multipliers in each.
 * *One strategy at a time.* The strategies run in turn, never at once: they would share the cores.
 * *Plain Python is sampled first.* It first computes one row in 6, which gives its speed within a few percent, in a
   sixth of its time. The speedups start with "≈" until its full run, which comes last.
@@ -139,6 +144,8 @@ r"""::md About, the method
   first. Then it draws many pictures side by side before each wait: one small picture would time the wait, not the
   card. The GPU needs large workloads to be timed accurately: at 256 iterations, it would finish too fast for an
   accurate measurement.
+* *Doubles on the CPU, float32 on the GPU.* The CPU strategies compute in 64-bit floats. The GPU computes in 32-bit
+  floats: WebGL has none wider. A few pixels on the set's edge differ.
 
 ### Why develop an online benchmark using Python instead of JavaScript?
 This page's question is Python itself: how fast it gets when it hands the hot loop to others. Its author is also the
@@ -156,7 +163,8 @@ A Python app can be fast, as long as the heavy work is handled by native librari
 libraries). Of course, a Python loop over the pixels at each frame would be slow, as the benchmark's baseline shows.
 
 All in all, the speeds measured here, especially in the desktop version (`uvx mandelbench`), are close to what a full
-C++ program would get.
+C++ program would get. One exception, on x86: the packaged kernel is built for any processor, so a build for your
+own, with AVX2, can run C++ tuned faster.
 
 ### Python is the glue
 * The C++ code fills two NumPy arrays. It knows nothing of the user interface.
@@ -178,6 +186,12 @@ bindings from C++ code.*
 [numba](https://numba.pydata.org), [Cython](https://cython.org) and [mypyc](https://mypyc.readthedocs.io) turn
 Python-like code into machine code, and on this loop numba and Cython can reach the C++'s speed. They are not on this
 page: numba does not run in a browser, and Cython and mypyc would need a WebAssembly build of their package.
+
+### How deep could it zoom?
+Not very deep. A double holds about 16 digits: at a zoom of about 10^13, neighboring pixels are only a few steps of a
+double apart, and the picture breaks up. The GPU's float32 reaches that point much sooner. Beyond it, renderers use
+perturbation: one point is computed with many more digits, and the pixels around it as small differences from it.
+The [guided tour](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines) does that, down to 10^28.
 """
 
 # ruff: noqa: E402  # the story comes first
@@ -565,7 +579,7 @@ a thread that finishes takes the next strip, and they all end at about the same 
 """
 def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
     """The same C++ on all the cores: each thread fills bands of rows.
-    lanes: with the C++ function that computes 8 pixels together (the step "C++ tuned")"""
+    lanes: with the C++ function that computes 4 or 8 pixels together (the step "C++ tuned")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * NB_THREADS + 1).astype(int).tolist()  # 4 bands per thread: slow ones get shared
     fill = KERNEL.mandelbrot_lanes if lanes else KERNEL.mandelbrot
@@ -615,7 +629,7 @@ with 14.
 """
 def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
     """In a browser: the same C++ in Web Workers (speed_web_workers.py). The bands come back between two frames.
-    lanes: with the C++ function that computes 8 pixels together (the step "C++ tuned")"""
+    lanes: with the C++ function that computes 4 or 8 pixels together (the step "C++ tuned")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * WORKERS.size + 1).astype(int).tolist()  # 4 bands per worker
     bands = list(zip(rows[:-1], rows[1:], strict=True))
@@ -3575,7 +3589,7 @@ def reading_bar(name: str, wide: bool) -> None:
 
 
 # In About, in a browser only: the desktop app is there already
-DESKTOP_COMMAND = "You may also run this benchmark on your desktop:\n```bash\nuvx mandelbench\n```\n\n"
+DESKTOP_COMMAND = "You can also run this benchmark on your desktop:\n```bash\nuvx mandelbench\n```\n\n"
 TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines"
 TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg"
 TOUR_PICTURE_EM = 20  # About's picture of the guided tour, at most this wide, in em
