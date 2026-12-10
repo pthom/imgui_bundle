@@ -3631,48 +3631,59 @@ TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbr
 TOUR_PICTURE_EM = 16  # the tour's picture, beside the callout's paragraph (under it, in a narrow callout: its width)
 TOUR_BESIDE_EM = 32  # a callout at least this wide, in em, has the picture beside its paragraph
 ABOUT_TEXT_PX = 16.0  # About's text on a wide window: a web page's size (the page's text is about 15)
-ABOUT_ROOM, ABOUT_PAPER = "#18191c", "#26282c"  # a wide window's room, and the paper column on it: a phone's ground
-PAPER_PADDING_EM = (2.5, 1.9)  # inside the paper column, in em: on its sides, and above and below its text
-PAPER_MARGIN_EM = 1.5  # above and below the paper column, in em
+ABOUT_ROOM, ABOUT_PAPER = "#18191c", "#26282c"  # a wide window's room, and the paper panel on it: a phone's ground
+PAPER_PADDING_EM = (2.5, 1.9)  # around About's text on the paper, in em: on its sides, above and below
+PAPER_MARGIN_EM = 1.5  # above and below the paper panel, in em
+ABOUT_TOC_EM = 17  # About's table of contents, beside its text on a wide window, in em (with its edge)
 PLAY_DISC_EM = 1.75  # the radius of the play disc over the tour's picture, in em
 CALLOUT_MARGIN_EM = 1.0  # above and below "New to the Mandelbrot set?", in em
 callout_heights: dict[str, float] = {}  # the paragraph's and the picture's heights at the last frame: to center them
 
 
 def about_page(wide: bool) -> None:
-    """About, as a web page: on a wide window, its text at ABOUT_TEXT_PX on a centered paper column, PROSE_EM wide,
-    in a darker room; on a phone, the whole room is the paper. Who made the page and with what, where to go next,
-    "New to the Mandelbrot set?" in a callout with the tour's picture, then how the page measures, and questions."""
-    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ABOUT_ROOM if wide else ABOUT_PAPER))
-    with scrolling_area_keeping_its_width("about", ImVec2(0, 0)):
-        imgui.pop_style_color()
-        # A larger font scale sizes About's text, its fonts and its em: the pop computes the page's size again
-        style = imgui.get_style()
-        unscaled = style.font_scale_main
-        if wide:
-            style.font_scale_main = unscaled * ABOUT_TEXT_PX / imgui.get_font_size()
-            imgui.push_font(None, 0.0)
-        try:
-            about_column(wide)
-        finally:
-            if wide:
-                style.font_scale_main = unscaled
-                imgui.pop_font()
+    """About, as a web page: a rich_md document, with its table of contents and its find bar (Ctrl+F, "/"). On a wide
+    window, its text at ABOUT_TEXT_PX on a centered paper panel, in a darker room; on a phone, the whole room is the
+    paper. Who made the page and with what, where to go next, "New to the Mandelbrot set?" in a callout with the
+    tour's picture, then how the page measures, and questions."""
+    if not wide:
+        about_document(wide)
+        return
+    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ABOUT_ROOM))
+    imgui.begin_child("about room", ImVec2(0, 0))
+    imgui.pop_style_color()
+    # A larger font scale sizes About's text, its fonts and its em: the pop computes the page's size again
+    style = imgui.get_style()
+    unscaled = style.font_scale_main
+    style.font_scale_main = unscaled * ABOUT_TEXT_PX / imgui.get_font_size()
+    imgui.push_font(None, 0.0)
+    try:
+        about_document(wide)
+    finally:
+        style.font_scale_main = unscaled
+        imgui.pop_font()
+        imgui.end_child()
 
 
-def about_column(wide: bool) -> None:
-    """About's text: on a wide window, on a paper column, centered, PROSE_EM wide"""
-    padding = ImVec2(em_size(PAPER_PADDING_EM[0]), em_size(PAPER_PADDING_EM[1])) if wide else ImVec2(0, 0)
-    column_width = min(em_size(PROSE_EM) + 2 * padding.x, imgui.get_content_region_avail().x)
+def about_document(wide: bool) -> None:
+    """About's document: on a wide window, a paper panel, centered, with the room's margin above and below it, its
+    text PROSE_EM wide beside the table of contents; on a phone, the whole room"""
+    size = ImVec2(0, 0)
     if wide:
-        imgui.dummy(ImVec2(0, em_size(PAPER_MARGIN_EM) - imgui.get_style().item_spacing.y))
-    center_next(column_width)
+        padding = ImVec2(em_size(PAPER_PADDING_EM[0]), em_size(PAPER_PADDING_EM[1]))
+        width = em_size(ABOUT_TOC_EM + PROSE_EM) + 2 * padding.x
+        margin = em_size(PAPER_MARGIN_EM)
+        size = ImVec2(min(width, imgui.get_content_region_avail().x), imgui.get_content_region_avail().y - 2 * margin)
+        imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + margin)
+        center_next(size.x)
+    # The paper and the text's padding: for the document's own windows only (the callout has its own)
     imgui.push_style_color(imgui.Col_.child_bg, hex_color(ABOUT_PAPER))
-    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.6))
-    imgui.push_style_var(imgui.StyleVar_.window_padding, padding)
-    flags = imgui.ChildFlags_.auto_resize_y | (imgui.ChildFlags_.always_use_window_padding if wide else 0)
-    imgui.begin_child("about column", ImVec2(column_width, 0), flags)
-    imgui.pop_style_var(2)
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.6) if wide else 0.0)
+    if wide:
+        imgui.push_style_var(imgui.StyleVar_.window_padding, padding)
+    options = rich_md.DocumentOptions()
+    options.toc_max_level = 3
+    rich_md.begin_document("about", size, options)
+    imgui.pop_style_var(2 if wide else 1)
     imgui.pop_style_color()
     about = section_text("About")
     if not IN_BROWSER:
@@ -3682,9 +3693,7 @@ def about_column(wide: bool) -> None:
     new_to_the_set_callout()
     imgui.dummy(ImVec2(0, em_size(CALLOUT_MARGIN_EM)))
     rich_md.render(section_text("About, the method"))
-    imgui.end_child()
-    if wide:
-        imgui.dummy(ImVec2(0, em_size(PAPER_MARGIN_EM)))
+    rich_md.end_document()
 
 
 def new_to_the_set_callout() -> None:
