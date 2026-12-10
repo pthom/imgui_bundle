@@ -74,10 +74,11 @@ def _julia_rabbit(g: dict[str, Any], frame: int) -> None:
 
 
 def _sun_king_galaxies(g: dict[str, Any], frame: int) -> None:
-    """Mandelbrot engines: a view of the trip "The Sun King", with its caption"""
+    """The Mandelbrot tour: a view of the tour "The Sun King", paused, with its subtitles"""
     if frame == 3:
         zooms = next(zooms for name, _point, zooms in g["PLACES"] if name == "The Sun King")
         k = next(k for k, zoom in enumerate(zooms) if zoom[2] == "The fabric of galaxies")
+        g["STATE"].playing = False
         g["STATE"].go_to((*zooms[k][4], zooms[k][0]), zooms[k][1], "The Sun King", animate=False, stop=k)
 
 
