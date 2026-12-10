@@ -231,4 +231,9 @@ PICTURES = {
     "P1": Picture("fact_mandelbrot_photo.jpg", "Photo: Steve Jurvetson, CC BY 2.0"),
     "P3": Picture("fact_brooks_matelski.jpg",
                   "A recreation of the 1978 printout, public domain (Elphaba, Wikimedia Commons)"),
+    "P6": Picture("fact_julia.jpg", "Gustav Herglotz and Gaston Julia. Photo: Konrad Jacobs, Erlangen, CC BY-SA 2.0 de "
+                                    "(Oberwolfach Photo Collection)"),
+    "P7": Picture("fact_buddhabrot.jpg", "A Buddhabrot. Picture: Johann Korndörfer, CC BY 3.0 de"),
+    "P8": Picture("fact_romanesco.jpg", "Romanesco broccoli, a fractal in nature. Photo: Ivar Leidus, CC BY-SA 4.0"),
+    "V14": Picture("fact_rabbit.jpg", "The rabbit, a Julia set. Picture: the Julia map explorable of this playground"),
 }
