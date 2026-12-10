@@ -3649,7 +3649,11 @@ ABOUT_ROOM, ABOUT_PAPER = "#18191c", "#26282c"  # a wide window's room, and the 
 PAPER_PADDING_EM = (2.5, 1.9)  # inside About's paper panel, in em: on its sides, above and below
 PAPER_MARGIN_EM = 1.5  # above and below the paper panel, in em
 ABOUT_TOC_EM = 17  # About's table of contents, beside its text on a wide window, in em (with its edge)
-ABOUT_TITLE_FONT, ABOUT_NARROW_TITLE_FONT = 1.9, 1.35  # About's title, above its document, in em: wide, phone
+# About's title, above its document: an eyebrow, the title, a subtitle and a short rule
+ABOUT_EYEBROW = "About this benchmark"  # in small spaced capitals, in ABOUT_EYEBROW_COLOR
+ABOUT_EYEBROW_COLOR = "#8fb4ec"  # the accent, lighter and softer
+ABOUT_TITLE_FONT, ABOUT_NARROW_TITLE_FONT = 2.1, 1.55  # the title's size, in em: wide, phone (on two lines at 322 px)
+ABOUT_RULE_EM = (4.5, 0.19)  # the accent rule under the subtitle: its width and its thickness, in em
 PLAY_DISC_EM = 1.75  # the radius of the play disc over the tour's picture, in em
 CALLOUT_MARGIN_EM = 1.0  # above and below "New to the Mandelbrot set?", in em
 callout_heights: dict[str, float] = {}  # the paragraph's and the picture's heights at the last frame: to center them
@@ -3699,10 +3703,7 @@ def about_document(wide: bool) -> None:
     imgui.pop_style_var(2)
     imgui.pop_style_color()
     title, _, about = section_text("About").partition("\n")
-    imgui.push_font(None, em_size(ABOUT_TITLE_FONT if wide else ABOUT_NARROW_TITLE_FONT))
-    imgui.text_wrapped(title.lstrip("# "))
-    imgui.pop_font()
-    imgui.dummy(ImVec2(0, em_size(0.25)))
+    about_title(title.lstrip("# "), wide)
     options = rich_md.DocumentOptions()
     options.toc_max_level = 3
     rich_md.begin_document("about", ImVec2(0, 0), options)
@@ -3715,6 +3716,37 @@ def about_document(wide: bool) -> None:
     rich_md.render(section_text("About, the method"))
     rich_md.end_document()
     imgui.end_child()
+
+
+def about_title(title: str, wide: bool) -> None:
+    """About's title, above its document: ABOUT_EYEBROW in small spaced capitals, the title in bold, the page's
+    subtitle dimmed, then a short accent rule"""
+    bold = rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font
+    spaced_capitals(ABOUT_EYEBROW, em_size(0.75 if wide else 0.8), hex_color(ABOUT_EYEBROW_COLOR), bold)
+    imgui.dummy(ImVec2(0, em_size(0.05)))
+    imgui.push_font(bold, em_size(ABOUT_TITLE_FONT if wide else ABOUT_NARROW_TITLE_FONT))
+    imgui.text_wrapped(title)
+    imgui.pop_font()
+    imgui.push_font(None, em_size(1.0 if wide else 0.93))
+    dimmed_text(f"{SUBTITLE}, in your browser" if IN_BROWSER else SUBTITLE)
+    imgui.pop_font()
+    rule_top_left = imgui.get_cursor_screen_pos() + ImVec2(0, em_size(0.4))
+    rule_size = ImVec2(em_size(ABOUT_RULE_EM[0]), em_size(ABOUT_RULE_EM[1]))
+    imgui.get_window_draw_list().add_rect_filled(rule_top_left, rule_top_left + rule_size,
+                                                 imgui.get_color_u32(ACCENT), rule_size.y / 2)
+    imgui.dummy(ImVec2(rule_size.x, em_size(0.4) + rule_size.y + em_size(0.5)))
+
+
+def spaced_capitals(text: str, font_size: float, color: ImVec4, font: imgui.ImFont) -> None:
+    """A short text in capitals, its letters set apart (Dear ImGui has no letter spacing: one letter at a time)"""
+    imgui.push_font(font, font_size)
+    start = imgui.get_cursor_screen_pos()
+    x, ink = start.x, imgui.get_color_u32(color)
+    for letter in text.upper():
+        imgui.get_window_draw_list().add_text(imgui.get_font(), font_size, ImVec2(x, start.y), ink, letter)
+        x += imgui.calc_text_size(letter).x + 0.14 * font_size
+    imgui.dummy(ImVec2(x - start.x, font_size))
+    imgui.pop_font()
 
 
 def new_to_the_set_callout() -> None:
