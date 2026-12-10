@@ -5,7 +5,9 @@ function _getEmscriptenCanvas() {
 
     // WebGL2 context check
     canvas.addEventListener("webglcontextlost", function (event) {
-        alert("WebGL context lost, please reload the page");
+        alert("WebGL context lost. Reload the page.\n\n" +
+              "On an iPhone or iPad, if it fails again: close Safari fully (swipe it away in the app switcher), " +
+              "then reopen it.");
         event.preventDefault();
     }, false);
 
