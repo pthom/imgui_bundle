@@ -3635,9 +3635,7 @@ ABOUT_ROOM, ABOUT_PAPER = "#18191c", "#26282c"  # a wide window's room, and the 
 PAPER_PADDING_EM = (2.5, 1.9)  # inside the paper column, in em: on its sides, and above and below its text
 PAPER_MARGIN_EM = 1.5  # above and below the paper column, in em
 PLAY_DISC_EM = 1.75  # the radius of the play disc over the tour's picture, in em
-# TEMPORARY, for Pascal's tests of About's size, removed before the post: a switch at About's top, on a wide window
-ABOUT_TEST_SIZES = [14.0, 16.0, 17.5]
-about_test_size = ABOUT_TEST_SIZES.index(ABOUT_TEXT_PX)  # the chosen size, in ABOUT_TEST_SIZES
+CALLOUT_MARGIN_EM = 1.0  # above and below "New to the Mandelbrot set?", in em
 callout_heights: dict[str, float] = {}  # the paragraph's and the picture's heights at the last frame: to center them
 
 
@@ -3645,23 +3643,14 @@ def about_page(wide: bool) -> None:
     """About, as a web page: on a wide window, its text at ABOUT_TEXT_PX on a centered paper column, PROSE_EM wide,
     in a darker room; on a phone, the whole room is the paper. Who made the page and with what, where to go next,
     "New to the Mandelbrot set?" in a callout with the tour's picture, then how the page measures, and questions."""
-    global about_test_size
     imgui.push_style_color(imgui.Col_.child_bg, hex_color(ABOUT_ROOM if wide else ABOUT_PAPER))
     with scrolling_area_keeping_its_width("about", ImVec2(0, 0)):
         imgui.pop_style_color()
-        text_px = ABOUT_TEXT_PX
-        if wide:  # TEMPORARY: Pascal's tests
-            imgui.align_text_to_frame_padding()
-            imgui.text_disabled("About's text, for tests:")
-            imgui.same_line()
-            labels = [f"{size:g} px" for size in ABOUT_TEST_SIZES]
-            _, about_test_size = accent_switch("about test size", about_test_size, labels)
-            text_px = ABOUT_TEST_SIZES[about_test_size]
         # A larger font scale sizes About's text, its fonts and its em: the pop computes the page's size again
         style = imgui.get_style()
         unscaled = style.font_scale_main
         if wide:
-            style.font_scale_main = unscaled * text_px / imgui.get_font_size()
+            style.font_scale_main = unscaled * ABOUT_TEXT_PX / imgui.get_font_size()
             imgui.push_font(None, 0.0)
         try:
             about_column(wide)
@@ -3689,8 +3678,9 @@ def about_column(wide: bool) -> None:
     if not IN_BROWSER:
         about = about.replace(DESKTOP_COMMAND, "")
     rich_md.render(about)
+    imgui.dummy(ImVec2(0, em_size(CALLOUT_MARGIN_EM)))
     new_to_the_set_callout()
-    imgui.spacing()
+    imgui.dummy(ImVec2(0, em_size(CALLOUT_MARGIN_EM)))
     rich_md.render(section_text("About, the method"))
     imgui.end_child()
     if wide:
