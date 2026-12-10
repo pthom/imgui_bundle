@@ -900,7 +900,6 @@ BAR_BUTTON_EM = 2.1  # the bar's buttons, in em
 BAR_TAP_PX = 34.0  # and on a phone, a thumb's size at least, in pixels
 PLAY_SHARE = 1.25  # the play button, round: this many times as large as the others
 GAUGE_EM = 5.2  # the width kept for the gauge, along the right edge of a wide picture, in em
-SUBTITLE_EM = 36  # the subtitles: at most this wide, in em
 SUBTITLE_LINES = 2  # on a phone, a view's story shows this many lines, then "more"
 SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
@@ -1705,8 +1704,9 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
     return left, left + width, top
 
 
-def wrapped_lines(text: str, width: float) -> list[str]:
-    """The text cut into lines of at most this width, at its spaces, in the current font"""
+def greedy_lines(text: str, width: float) -> list[str]:
+    """The text cut into lines of at most this width, at its spaces, in the current font: each line as full as
+    possible"""
     lines: list[str] = []
     line = ""
     for word in text.split():
@@ -1719,7 +1719,17 @@ def wrapped_lines(text: str, width: float) -> list[str]:
     return lines + [line] if line else lines
 
 
-def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> None:
+def wrapped_lines(text: str, width: float) -> list[str]:
+    """The text cut into as few lines as at this width, but of even lengths: no word left alone on the last line"""
+    count = len(greedy_lines(text, width))
+    low, high = 0.0, width  # the narrowest width that still gives that many lines, by bisection
+    for _ in range(12):
+        middle = (low + high) / 2
+        low, high = (low, middle) if len(greedy_lines(text, middle)) <= count else (middle, high)
+    return greedy_lines(text, high)
+
+
+def subtitles(top_left: imgui.ImVec2, w: int, bar_width: float, bar_top: float, narrow: bool) -> None:
     """Above the bar, as a film's subtitles: the view's name, and what to see there. They fade out when a journey
     starts, and in once it arrived. On a phone, the story shows two lines, then "more" unfolds it."""
     state = STATE
@@ -1739,7 +1749,7 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> N
         hello_imgui.set_item_is_live()  # a fade goes on by itself
     _width, _max_iter, short, story, _point = views[index]
     margin, pad = em_size(MARGIN_EM), em_size(0.3)
-    width = min(w - 2 * margin - 2 * pad, em_size(SUBTITLE_EM))
+    width = min(w - 2 * margin, bar_width) - 2 * pad  # as wide as the bar
     title_font = imgui.get_style().font_size_base * 1.15
     imgui.push_font(None, title_font)
     titles = wrapped_lines(short, width)
@@ -2096,7 +2106,7 @@ def gui() -> None:
     margin = em_size(MARGIN_EM)
     bar_left, bar_right, bar_top = player_bar(top_left, w, h, narrow)
     advanced_panel(bar_left, bar_right, bar_top, narrow)
-    subtitles(top_left, w, bar_top, narrow)
+    subtitles(top_left, w, bar_right - bar_left, bar_top, narrow)
     top = top_left.y
     if narrow:
         top = tour_chip(top_left)
