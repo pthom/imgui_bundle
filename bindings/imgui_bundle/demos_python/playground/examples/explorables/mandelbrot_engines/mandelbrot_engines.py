@@ -438,13 +438,20 @@ BUILT_IN_PLACES = [
     ("Seahorse valley", SEAHORSE, [
         (3e-9, 3000, "spirals",
          "Spirals within spirals. C++ in double starts to drift here: compare it with the perturbation.")]),
-    ("The point i", ("0", "1"), [
-        (1e-8, 600, "a tree",
-         "The point c = i is on the boundary: a branching tree, with detail at every scale."),
-        (1e-57, 1200, "the same tree",
-         "The same tree. A proton next to the observable universe is only a zoom of 10^41."),
-        (1e-287, 2000, "the limit",
-         "The same tree again, near the smallest number that a double can hold: the limit of this page.")]),
+    ("A deep zoom around i", ("0", "1"), [  # the point c = i
+        (1e-8, 600, "On the very edge",
+         "i is in the Mandelbrot set, but on its edge: there is no black area around it. Its orbit settles into a "
+         "cycle of two values: 0 → i → −1+i → −i → −1+i → −i..."),
+        (1e-13, 800, "The end of doubles",
+         "Around 10^13, doubles (the usual 64-bit floats) run out of digits: computed directly, neighboring pixels "
+         "would look the same. Perturbation takes over, and we go much deeper: down to 10^287."),
+        (1e-57, 1200, "An easy target for a deep zoom",
+         "Near i, the number of iterations grows slowly (near a mini Mandelbrot, it explodes), so a deep zoom stays "
+         "cheap. The tree repeats forever: zoom in 5.66 times, turn by 45°, and you see it again. A proton next "
+         "to the observable universe is only a zoom of 10^41."),
+        (1e-287, 2000, "The end of the road",
+         "Perturbation keeps a double's 16 digits at any depth. But a double can't hold numbers below about "
+         "10^-308, so the pixels' tiny differences would vanish. This is as deep as this page goes.")]),
 ]
 
 
@@ -1932,37 +1939,43 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> N
     imgui.pop_font()
 
 
-def tour_chip(top_left: imgui.ImVec2) -> float:
-    """On a phone, at the top left: the place (a menu of the tours and the places) and the step. Returns its
-    bottom."""
+def tour_chip(top_left: imgui.ImVec2, right_end: float) -> float:
+    """On a phone, at the top left: the place (a menu of the tours and the places) and the step, its name shortened
+    with "..." to end before right_end. Returns its bottom."""
     state = STATE
     assert state is not None
-    margin = em_size(MARGIN_EM)
+    margin, style = em_size(MARGIN_EM), imgui.get_style()
+    place, tour = where_we_are(), tour_now()
+    step = f"{state.stop + 1}/{len(tour[1])}" if tour is not None and state.stop is not None else ""
+    around_name = imgui.calc_text_size(f"  {icons_fontawesome_6.ICON_FA_CARET_DOWN}").x + 2 * style.frame_padding.x \
+        + 2 * style.window_padding.x + (imgui.calc_text_size(step).x + style.item_spacing.x if step else 0)
+    room = right_end - (top_left.x + margin) - around_name
+    shown = place
+    while imgui.calc_text_size(shown).x > room and len(shown) > 1:
+        shown = shown[:-2].rstrip() + "…"
     begin_over_picture("##tour chip", imgui.ImVec2(top_left.x + margin, top_left.y + margin))
-    place = where_we_are()
-    menu_button(place, "places", upwards=False)
+    menu_button(shown, "places", upwards=False)
     places_menu("places", place)
-    tour = tour_now()
-    if tour is not None and state.stop is not None:
+    if step:
         imgui.same_line()
         imgui.align_text_to_frame_padding()
-        imgui.text_disabled(f"{state.stop + 1}/{len(tour[1])}")
+        imgui.text_disabled(step)
     if imgui.get_time() - state.paste_failed_at < 3:
         imgui.set_tooltip("The clipboard holds no location (a text with re=, im= and width=).")
     size = end_over_picture()
     return top_left.y + margin + size.y
 
 
-def depth_chip(right: float, top: float) -> None:
-    """On a phone, at the top right: the depth, and a small gauge. A tap opens the whole gauge."""
+def depth_chip(right: float, top: float) -> float:
+    """On a phone, at the top right: the depth, and a small gauge. A tap opens the whole gauge. Returns its left."""
     state = STATE
     assert state is not None
     margin, line = em_size(MARGIN_EM), em_size(3.2)
     text = depth_text(state.width)
     padding = imgui.get_style().window_padding
     content = imgui.ImVec2(imgui.calc_text_size(text).x + em_size(0.6) + line, imgui.get_frame_height())
-    begin_over_picture("##depth chip", imgui.ImVec2(right - margin - content.x - 2 * padding.x, top + margin),
-                       content + padding * 2)
+    left = right - margin - content.x - 2 * padding.x
+    begin_over_picture("##depth chip", imgui.ImVec2(left, top + margin), content + padding * 2)
     if imgui.invisible_button("##depth", content):
         state.gauge_open = not state.gauge_open
     low = imgui.get_item_rect_min()
@@ -1976,6 +1989,7 @@ def depth_chip(right: float, top: float) -> None:
     draw_list.add_circle_filled((x0 + line * depth / GAUGE_DECADES, y), em_size(0.35), imgui.IM_COL32(255, 255, 255,
                                                                                                     255))
     end_over_picture()
+    return left
 
 
 def help_card(center: imgui.ImVec2, narrow: bool, width: float) -> None:
@@ -2250,8 +2264,8 @@ def gui() -> None:
     subtitles(top_left, w, bar_top, narrow)
     top = top_left.y
     if narrow:
-        top = tour_chip(top_left)
-        depth_chip(right, top_left.y)
+        depth_left = depth_chip(right, top_left.y)
+        top = tour_chip(top_left, depth_left - margin)
         if state.gauge_open:  # opened from the depth chip, over the picture, with the zoom in words beside it
             depth_gauge(right - margin, top + em_size(1.6), bar_top - em_size(1.6))
             begin_over_picture("##zoom in words", imgui.ImVec2(top_left.x + margin, top + margin),
