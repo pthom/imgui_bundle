@@ -150,7 +150,7 @@ r"""::md About, the method
 * *Doubles on the CPU, float32 on the GPU.* The CPU strategies compute in 64-bit floats. The GPU computes in 32-bit
   floats: WebGL has none wider. A few pixels on the set's edge differ.
 
-### Why develop an online benchmark using Python instead of JavaScript?
+### Why Python, not JavaScript?
 This page's question is Python itself: how fast it gets when it hands the hot loop to others. Its author is also the
 author of [Dear ImGui Bundle](https://github.com/pthom/imgui_bundle), which provides Python bindings for Dear ImGui,
 on the desktop and on the web.
@@ -158,7 +158,7 @@ on the desktop and on the web.
 Driving the GPU or calling C++ modules from JavaScript would be perfectly possible, and the other strategies would run
 at about the same speed. Only plain Python and NumPy would be missing.
 
-### Why develop the benchmark in Python instead of C++?
+### Why Python, not C++?
 The performance gains would be very limited: the hot loop already uses C++, or even the GPU. The user interface also
 uses native code and the GPU, thanks to [Dear ImGui](https://github.com/ocornut/imgui).
 
