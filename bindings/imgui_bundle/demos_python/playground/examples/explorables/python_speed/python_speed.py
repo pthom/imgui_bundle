@@ -758,9 +758,15 @@ between two GPUs.
 An RTX 4090 went from 1.75 T to 5.5 T iterations per second on the desktop, and from 1.3 T to 4.9 T in Chrome. An
 Apple M4 Max went from 0.39 T to 1.16 T.
 
-With all its cores busy, the 4090 could reach about 11 T. A group of 32 pixels runs until
-its last pixel escapes: here, that leaves about 13% of the cores idle, since almost all the work is inside the set,
-where every pixel runs to the limit. The rest is harder to see from a shader.
+In theory, the 4090 could reach about 11 T iterations per second: 16 384 cores, each running one of the step's four
+instructions per clock tick. The shader reaches half of it.
+
+Part of the gap comes from how a GPU works. It runs pixels in groups of 32, in lockstep, and a pixel that escaped
+early waits, idle, for the last one of its group. Here, that leaves about 13% of the cores idle (our estimate, from
+each pixel's number of iterations).
+
+A profiler would probably point to other optimizations. But they would likely make the shader harder to read, less
+interesting as a lesson, and specific to one vendor.
 
 ![[#GPU#code]]
 
