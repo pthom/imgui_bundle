@@ -109,9 +109,9 @@ GPU_PLAIN_PIXEL = 1e-7  # the GPU's plain loop for pixels larger than this (floa
 GPU_DEEPEST_PIXEL = 1e-36  # and the CPU engines below this (float32's smallest numbers, about 1e-38)
 GPU_PROBE = 48  # the width of the GPU's small picture of counts, read back: where the palette starts
 GPU_MOVING_SCALE = 2  # while the view moves, the GPU computes one pixel out of this many, in each direction
-GPU_STILL_SECONDS = 1.0  # a GPU picture takes this long at most, once the view stopped (a phone's GPU watchdog
-GPU_MOVING_SECONDS = 0.05  # kills the page after a few seconds), and this long while it moves: the GPU then
-GPU_PROBE_SECONDS = 0.01  # computes one pixel out of 4, 16... Its small picture of counts: this long at most
+GPU_MOVING_SHARE = 1 / 8  # while the view moves, a GPU picture takes this share of its iterations at most (see
+GPU_PROBE_SHARE = 1 / 40  # mandel_webgl.py): the GPU then computes one pixel out of 4, 16... Its small picture of
+#                           counts: this share
 WORKERS_EFFICIENCY = 0.67  # n Web Workers compute about 0.67 n times as fast as the page's thread (measured)
 SLICE_SECONDS = 0.03  # "All the pixels" computes this long at each frame
 QUICK_SECONDS = 2.5  # and starts by itself, once the view stopped, when it would take less than this
@@ -1016,7 +1016,7 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
 
     # The strategy: Automatic follows the depth (the GPU while float32 holds, then the fastest CPU engine that is
     # right), else the one picked by hand, even where it stops being exact
-    gpu_holds = GPU is not None and state.width / w > GPU_DEEPEST_PIXEL and gpu_scale(w, h, GPU_STILL_SECONDS) == 1
+    gpu_holds = GPU is not None and state.width / w > GPU_DEEPEST_PIXEL and gpu_scale(w, h, 1.0) == 1
     on_gpu = gpu_holds if state.automatic else GPU is not None and state.picked_gpu
     if state.automatic and state.tour_engine() is not state.engine:
         state.engine = state.explained = state.tour_engine()
@@ -1169,9 +1169,10 @@ def iterations_per_pixel() -> float:
     return state.black_share * state.max_iter + (1 - state.black_share) * state.escaped_mean
 
 
-def gpu_scale(w: int, h: int, seconds: float) -> int:
-    """One pixel out of scale x scale, in each direction: what the GPU computes in this many seconds"""
-    budget, cost, scale = GPU.iterations_per_second * seconds, max(iterations_per_pixel(), 1.0), 1
+def gpu_scale(w: int, h: int, share: float) -> int:
+    """One pixel out of scale x scale, in each direction: what a GPU draw affords, with this share of its
+    iterations"""
+    budget, cost, scale = GPU.iterations_per_draw * share, max(iterations_per_pixel(), 1.0), 1
     while (w // scale) * (h // scale) * cost > budget and scale < min(w, h):
         scale *= 2
     return scale
@@ -1180,7 +1181,7 @@ def gpu_scale(w: int, h: int, seconds: float) -> int:
 def gpu_draw(w: int, h: int, moving: bool) -> None:
     """Queues the GPU's picture, after a small picture of its counts, read back: the lowest count, where the palette
     starts, the late counts, for the automatic iterations, and what the picture costs. Its pixels: all those it
-    affords in GPU_STILL_SECONDS, or in GPU_MOVING_SECONDS while the view moves, one out of 4 at least."""
+    affords, or with GPU_MOVING_SHARE of its iterations while the view moves, one out of 4 at least."""
     state = STATE
     assert state is not None
     pixel = state.width / w
@@ -1190,7 +1191,7 @@ def gpu_draw(w: int, h: int, moving: bool) -> None:
         center = (float(state.center_re - ref_re), float(state.center_im - ref_im))
     else:
         center = (float(state.center_re), float(state.center_im))
-    probe_budget = GPU.iterations_per_second * GPU_PROBE_SECONDS / max(iterations_per_pixel(), 1.0)
+    probe_budget = GPU.iterations_per_draw * GPU_PROBE_SHARE / state.max_iter  # its pixels, all black at worst
     probe_w = int(min(GPU_PROBE, max(math.sqrt(probe_budget * w / h), 4)))
     probe_h = max(probe_w * h // w, 1)
     counts = GPU.probe_counts(probe_w, probe_h, center, state.width / probe_w, state.max_iter, perturbation)
@@ -1198,7 +1199,7 @@ def gpu_draw(w: int, h: int, moving: bool) -> None:
     state.late = float(np.percentile(escaped, 90)) if escaped.size else math.inf
     state.black_share = 1 - escaped.size / counts.size
     state.escaped_mean = float(escaped.mean()) if escaped.size else 0.0
-    scale = max(GPU_MOVING_SCALE, gpu_scale(w, h, GPU_MOVING_SECONDS)) if moving else gpu_scale(w, h, GPU_STILL_SECONDS)
+    scale = max(GPU_MOVING_SCALE, gpu_scale(w, h, GPU_MOVING_SHARE)) if moving else gpu_scale(w, h, 1.0)
     state.gpu_scale = scale
     GPU.draw(GPU.picture, w // scale, h // scale, center, pixel * scale, state.max_iter, perturbation,
              float(escaped.min()) if escaped.size else 0.0, PALETTES[state.palette])
