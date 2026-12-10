@@ -131,8 +131,8 @@ r"""::md About, the method
 * *The number of iterations depends on the strategy.* Plain Python and NumPy stop at 256 iterations per pixel (to
   keep the measure fast). The faster strategies go up to 4096.
 * *Speed is measured in iterations per second.* Plain Python's speed is about the same at both limits, so every
-  strategy compares with it. An iteration (`z = z^2 + c`) is worth about ten operations, most of them on
-  floating-point numbers.
+  strategy compares with it. An iteration is the step `z = z^2 + c`, six floating-point operations, plus the test
+  of the escape: about ten operations in all.
 * *Plain Python and NumPy, as usually written.* Their code is the idiomatic one, on purpose, not tuned: it shows
   what everyday code gets.
 * *The multipliers depend on where Python runs.* In the shared runs, plain Python does mostly 10 to 30 M iterations
@@ -275,8 +275,8 @@ PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in mul
 BAR_TAP_HEIGHT_PX = 32.0  # the buttons of a strategy's page's bar on a phone: a thumb's height, in pixels at least
 CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes on the strategies' pages, as shares of its font
 CODE_SIZE_SHOWN_SECONDS = 1.0  # after A- or A+, the code's new size shows this long in the bar
-GAINS = (1.0, 125_000.0)  # the rows' bars: their log scale, as gains over plain Python (125 000x: a GPU's, Apple M1)
-GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000]  # the gains named above the bars
+GAINS = (1.0, 1_000_000.0)  # the rows' bars: their log scale, as gains over plain Python (a GPU's: up to 550 000x)
+GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000]  # the gains named above the bars
 GAIN_STUB = 0.03  # a bar's length at least, as a share of its track: a step with no gain yet keeps this stub
 GAIN_GROW_SECONDS = 0.5  # a bar grows to its length in this long, when its step's run ends
 ROW_GAP_EM = 0.35  # between two rows, in em
@@ -726,10 +726,10 @@ reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes th
 ##### **How is it timed?**
 * A drawing call only queues the work, and returns at once. So the strategy reads one pixel back, which waits until the
   GPU is done. The time includes that wait.
-* Waiting costs about as much as one picture on a fast card, and one small picture leaves most of a GPU idle.
-  So the strategy draws many pictures side by side into one large texture, up to 64, then waits once, and divides.
+* The wait has a cost of its own, and one small picture leaves most of a GPU idle. So the strategy draws many
+  pictures side by side into one large texture, up to 64, then waits once, and divides.
   Side by side, not one over the other: some GPUs skip a picture that the next one covers.
-* A browser's clock may tick every millisecond only, and a fast card draws 64 pictures in five of them. So a time
+* A browser's clock may tick every millisecond only, and a fast card draws 64 pictures in about two of them. So a time
   is taken over a tenth of a second of such batches (`GPU_TIMING_SECONDS`).
 * A graphics card that was idle speeds up under load, after a second or so: its first pictures can take twice as
   long as the next ones. So the strategy first computes pictures without timing them (`GPU_WARM_UP_SECONDS`). Then it
@@ -1889,13 +1889,14 @@ def rows_header(width: float, compact: bool) -> None:
 
 
 def gains_axis(look: RowLook, width: float) -> None:
-    """Above the bars: their log scale, named at each power of ten, from 1x to 100 000x"""
+    """Above the bars: their log scale, named at each power of ten, from 1x to 1 000 000x, inside the track"""
     font, top_left = em_size(0.75), imgui.get_cursor_screen_pos()
     left, right = look.track(top_left.x, width)
     low, high = (math.log10(g) for g in GAINS)
     color = imgui.get_color_u32(imgui.Col_.text_disabled)
     texts = [f"{count_text(tick)}x" for tick in GAIN_TICKS]
-    lefts = [max(left, left + (math.log10(tick) - low) / (high - low) * (right - left) - text_width(text, font) / 2)
+    lefts = [min(right - text_width(text, font),
+                 max(left, left + (math.log10(tick) - low) / (high - low) * (right - left) - text_width(text, font) / 2))
              for tick, text in zip(GAIN_TICKS, texts, strict=True)]
     touch = any(lefts[k] + text_width(texts[k], font) + em_size(0.3) > lefts[k + 1] for k in range(len(texts) - 1))
     for k in range(0, len(texts), 2 if touch else 1):  # one in two, where they would touch
