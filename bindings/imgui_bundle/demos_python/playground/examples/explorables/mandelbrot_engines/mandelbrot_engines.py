@@ -88,6 +88,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import webbrowser
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from decimal import Decimal, getcontext
@@ -97,6 +98,7 @@ from typing import Any, Callable, Iterator
 import numpy as np
 from imgui_bundle import (em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, imgui_touch, immapp, immvision,
                           rich_md)
+from mandel_facts import FACTS, GROUPS
 
 START_TRIP = "The Sun King"  # the tour that plays when the page opens ("": none)
 THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ engines (in a browser: one)
@@ -455,11 +457,21 @@ BUILT_IN_PLACES = [
         (1e-287, 2000, "The end of the road",
          "Perturbation keeps a double's 16 digits at any depth. But a double can't hold numbers below about "
          "10^-308, so the pixels' tiny differences would vanish. This is as deep as this page goes.")]),
+    ("The neck where π hides", ("-0.75", "0.05"), [
+        (0.3, 1000, "The neck where π hides",
+         "At c = -0.75 + ε·i, the number of steps before z escapes gives a good approximation of π. "
+         "For ε = 0.00001, we have 314 160 steps. As ε gets smaller, we get more digits of π!")]),
 ]
 
 
 # Trips by Pascal Thomet, made with the card's bookmark button: views in the format of my_places.json
 BUILT_IN_VIEWS: list[dict[str, Any]] = [
+    {"name": "The Fibonacci bulbs", "width": 0.6, "iterations": 500, "re": "-0.30", "im": "0.60",
+     "short": "The Fibonacci bulbs",
+     "sentence": "The bulb with 3 spokes has period 3. Between two bulbs sits a bulb whose period is their sum: 2, 3, "
+                 "5, 8, 13..."},
+    {"name": "The Fibonacci bulbs", "width": 0.4, "iterations": 500, "re": "-0.11", "im": "0.80",
+     "short": "The 1/3 bulb", "sentence": "The 1/3 bulb, and its antenna with 3 spokes."},
     {"name": "Needle Deep Dive", "width": 3.4, "iterations": 300,
      "re": "-0.60000000",
      "im": "0.00000000",
@@ -749,6 +761,8 @@ class State:
         self.advanced_open = False  # the advanced panel, above the bar
         self.advanced_size = imgui.ImVec2(em_size(24), em_size(14))  # its size, measured at the last frame
         self.help_resumes = False  # the help card paused the tour: it plays again when the card closes
+        self.facts_open = False  # the facts page, over the whole window
+        self.facts_resume = False  # it paused the tour: the tour plays again when the page closes
         self.popup_seen_at: dict[str, float] = {}  # for each popup, the last time it was open
         self.press_closed_popup: dict[str, bool] = {}  # for each popup: the press on its button closed it
         self.gpu_ref: tuple[Decimal, Decimal, int, float] | None = None  # the GPU's reference orbit: its point,
@@ -960,6 +974,7 @@ SUBTITLE_LINES = 3  # on a phone, a view's story shows this many lines, then "mo
 SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
 HELP_EM = 26  # the help card's width, in em
+FACTS_EM = 44  # the facts page's column, at most, in em: about 90 characters
 POPUP_CLOSE_FRAMES = 5  # a press on a popup's button within this many frames after the popup was open closed it
 
 
@@ -1623,6 +1638,8 @@ def places_menu(popup: str, place: str) -> None:
         if not state.go_to_text(imgui.get_clipboard_text() or ""):
             state.paste_failed_at = imgui.get_time()
     imgui.set_item_tooltip("Go to a location copied as text with \"Copy its location\", in Advanced")
+    if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_LIGHTBULB}  Facts about the Mandelbrot set", False)[0]:
+        state.facts_open, state.facts_resume, state.playing = True, state.playing, False
     imgui.end_popup()
 
 
@@ -2270,6 +2287,85 @@ def explanations() -> None:
         imgui.end_tab_bar()
 
 
+def go_to_view(place: str, short: str) -> None:
+    """To a view of a place of the tour, by its short name (the first view if none has it)"""
+    state = STATE
+    assert state is not None
+    zooms = next((zooms for name, _point, zooms in PLACES if name == place), None)
+    if zooms is None:
+        return
+    index = next((k for k, zoom in enumerate(zooms) if zoom[2] == short), 0)
+    width, max_iter, _short, _story, point = zooms[index]
+    state.playing = False
+    state.go_to((*point, width), max_iter, place, stop=index)
+
+
+def source_link(label: str, url: str) -> None:
+    """A source as a link that wraps, opened in a new tab by a tap or a click: in a browser the touch layer opens it
+    from the tap's own handler (a browser opens no tab from Dear ImGui's frame loop)"""
+    if not url:
+        imgui.text_wrapped(label)
+        return
+    imgui.push_style_color(imgui.Col_.text, rich_md.link_color())
+    imgui.text_wrapped(label)
+    imgui.pop_style_color()
+    top_left, bottom_right = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+    if imgui.is_mouse_hovering_rect(top_left, bottom_right):
+        imgui.set_mouse_cursor(imgui.MouseCursor_.hand)
+    if not imgui_touch.set_rect_opens_url(top_left, bottom_right, url) and \
+            imgui.is_mouse_hovering_rect(top_left, bottom_right) and imgui.is_mouse_released(0):
+        webbrowser.open(url)  # on the desktop
+
+
+def facts_page() -> None:
+    """Facts about the Mandelbrot set (mandel_facts.py), over the whole window, by group: each one with its sources,
+    and "Go there" when the tour has its view. The x, or Escape, gives the tour back."""
+    state = STATE
+    assert state is not None
+    available = imgui.get_content_region_avail()
+    base, bold = imgui.get_style().font_size_base, rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font
+    imgui.begin_child("##facts", available)  # the whole page scrolls
+    column = min(imgui.get_content_region_avail().x, em_size(FACTS_EM))  # a column to read, centered
+    imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + (imgui.get_content_region_avail().x - column) / 2)
+    imgui.begin_child("##facts column", (column, 0), imgui.ChildFlags_.auto_resize_y)
+    close = imgui.get_frame_height() * 1.2
+    imgui.push_font(bold, base * 1.3)
+    imgui.text_wrapped("Facts about the Mandelbrot set")
+    imgui.pop_font()
+    imgui.same_line(column - close)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close facts", (close, close)) or \
+            imgui.is_key_pressed(imgui.Key.escape):
+        state.facts_open, state.playing = False, state.facts_resume
+    imgui.set_item_tooltip("Back to the tour")
+    imgui.text_disabled("Each one checked against its sources.")
+    card = imgui.ChildFlags_.borders | imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_use_window_padding
+    for group in GROUPS:
+        imgui.dummy((0, em_size(0.4)))
+        imgui.push_font(bold, base * 1.15)
+        imgui.text_wrapped(group)
+        imgui.pop_font()
+        for fact in (fact for fact in FACTS if fact.group == group):
+            imgui.push_style_color(imgui.Col_.child_bg, imgui.get_style_color_vec4(imgui.Col_.frame_bg))
+            imgui.begin_child(f"##fact {fact.id}", (0, 0), card)
+            imgui.pop_style_color()
+            imgui.push_font(bold, base)
+            imgui.text_wrapped(fact.title)
+            imgui.pop_font()
+            rich_md.render(fact.text)
+            imgui.push_font(None, base * 0.85)
+            imgui.text_disabled("Sources:" if len(fact.sources) > 1 else "Source:")
+            for source in fact.sources:
+                source_link(source.label, source.url)
+            imgui.pop_font()
+            if fact.view is not None and imgui.button(f"Go there##{fact.id}"):
+                state.facts_open = False
+                go_to_view(*fact.view)
+            imgui.end_child()
+            imgui.dummy((0, em_size(0.2)))
+    imgui.end_child()
+    imgui.end_child()
+
+
 def gui() -> None:
     global STATE
     if STATE is None:
@@ -2278,6 +2374,9 @@ def gui() -> None:
     state = STATE
     available = imgui.get_content_region_avail()
     spacing = imgui.get_style().item_spacing.x
+    if state.facts_open:
+        facts_page()
+        return
     if state.notes_open and available.x < em_size(NARROW_EM):  # a phone: the explanations take the whole window
         imgui.begin_child("##explanations", available)
         explanations()
