@@ -228,8 +228,8 @@ CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its cen
 SLOW_MAX_ITER = 256  # the benchmark's iterations per pixel, at most, for the two slow steps: Python and NumPy
 FAST_MAX_ITER = 4096  # and for the faster ones: at 256, the GPU would finish in a fraction of a millisecond
 PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the steps at the same one
-BENCHMARK_VERSION = 4  # of what the benchmark measures (the picture, the limits, the timing): a shared run compares
-#                        with the runs of its version
+BENCHMARK_VERSION = 5  # of what the benchmark measures (the picture, the limits, the timing, the shader): a shared
+#                        run compares with the runs of its version
 ACCENT = (0.247, 0.478, 0.839, 1.0)  # the selected choice, the info card's frame, and the progress bar
 SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
 REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
@@ -741,10 +741,20 @@ iterations they take most of the time, and two GPUs look alike. Try it with the 
 limit, the GPU's speed drops.
 
 ##### **How close to the card's ceiling?**
-An RTX 4090 runs this loop at 1.5 T iterations per second: at least 15 T
-operations. With all its cores busy, it could do about 41 T. So the shader uses about 40% of the card. The rest is
-lost in two places: a pixel that escapes early waits for its neighbors, and the square root is slower than a
-multiplication.
+An iteration has two parts: the step (`z = z^2 + c`, six operations), and the test of the escape. Tested at each
+iteration, the test costs more than the step: a square root, comparisons and a branch.
+
+So the shader tests the escape once every 32 iterations only. A pixel that escaped within a block goes back to the
+block's start, and finishes one iteration at a time. It gets the same number of iterations as before, and the same
+color. Until the block ends, an escaped z keeps growing, up to infinity or NaN: the test compares the bits of
+`|z|^2`, which catches both.
+
+An RTX 4090 went from 1.75 T to 4.7 T iterations per second on the desktop, and from 1.35 T to 4.1 T in Chrome. An
+Apple M4 Max went from 0.39 T to 1.19 T.
+
+With all its cores busy on the six operations, the 4090 could reach about 7.5 T. A group of 32 pixels runs until
+its last pixel escapes: here, that leaves about 13% of the cores idle, since almost all the work is inside the set,
+where every pixel runs to the limit. The rest is harder to see from a shader.
 
 ![[#GPU#code]]
 

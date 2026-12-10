@@ -1,4 +1,5 @@
-"""The GPU strategy's shader for python_speed.py: the same loop as the other strategies, for one pixel.
+"""The GPU strategy's shader for python_speed.py: the same loop as the other strategies, for one pixel. It checks the
+escape once per 32 iterations, then finds the exact iteration of the escape: the same counts, the same colors.
 
 WebGL in a browser (speed_webgl.py) and OpenGL on the desktop (speed_opengl.py) compile the same text: only its
 first lines differ, which name the version of GLSL.
@@ -23,12 +24,31 @@ uniform float u_stops[6];  // the palette: positions from 0 to 1, and their colo
 uniform vec3 u_colors[6];
 out vec4 color;
 
+const int BLOCK = 32;  // the escape is checked once per BLOCK iterations: the check costs more than an iteration
+
 void main() {
     // The texture's first row is the top of the picture
     vec2 c = vec2(u_left + (gl_FragCoord.x - 0.5) * u_pixel_size, u_top - (gl_FragCoord.y - 0.5) * u_pixel_size);
+    float r2 = u_escape_radius * u_escape_radius;  // |z| > r, compared as |z|^2 > r^2: no square root
+    uint r2_bits = floatBitsToUint(r2);
     vec2 z = vec2(0.0);
     int n = 0;
-    while (n < u_max_iter && length(z) <= u_escape_radius) {
+    // BLOCK iterations at a time, with no check between them
+    while (n + BLOCK <= u_max_iter) {
+        vec2 z_before = z;
+        for (int i = 0; i < BLOCK; i++) {
+            z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        }
+        // After an escape, z keeps growing, up to inf or NaN. As bits, both are above r2's, and |z|^2 >= 0 orders
+        // as its bits do. A float comparison could miss the NaN: a compiler may rewrite it.
+        if (floatBitsToUint(dot(z, z)) > r2_bits) {
+            z = z_before;  // it escaped in this block: back to its start, then one iteration at a time
+            break;
+        }
+        n += BLOCK;
+    }
+    // One iteration at a time: the exact iteration of the escape, and the last ones before the limit
+    while (n < u_max_iter && dot(z, z) <= r2) {
         z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
         n++;
     }
