@@ -219,6 +219,22 @@
   "P3": {
    "file": "fact_brooks_matelski.jpg",
    "credit": "A recreation of the 1978 printout, public domain (Elphaba, Wikimedia Commons)"
+  },
+  "P6": {
+   "file": "fact_julia.jpg",
+   "credit": "Gaston Julia (right), with Gustav Herglotz. Photo: Konrad Jacobs, Oberwolfach Photo Collection, CC BY-SA 2.0 de"
+  },
+  "P7": {
+   "file": "fact_buddhabrot.jpg",
+   "credit": "A Buddhabrot by Johann Korndörfer, CC BY 3.0 de"
+  },
+  "P8": {
+   "file": "fact_romanesco.jpg",
+   "credit": "Romanesco. Photo: Ivar Leidus, CC BY-SA 4.0"
+  },
+  "V14": {
+   "file": "fact_rabbit.jpg",
+   "credit": "Picture: the Julia set of Douady's rabbit, c = -0.1226 + 0.7449i (our render)"
   }
  }
 }
