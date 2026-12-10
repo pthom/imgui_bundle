@@ -273,8 +273,8 @@ PROSE_EM = 44  # the width of a text to read, in em: about 90 characters
 STEP_PAGE_EM = 64  # a strategy's page, centered: its header, its folds and its code (its text: PROSE_EM wide)
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 BAR_TAP_HEIGHT_PX = 32.0  # the buttons of a strategy's page's bar on a phone: a thumb's height, in pixels at least
-CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes on the strategies' pages, as shares of its font
-CODE_SIZE_SHOWN_SECONDS = 1.0  # after A- or A+, the code's new size shows this long in the bar
+CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes, on the strategies' pages and the Code view
+CODE_GLYPH_COLOR = "#8db3f0"  # the code glyph of the code size's stepper: the accent, lighter
 GAINS = (1.0, 1_000_000.0)  # the rows' bars: their log scale, as gains over plain Python (a GPU's: up to 550 000x)
 GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000]  # the gains named above the bars
 GAIN_STUB = 0.03  # a bar's length at least, as a share of its track: a step with no gain yet keeps this stub
@@ -2599,6 +2599,8 @@ def files_view(wide: bool) -> None:
         imgui.begin_disabled(texts == 0)
         _, CODE.shows_texts = imgui.checkbox(f"Show the texts ({texts})###show the texts", CODE.shows_texts)
         imgui.end_disabled()
+        imgui_kit.flow_next()
+        code_size_stepper(thumb_height())
     shown = shown_file(NAV.file, CODE.shows_texts)
     if CODE.file != NAV.file or CODE.texts_shown_in_editor != CODE.shows_texts:
         opens_first, new_file = not CODE.file, CODE.file != NAV.file
@@ -2618,7 +2620,7 @@ def files_view(wide: bool) -> None:
     if jump_to is not None:
         editor.scroll_to_line(jump_to, imgui_color_text_edit.TextEditor.Scroll.align_top)
     code_font = rich_md.get_code_font()  # monospace: the editor lays out its text in columns
-    imgui.push_font(code_font.font, code_font.size)
+    imgui.push_font(code_font.font, code_font.size * CODE_SIZES[CODE_SIZE.index])
     editor.render("##code", ImVec2(0, imgui.get_content_region_avail().y))
     over_text = editor.is_mouse_pos_over_text_area(imgui.get_mouse_pos())
     if over_text and editor.get_doc_pos_at_mouse_pos(imgui.get_mouse_pos()).line in shown.folded_lines:
@@ -3476,17 +3478,21 @@ step_files_shown: dict[int, str] = {}  # per step: the file of its own that its 
 
 @dataclass
 class CodeSize:
-    """The code's size on the strategies' pages, which the bar's A- and A+ set: one for every page, kept in memory"""
+    """The code's size, which the steppers above the code set: one for the strategies' pages and the Code view, kept
+    in memory"""
     index: int = len(CODE_SIZES) - 1  # in CODE_SIZES
-    changed_at: float | None = None  # when A- or A+ was last tapped (imgui.get_time()): the new size shows a moment
 
 
 CODE_SIZE = CodeSize()
 
 
 def code_block(code: str, language: str) -> None:
-    """Code at its full height, across the room, at the size the bar's A- and A+ set: the page scrolls, never the
-    code (sideways only)"""
+    """Code at its full height, across the room, at the size that the stepper above it sets: the page scrolls, never
+    the code (sideways only)"""
+    height = thumb_height()
+    _, _, stepper_width = stepper_parts(height)
+    imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x - stepper_width)
+    code_size_stepper(height)
     highlight = SNIPPET_LANGUAGES.get(language, immapp.snippets.SnippetLanguage.plain_text)
     data = immapp.snippets.SnippetData(code, highlight, show_cursor_position=False, max_height_in_lines=0)
     # The snippet pushes the code's font itself: a smaller font scale shrinks it, its buttons with it. Our own
@@ -3570,47 +3576,58 @@ def step_page(i: int) -> None:
         code_block(read_source(str(HERE / shown)) or "", Path(shown).suffix.lstrip("."))
 
 
-def code_size_buttons(height: float) -> None:
-    """A- and A+: the size of the code on the strategies' pages, from 70% to 100%. Greyed at either end."""
-    for k, (label, change) in enumerate((("A\u2212", -1), ("A+", 1))):
-        if k > 0:
+def thumb_height() -> float:
+    """A button's height: a frame's, and a thumb's on a touch screen"""
+    is_touch = imgui.get_io().config_flags & imgui.ConfigFlags_.is_touch_screen
+    return max(imgui.get_frame_height(), BAR_TAP_HEIGHT_PX) if is_touch else imgui.get_frame_height()
+
+
+def stepper_parts(height: float) -> tuple[float, float, float]:
+    """The widths of the code size's stepper: its glyph, its value, and in all (its buttons are square)"""
+    glyph = imgui.calc_text_size(icons_fontawesome_6.ICON_FA_CODE).x + 2 * em_size(0.45)
+    value = imgui.calc_text_size("100%").x + em_size(0.45)
+    return glyph, value, glyph + value + 2 * height
+
+
+def code_size_stepper(height: float) -> None:
+    """The code's size, "</> - 85% +", from 70% to 100%: the code glyph says what it sizes, and its value shows at
+    rest. - and + grey out at either end. One size for every code of the page and the Code view."""
+    glyph_width, value_width, width = stepper_parts(height)
+    top_left, rounding = imgui.get_cursor_screen_pos(), em_size(0.3)
+    draw = imgui.get_window_draw_list()
+    draw.add_rect_filled(top_left, top_left + ImVec2(width, height), imgui.get_color_u32(imgui.Col_.frame_bg), rounding)
+    draw.add_rect(top_left, top_left + ImVec2(width, height), imgui.get_color_u32(imgui.Col_.border), rounding)
+    text_top = top_left.y + (height - imgui.get_font_size()) / 2
+    draw.add_text(ImVec2(top_left.x + em_size(0.45), text_top), imgui.get_color_u32(hex_color(CODE_GLYPH_COLOR)),
+                  icons_fontawesome_6.ICON_FA_CODE)
+    imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, 0))
+    imgui.push_style_color(imgui.Col_.button, ImVec4(0, 0, 0, 0))
+    imgui.dummy(ImVec2(glyph_width, height))
+    for change, label, tip in ((-1, "\u2212", "Code size: smaller"), (1, "+", "Code size: larger")):
+        imgui.same_line()
+        if change > 0:  # the value, between the buttons
+            value = f"{100 * CODE_SIZES[CODE_SIZE.index]:g}%"  # 77.5%, 100%
+            value_left = imgui.get_cursor_screen_pos().x + (value_width - imgui.calc_text_size(value).x) / 2
+            draw.add_text(ImVec2(value_left, text_top), imgui.get_color_u32(imgui.Col_.text_disabled), value)
+            imgui.dummy(ImVec2(value_width, height))
             imgui.same_line()
-        reached_its_end = not 0 <= CODE_SIZE.index + change < len(CODE_SIZES)
-        imgui.begin_disabled(reached_its_end)
-        if imgui.button(f"{label}###code size {change}", ImVec2(max(height, imgui.calc_text_size(label).x), height)):
+        imgui.begin_disabled(not 0 <= CODE_SIZE.index + change < len(CODE_SIZES))
+        if imgui.button(f"{label}###code size {change}", ImVec2(height, height)):
             CODE_SIZE.index += change
-            CODE_SIZE.changed_at = imgui.get_time()
+        imgui.set_item_tooltip(tip)
         imgui.end_disabled()
-
-
-def code_size_shown(buttons: Box) -> None:
-    """For a moment after A- or A+, the code's new size, "85%", in a small label under the buttons, over the page"""
-    since = CODE_SIZE.changed_at
-    if since is None or imgui.get_time() - since > CODE_SIZE_SHOWN_SECONDS:
-        return
-    hello_imgui.request_refresh()  # it leaves by itself: no idling meanwhile
-    text = f"{100 * CODE_SIZES[CODE_SIZE.index]:g}%"  # 77.5%, 100%
-    size, padding = imgui.calc_text_size(text), imgui.get_style().frame_padding
-    middle, top = (buttons[0].x + buttons[1].x) / 2, buttons[1].y + padding.y
-    top_left = ImVec2(middle - size.x / 2 - padding.x, top)
-    bottom_right = ImVec2(middle + size.x / 2 + padding.x, top + size.y + 2 * padding.y)
-    draw = imgui.get_foreground_draw_list()  # out of the bar: over the page, under it
-    draw.add_rect_filled(top_left, bottom_right, imgui.get_color_u32(imgui.Col_.popup_bg), em_size(0.3))
-    draw.add_rect(top_left, bottom_right, imgui.get_color_u32(imgui.Col_.border), em_size(0.3))
-    draw.add_text(top_left + padding, imgui.get_color_u32(imgui.Col_.text), text)
+    imgui.pop_style_color()
+    imgui.pop_style_var()
 
 
 def reading_bar(name: str, wide: bool) -> None:
-    """At the top of a step's page: the way back to the cards, the step's name, and A- and A+ for the code's size,
-    at the right. On a phone, its buttons are a thumb's height."""
+    """At the top of a step's page: the way back to the cards, and the step's name. On a phone, its button is a
+    thumb's height."""
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
     flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y
     height = imgui.get_frame_height() if wide else max(imgui.get_frame_height(), BAR_TAP_HEIGHT_PX)
     if imgui.begin_child("reading bar", ImVec2(0, 0), flags):
-        style = imgui.get_style()
-        sizes_width = 2 * height + style.item_spacing.x  # A- and A+, square
-        line_top = imgui.get_cursor_pos_y()
         with imgui_kit.flow("reading bar"):
             imgui_kit.flow_next()
             if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back", ImVec2(0, height)):
@@ -3621,18 +3638,6 @@ def reading_bar(name: str, wide: bool) -> None:
             imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + beside_button)
             imgui.text(name)
             imgui.pop_font()
-        # A- and A+ at the right of the name's line, where they fit beside it; under it otherwise
-        name_right = imgui.get_item_rect_max().x - imgui.get_window_pos().x
-        sizes_left = imgui.get_window_width() - style.window_padding.x - sizes_width
-        fits_beside = name_right + 2 * style.item_spacing.x <= sizes_left
-        bottom = imgui.get_cursor_pos_y()
-        imgui.set_cursor_pos(ImVec2(sizes_left, line_top if fits_beside else bottom))
-        buttons_top_left = imgui.get_cursor_screen_pos()
-        code_size_buttons(height)
-        code_size_shown((buttons_top_left, ImVec2(buttons_top_left.x + sizes_width, buttons_top_left.y + height)))
-        if fits_beside:
-            imgui.set_cursor_pos_y(bottom)
-            imgui.dummy(ImVec2(0, 0))
     imgui.end_child()
     imgui.pop_style_var()
     imgui.pop_style_color()
