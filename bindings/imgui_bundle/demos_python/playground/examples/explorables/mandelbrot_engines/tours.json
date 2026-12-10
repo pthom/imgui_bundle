@@ -1,21 +1,75 @@
 [
  {
   "name": "The Fibonacci bulbs",
-  "width": 0.6,
-  "iterations": 500,
-  "re": "-0.30",
-  "im": "0.60",
+  "re": "-0.5",
+  "im": "0.4",
+  "width": 2.0,
+  "iterations": 300,
   "short": "The Fibonacci bulbs",
-  "sentence": "The bulb with 3 spokes has period 3. Between two bulbs sits a bulb whose period is their sum: 2, 3, 5, 8, 13..."
+  "sentence": "Bulbs grow all around the heart. Each one has an antenna, and its spokes tell the bulb's period. Let's count them, from the big bulb on the left up to the top."
  },
  {
   "name": "The Fibonacci bulbs",
-  "width": 0.4,
-  "iterations": 500,
-  "re": "-0.11",
-  "im": "0.80",
-  "short": "The 1/3 bulb",
-  "sentence": "The 1/3 bulb, and its antenna with 3 spokes."
+  "re": "-1.305582308884453",
+  "im": "-3.03208721260705e-52",
+  "width": 1.904853630460983,
+  "iterations": 360,
+  "short": "2 spokes",
+  "sentence": "The biggest bulb has period 2: inside it, the orbit of 0 ends in a cycle of 2 values. Its antenna has 2 spokes, which make one straight line."
+ },
+ {
+  "name": "The Fibonacci bulbs",
+  "re": "-0.1082674546919355",
+  "im": "0.8642562734178977",
+  "width": 0.7384736317877196,
+  "iterations": 435,
+  "short": "3 spokes",
+  "sentence": "At the top, a third of a turn around the heart, the bulb has period 3. Its antenna has 3 spokes."
+ },
+ {
+  "name": "The Fibonacci bulbs",
+  "re": "-0.5380706588004892",
+  "im": "0.6094690309169502",
+  "width": 0.32930944565886394,
+  "iterations": 675,
+  "short": "5 spokes",
+  "sentence": "Between the bulbs of period 2 and 3, the biggest one has period 2 + 3 = 5. Count its spokes: 5."
+ },
+ {
+  "name": "The Fibonacci bulbs",
+  "re": "-0.367847404731477",
+  "im": "0.642905294675423",
+  "width": 0.14354586327909724,
+  "iterations": 1260,
+  "short": "8 spokes",
+  "sentence": "Between the bulbs of period 3 and 5: period 3 + 5 = 8, and 8 spokes."
+ },
+ {
+  "name": "The Fibonacci bulbs",
+  "re": "-0.4132631994346893",
+  "im": "0.595992957622619",
+  "width": 0.0634931811642135,
+  "iterations": 2835,
+  "short": "13 spokes",
+  "sentence": "Between 5 and 8: period 13. The spokes get thinner, and there are 13 of them."
+ },
+ {
+  "name": "The Fibonacci bulbs",
+  "re": "-0.3884020431267324",
+  "im": "0.5966900656869443",
+  "width": 0.027327477711291175,
+  "iterations": 6915,
+  "short": "21 spokes",
+  "sentence": "Between 8 and 13: period 21. The Fibonacci numbers, drawn by the set itself."
+ },
+ {
+  "name": "The Fibonacci bulbs",
+  "re": "-0.3908063528073278",
+  "im": "0.5873259770403879",
+  "width": 0.005,
+  "iterations": 9000,
+  "short": "Where the bulbs turn to dust",
+  "sentence": "The bulbs go on, with 34, 55, 89 spokes, smaller and smaller. They close in on one point of the heart's edge, at 0.382 of a turn (1/φ², φ being the golden ratio). At that point, no bulb at all."
  },
  {
   "name": "Needle Deep Dive",
