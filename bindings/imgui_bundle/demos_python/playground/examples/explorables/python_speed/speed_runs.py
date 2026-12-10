@@ -25,6 +25,7 @@ from imgui_bundle import __bundle_pyodide__, hello_imgui, immapp
 
 # The server. For local tests (just demos_api_dev): http://localhost:8787/speed_runs
 RUNS_API = "https://imgui-bundle-api.pthomet.workers.dev/speed_runs"
+AUTHOR_TAG = "pthom"  # the tag of the page's author's runs: the list names them "author's run"
 SPEEDS = ["python_speed", "numpy_speed", "javascript_speed", "cpp_speed", "threads_speed", "cpp_max_speed",
           "gpu_speed"]  # of a run
 MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in characters
@@ -211,7 +212,8 @@ class Run:
         """The machine, then the run's tag: "i5-13400F, RTX 4090 · lab-3". The machine is the name that its sender
         gave ("iPhone 17 Pro": a browser tells little of some machines), else its hardware."""
         machine = self.name or self.hardware_name()
-        return f"{machine} · {self.tag}" if self.tag else machine
+        tag = "author's run" if self.tag == AUTHOR_TAG else self.tag
+        return f"{machine} · {tag}" if tag else machine
 
     def speeds_to_rank(self) -> list[float | None]:
         """Its speeds, to rank it among the other runs: a GPU step that the processor computed (a software renderer)

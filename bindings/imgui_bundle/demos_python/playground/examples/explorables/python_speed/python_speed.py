@@ -1190,6 +1190,7 @@ class RunsLook:
     device: int = 0  # in DEVICE_FILTERS
     runs_in: str = ""  # a browser's name, or "Desktop Python" ("": all of them)
     system: str = ""  # "": all of them
+    like_with_like: bool = True  # You are here: a browser run against browser runs, a desktop run against desktop runs
     picked_id: int | None = None
     sort_step: int | None = None  # the table: the step whose speed sorts it (None: the newest run first)
     fastest_first: bool = True  # the table: the order of a sort
@@ -2374,6 +2375,7 @@ class ShownFile:
     text: str
     texts: int  # how many ::md texts the file holds
     folded_lines: dict[int, int]  # a folded text's line in the text shown, and the line where it starts in the file
+    file_lines: list[int]  # each line shown, its line in the file ([]: the file as it is)
 
 
 @cache
@@ -2382,31 +2384,58 @@ def shown_file(name: str, shows_texts: bool) -> ShownFile:
     lines = (read_source(str(HERE / name)) or "").splitlines()
     starts = [k for k, line in enumerate(lines) if TEXT_BLOCK_START.match(line)]
     if shows_texts or not starts:
-        return ShownFile("\n".join(lines), len(starts), {})
+        return ShownFile("\n".join(lines), len(starts), {}, [])
     shown: list[str] = []
+    file_lines: list[int] = []
     folded: dict[int, int] = {}
     k = 0
     while k < len(lines):
         found = TEXT_BLOCK_START.match(lines[k])
         if found is None:
             shown.append(lines[k])
+            file_lines.append(k)
             k += 1
             continue
         end = next((j for j in range(k + 1, len(lines)) if lines[j].strip() == '"""'), len(lines) - 1)
         blank_before = bool(shown) and not shown[-1].strip()
         while shown and not shown[-1].strip():  # one blank line before it, whatever the file has
             shown.pop()
+            file_lines.pop()
         if blank_before:
             shown.append("")
+            file_lines.append(k - 1)
         folded[len(shown)] = k
         mark = COMMENT_MARKS.get(Path(name).suffix, "#")
         shown.append(f'{mark} [+] the text "{found.group(1)}", {end - k - 1} lines')
+        file_lines.append(k)
         k = end + 1
         if k < len(lines) and not lines[k].strip():  # and one after it
             shown.append("")
+            file_lines.append(k)
             while k < len(lines) and not lines[k].strip():
                 k += 1
-    return ShownFile("\n".join(shown), len(starts), folded)
+    return ShownFile("\n".join(shown), len(starts), folded, file_lines)
+
+
+def show_in_editor(shown: ShownFile) -> None:
+    """The editor's text, numbered as the file: where texts are folded, a decorator gives each line its file's
+    number, in place of the editor's own numbers"""
+    editor = CODE.editor
+    editor.set_text(shown.text)
+    editor.set_show_line_numbers_enabled(not shown.file_lines)
+    if not shown.file_lines:
+        editor.clear_line_decorator()
+        return
+    digits = len(str(shown.file_lines[-1] + 1))
+
+    def file_line_number(decorator: imgui_color_text_edit.TextEditor.Decorator) -> None:
+        if decorator.line < len(shown.file_lines):
+            number = str(shown.file_lines[decorator.line] + 1)
+            right = decorator.width - decorator.glyph_size.x  # a space before the code
+            imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + right - imgui.calc_text_size(number).x)
+            imgui.text_disabled(number)
+
+    editor.set_line_decorator(digits + 2, file_line_number)
 
 
 @dataclass
@@ -2553,14 +2582,10 @@ def files_view(wide: bool) -> None:
         imgui.begin_disabled(texts == 0)
         _, CODE.shows_texts = imgui.checkbox(f"Show the texts ({texts})###show the texts", CODE.shows_texts)
         imgui.end_disabled()
-        if texts and not CODE.shows_texts and wide:  # on a phone, a row less above the editor
-            imgui_kit.flow_next()
-            imgui.align_text_to_frame_padding()
-            imgui.text_disabled("line numbers: of this view, not of the file")
     shown = shown_file(NAV.file, CODE.shows_texts)
     if CODE.file != NAV.file or CODE.texts_shown_in_editor != CODE.shows_texts:
         opens_first, new_file = not CODE.file, CODE.file != NAV.file
-        editor.set_text(shown.text)
+        show_in_editor(shown)
         if new_file:
             language = imgui_color_text_edit.TextEditor.lookup_language_by_extension(Path(NAV.file).suffix)
             editor.set_language(language)
@@ -2586,7 +2611,7 @@ def files_view(wide: bool) -> None:
     if cursor_line != CODE.cursor_line and cursor_line in shown.folded_lines:  # a tap on a folded text: it shows
         CODE.shows_texts = True
         CODE.place = TOP_OF_FILE
-        editor.set_text(shown_file(NAV.file, True).text)
+        show_in_editor(shown_file(NAV.file, True))
         CODE.texts_shown_in_editor = True
         editor.scroll_to_line(shown.folded_lines[cursor_line], imgui_color_text_edit.TextEditor.Scroll.align_top)
         cursor_line = 0
@@ -2679,6 +2704,9 @@ def participate_fields(own: dict[str, Any]) -> None:
     may change) and a tag, what is sent, and the button that sends it. The fields wait while a run is on its way."""
     part = PARTICIPATION
     dimmed_text(speed_runs.machine_text(own))
+    if IN_BROWSER:  # a browser tells little of its machine
+        dimmed_text("The name below is your browser's guess: it may name a similar chip (an M1 for an M4), and fewer "
+                    "cores than you have. Edit it if you know better.")
     imgui.begin_disabled(RUNS.sending is not None)
     guess = speed_runs.run_from_json(own | {"id": 0, "name": "", "created": ""}).hardware_name()
     name_width, tag_width = em_size(16), em_size(9)
@@ -2815,6 +2843,8 @@ def filters_sheet(runs: list[speed_runs.Run], wide: bool, chip_corner: ImVec2) -
     sheet_label("Search")
     imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
     _, LOOK.search = imgui.input_text_with_hint("##search", "a machine or a tag", LOOK.search)
+    sheet_label("You are here")
+    _, LOOK.like_with_like = imgui.checkbox("Only runs like mine (browser, or desktop)", LOOK.like_with_like)
     sheet_label("All runs: the plot")
     with imgui_kit.flow("plot look"):
         imgui_kit.flow_next()
@@ -3011,9 +3041,6 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
         dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. Your mark comes "
                     "with your run.")
     elif shares:
-        average = round(sum(shares) / len(shares))
-        imgui.text_wrapped(f"Over these {len(shares)} strategies, you are faster than {average}% of the other runs, "
-                           "on average.")
         dimmed_text("Each line runs from a strategy's slowest run to its fastest, on a log scale. At its right: the "
                     "share of the other runs that you beat, and your speed.")
     else:
@@ -3038,10 +3065,16 @@ def line_ends(slowest: float, fastest: float, row: float) -> None:
 
 
 def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
-    """You are here: this machine's place among the shared runs that pass the filters, on every step"""
-    own_speeds = own_as_run(own).speeds_to_rank() if own is not None else None
+    """You are here: this machine's place among the shared runs that pass the filters, on every step. Like with like
+    at first (LOOK.like_with_like): a browser run against the browser runs, a desktop run against the desktop runs."""
+    own_run = own_as_run(own) if own is not None else None
+    if own_run is not None and LOOK.like_with_like:
+        runs = [run for run in runs if run.runs_in == own_run.runs_in]
+    own_speeds = own_run.speeds_to_rank() if own_run is not None else None
     crowded = 2 if len(runs) > 300 else 1 if len(runs) > 30 else 0  # the more runs, the fainter each one
     here_all_steps(own_speeds, runs, crowded, height)
+    if own_run is not None and LOOK.like_with_like:
+        dimmed_text(f"Against the other {own_run.runs_in} runs only. The filters can show them all.")
 
 
 def own_as_run(own: dict[str, Any]) -> speed_runs.Run:
