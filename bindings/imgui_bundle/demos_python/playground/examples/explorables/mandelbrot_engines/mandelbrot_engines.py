@@ -46,8 +46,11 @@ r"""::md Manual
   and the next view is added after it. The pen edits a step, the bin removes it. Your tours are in the places
   menu, under "My tours". "Edit an existing tour" makes a tour of the page one of yours. Your places and tours are saved
   beside the demo on the desktop, and in the browser on the web.
-* **Copy link**: a link to this view (on a phone, the share sheet). In a browser, the page's address is that link
-  too, once the view rests.
+* **Share this view**: a link to this view (on a phone, the share sheet; with a mouse, a copy). In a browser, the
+  page's address is that link too, once the view rests.
+* At the foot of **Build a tour…**, and at the end of any tour: **Share this tour**, a link that plays it, which its
+  visitor can save to their tours; and for your own tours, **Propose this tour…**, a prefilled issue on GitHub that
+  asks for it to join the page's tours, with your name as its author.
 
 **The strategies**
 * Every strategy gets the same time for a picture: 0.3 s, and much less while the view moves.
@@ -573,12 +576,12 @@ MAX_LINK_ITERATIONS = 500000  # a link asks at most for this many iterations (th
 COPIED_SECONDS = 3.0  # "Copy link": its outcome shows this long
 # In a browser, "Copy link" opens the share sheet on a touch screen (a phone), else copies the link. The outcome
 # arrives later: the JS sets window.mandelLinkOutcome to "shared", "cancelled", "copied" or "failed".
-SHARE_OR_COPY_JS = """(url) => {
+SHARE_OR_COPY_JS = """(url, title) => {
     window.mandelLinkOutcome = "";
     const done = (outcome) => { window.mandelLinkOutcome = outcome; };
     const copy = () => navigator.clipboard.writeText(url).then(() => "copied", () => "failed");
     if (navigator.share && matchMedia("(pointer: coarse)").matches)
-        navigator.share({url: url}).then(() => done("shared"),
+        navigator.share({url: url, title: title}).then(() => done("shared"),
                                          (e) => e.name === "AbortError" ? done("cancelled") : copy().then(done));
     else
         copy().then(done);
@@ -610,6 +613,12 @@ TOUR_PARAM = "tour"
 AUTHOR_PREF = "tour_author"  # a lasting pref: the author's name typed in "Build a tour"
 ISSUE_URL = "https://github.com/pthom/mandeltour/issues/new"
 ISSUE_URL_LIMIT = 8000  # GitHub refuses longer addresses: the issue then gets the tour's link only, not its JSON
+PROPOSAL_DATA_LIMIT = 6000  # a tour's views beyond this, in JSON: to the clipboard rather than in the issue
+PAGE_AUTHOR = "Pascal Thomet"  # the author of the page's tours that name none
+ANONYMOUS = "an anonymous explorer"  # a visitor's tour with no author
+SHARE_GLYPH, PROPOSE_GLYPH = icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE, icons_fontawesome_6.ICON_FA_ENVELOPE
+END_CARD_SECONDS = 4.0  # a tour's last view rested this long: the end card shows
+SAVED_SECONDS = 3.0  # a shared tour saved: "Saved in My tours" shows this long in its banner
 MAX_SHARED_VIEWS = 100
 MAX_SHARED_BYTES = 200_000  # a link's tour, once inflated
 
@@ -643,24 +652,58 @@ def tour_from_text(text: str) -> list[dict[str, Any]]:
         return []
 
 
-def open_shared_tour() -> str:
-    """In a browser: the tour of the page's address, if any, among the places (not saved). Its name, or "". A name
-    already taken gets " (shared)"."""
+def open_shared_tour() -> tuple[str, bool]:
+    """In a browser: the tour of the page's address, if any. Returns its name ("": none), and whether it is new: one
+    of the tours here, unchanged, is that tour; a new one joins the places (not saved), and a name already taken
+    gets " (shared)"."""
     views = tour_from_text(str(js.URLSearchParams.new(js.location.search).get(TOUR_PARAM) or ""))
     if not views:
-        return ""
+        return "", False
     name = str(views[0]["name"])
-    if any(title == name for title, _point, _zooms in PLACES):
+    here = next((zooms for title, _point, zooms in PLACES if title == name), None)
+    if here is not None and [(zoom[0], zoom[4]) for zoom in here] == [(v["width"], (v["re"], v["im"])) for v in views]:
+        return name, False
+    if here is not None:
         name += " (shared)"
     SHARED_VIEWS[:] = [{**view, "name": name} for view in views]
     load_places()
-    return name
+    return name, True
 
 
-def share_or_copy(link: str) -> float:
+def tour_author(name: str) -> str:
+    """Who made a tour: its views' "author"; else a visitor's tour is anonymous, and the page's are Pascal's"""
+    if name in TOUR_AUTHORS:
+        return TOUR_AUTHORS[name]
+    visitors = set(my_tours()) | {view["name"] for view in SHARED_VIEWS}
+    return ANONYMOUS if name in visitors else PAGE_AUTHOR
+
+
+def tour_link(name: str) -> str:
+    """The link that plays a tour (in a browser, on this page; on the desktop, on the tour's page)"""
+    return link_to(TOUR_PARAM, tour_as_text(name, TOUR_AUTHORS.get(name, ""), tour_steps(name)), drop=(VIEW_PARAM,))
+
+
+def family_button(glyph: str, text: str, enabled: bool = True) -> bool:
+    """A button of the share family: its glyph in the accent's light blue, then its text"""
+    style = imgui.get_style()
+    label = f"{glyph}  {text}"
+    imgui.begin_disabled(not enabled)
+    clicked = imgui.button(f"##{text}", imgui.calc_text_size(label) + style.frame_padding * 2)
+    low = imgui.get_item_rect_min() + style.frame_padding
+    alpha = 1.0 if enabled else style.disabled_alpha
+    draw_list = imgui.get_window_draw_list()
+    draw_list.add_text((low.x, low.y + em_size(ICON_NUDGE_EM)),
+                       imgui.get_color_u32(imgui.ImVec4(LIGHT_ACCENT.x, LIGHT_ACCENT.y, LIGHT_ACCENT.z, alpha)), glyph)
+    draw_list.add_text((low.x + imgui.calc_text_size(f"{glyph}  ").x, low.y), imgui.get_color_u32(imgui.Col_.text),
+                       text)
+    imgui.end_disabled()
+    return clicked
+
+
+def share_or_copy(link: str, title: str) -> float:
     """A link to share: the share sheet on a touch screen, else the clipboard. Returns the time, for link_note()."""
     if IN_BROWSER:
-        js.Function.new(f"return {SHARE_OR_COPY_JS}")()(link)
+        js.Function.new(f"return {SHARE_OR_COPY_JS}")()(link, title)
     else:
         imgui.set_clipboard_text(link)
     return imgui.get_time()
@@ -677,21 +720,21 @@ def link_note(shared_at: float, copied: str, failed: str) -> None:
         imgui.text_disabled(failed)
 
 
-def proposal_url(name: str, author: str, views: list[dict[str, Any]], link: str) -> str:
-    """A new issue in the tour's repository, prefilled: the tour's name, a line for the visitor, its link, and its
-    views in the format of tours.json (without them when the address would be too long)"""
+def proposal(name: str, author: str, word: str, views: list[dict[str, Any]], link: str) -> tuple[str, str]:
+    """A new issue in the tour's repository, prefilled: the tour's name, its author, the visitor's word, its link, and
+    its views in the format of tours.json. Returns the issue's address, and the views' JSON when it does not fit in
+    the address (it then goes to the clipboard, and the issue asks for it), else "". """
     title = f"Tour proposal: {name}"
-    views_json = json.dumps([{key: value for key, value in view.items() if key != "kind"} for view in views],
-                            indent=1, ensure_ascii=False)
-    head = (f"**{name}**, a tour by {author or 'a visitor'}.\n\n"
-            "(A word about your tour, if you like: what to see, where it goes.)\n\n"
-            f"Play it: {link}\n")
-    tail = f"\n<details><summary>Its views, for tours.json</summary>\n\n```json\n{views_json}\n```\n</details>\n"
-    for body in (head + tail, head):
-        url = f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(body)}"
-        if len(url) <= ISSUE_URL_LIMIT:
-            break
-    return url
+    views_json = json.dumps([{**{key: value for key, value in view.items() if key != "kind"}, "author": author}
+                             for view in views], indent=1, ensure_ascii=False)
+    head = f"**{name}**, a tour by {author}.\n\n{word.strip() or '(A word about the tour, if you like.)'}\n\n" \
+           f"Play it: {link}\n"
+    data = f"\n<details><summary>Its views, for tours.json</summary>\n\n```json\n{views_json}\n```\n</details>\n"
+    url = f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + data)}"
+    if len(views_json) <= PROPOSAL_DATA_LIMIT and len(url) <= ISSUE_URL_LIMIT:
+        return url, ""
+    asked = "\nIts views, for tours.json: paste them here (they are in your clipboard).\n"
+    return f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + asked)}", views_json
 
 
 def debug(line: str) -> None:
@@ -811,6 +854,12 @@ class State:
         self.gesture_at = -1e9  # the time of the last move of the view by hand
         self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
         self.tour_shared_at = -1e9  # when "Share this tour" was pressed
+        self.propose_tour = ""  # the tour that "Propose this tour…" shows in its dialog ("": closed)
+        self.proposal_word = ""  # the dialog's "A word for Pascal"
+        self.end_card_closed: tuple[str, float] | None = None  # the arrival (tour, time) whose end card was closed
+        self.banner_tour = ""  # a tour opened from a link: its banner shows ("": closed)
+        self.shared_saved_at = -1e9  # when "Save to my tours" was pressed: the banner says so a moment
+        self.end_card_size = imgui.ImVec2(em_size(30), em_size(7))  # measured at the last frame
         self.author = hello_imgui.load_lasting_pref(AUTHOR_PREF)  # the name typed in "Build a tour": A tour by ...
         self.view_in_address = ""  # in a browser: the view that the page's address holds
         self.new_view = ["", "", ""]  # "Build a tour"'s fields: the tour, the step's title, what to see there
@@ -872,8 +921,10 @@ class State:
         # its iterations, and the pixel size it has the digits for
         self.gpu_drawn: tuple[Any, ...] | None = None  # what the GPU's texture shows: a still view is not drawn again
         self.go_to(WHOLE_SET, 300, animate=False)
-        self.shared_tour = open_shared_tour() if IN_BROWSER else ""  # a tour from a link: it plays, not saved yet
-        opening = self.shared_tour or START_TRIP
+        # A tour from a link: it plays, with a banner. A new one is not saved yet (shared_tour).
+        shared, is_new = open_shared_tour() if IN_BROWSER else ("", False)
+        self.shared_tour, self.banner_tour = shared if is_new else "", shared
+        opening = shared or START_TRIP
         trip = next((zooms for name, _point, zooms in PLACES if name == opening), None)
         if IN_BROWSER and self.go_to_link(view_in_address()):  # a link to a view: the page opens on it, paused
             trip = None
@@ -928,7 +979,7 @@ class State:
         load_places()
         if IN_BROWSER:
             js.history.replaceState(js.history.state, "", link_to(TOUR_PARAM, ""))
-        self.shared_tour = ""
+        self.shared_tour, self.shared_saved_at = "", imgui.get_time()
 
     def save_place(self, name: str, note: str) -> None:
         """The current view joins my places, alone: "Save this place" """
@@ -1086,6 +1137,7 @@ SUBTITLES_EM = 54  # the subtitles' panel: at most this wide, in em
 SUBTITLES_ALPHA = 0.74  # its ground: this opaque
 TITLE_FONT, STORY_FONT = 1.28, 1.14  # a view's name and its story, in multiples of the text's size
 TITLE_FONT_PHONE, STORY_FONT_PHONE = 1.07, 1.0  # and on a phone
+CREDIT_FONT = 0.85  # "A tour by ...", above a tour's first title: this much of the story's font
 SUBTITLE_LINES = 3  # on a phone, a view's story shows this many lines, then "more"
 SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
@@ -1093,6 +1145,9 @@ HELP_EM = 26  # the help card's width, in em
 TOUR_CARD_EM = 22  # "Build a tour", on a wide picture: this wide, in em
 TOUR_CARD_LINES = 2  # its "What to see there": this many lines (it becomes the view's subtitle)
 TOUR_CARD_ALPHA = 0.94  # its ground: nearly opaque, since its fields are read over the picture
+END_CARD_EM = 30  # the end card, on a wide picture: this wide, in em
+BANNER_EM = 34  # a shared tour's banner, on a wide picture
+PROPOSE_EM = 30  # "Propose this tour…", on a wide picture
 TOUR_CARD_ROWS = 8  # its steps: this many rows, then they scroll (on a phone: half as many)
 UNDO_SECONDS = 6.0  # a step removed: "Undo" shows this long
 WHOLE_STEP = ("Full Mandelbrot set", "We start from the full Mandelbrot set.")  # "Start from the whole set": step 1
@@ -1157,6 +1212,8 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         state.advanced_open = False
     elif tapped and state.playing:  # or pauses a tour that plays, as a video
         state.pause()
+    elif tapped:  # or closes the end card
+        state.end_card_closed = (state.place, state.landed_at)
 
     # A journey: its current leg moves the view
     if state.dive:
@@ -1462,6 +1519,8 @@ def depth_text(width: float) -> str:
 THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#27292d",
                 "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
 ACCENT = imgui.ImVec4(0.247, 0.478, 0.839, 1.0)  # the tour's progress, the depth on the gauge
+LIGHT_ACCENT = imgui.ImVec4(0.553, 0.702, 0.941, 1.0)  # the share family's glyphs
+GOLD = imgui.ImVec4(0.949, 0.784, 0.420, 1.0)  # a tour's credit: "A tour by ..."
 PANEL_ALPHA = 0.82  # the panels over the picture: their ground, this opaque
 
 
@@ -1750,10 +1809,6 @@ CARD_HELPS = {  # the helps of "Build a tour", opened with their ?
              "The page's own tour stays as it is."],
     "step": ["The title shows above the subtitles, and \"What to see there\" becomes the subtitle: two short lines "
              "read best."],
-    "share": ["Share this tour: a link that plays your tour, for anyone. Who opens it can save it to their tours.",
-              "Propose it: a prefilled issue on GitHub asks for your tour to join the page's tours. Add a word, "
-              "then send it (a GitHub account is needed).",
-              "Your name, if you give one, shows at the tour's start: \"A tour by ...\"."],
 }
 
 
@@ -1822,35 +1877,34 @@ def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | No
     return remove
 
 
-def tour_sharing(name: str, steps: list[dict[str, Any]]) -> None:
-    """In "Build a tour", for a tour of mine: the author's name, "Share this tour" (its link: the share sheet on a
-    phone, else the clipboard) and "Propose it" (a prefilled issue in the tour's repository, in a new tab).
-    Provisional: the design thread mocks where these go."""
+def author_field(name: str) -> None:
+    """In "Build a tour": the author's name, remembered for the next tours. A tour of mine gets it at once."""
     state = STATE
     assert state is not None
+    imgui.text_disabled("Your name, as the author")
     imgui.set_next_item_width(imgui.get_content_region_avail().x)
-    changed, state.author = imgui.input_text_with_hint("##author", "Your name, for \"A tour by ...\" (optional)",
-                                                      state.author)
+    changed, state.author = imgui.input_text_with_hint("##author", "Credited as: A tour by …", state.author)
     if changed:
         hello_imgui.save_lasting_pref(AUTHOR_PREF, state.author)
-    if imgui.is_item_deactivated_after_edit():  # the tour's views get the new name
+    if imgui.is_item_deactivated_after_edit() and name in my_tours():
         for view in MY_VIEWS:
             if view["name"] == name and not is_my_place(view):
                 view["author"] = state.author.strip()
         save_steps()
-    author = state.author.strip()
-    link = link_to(TOUR_PARAM, tour_as_text(name, author, steps), drop=(VIEW_PARAM,))
-    if imgui.button(f"{icons_fontawesome_6.ICON_FA_SHARE_NODES}  Share this tour"):
-        state.tour_shared_at = share_or_copy(link)
-    propose = f"{icons_fontawesome_6.ICON_FA_PAPER_PLANE}  Propose it"
-    same_line_if_fits(propose)
-    url = proposal_url(name, author, steps, link)
-    if imgui.button(propose) and not imgui_touch.set_item_opens_url(url):
-        webbrowser.open(url)  # on the desktop; in a browser the touch layer opens it, from the tap's own handler
-    imgui.same_line()
-    help_toggle("share", False)
-    card_help("share")
-    link_note(state.tour_shared_at, "Tour link copied: paste it anywhere", "The copy failed")
+
+
+def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
+    """At the foot of "Build a tour": Share this tour, and Propose this tour… (greyed before a tour of mine has two
+    steps: one view is a place)"""
+    state = STATE
+    assert state is not None
+    ready = name in my_tours() and len(steps) > 1
+    if family_button(SHARE_GLYPH, "Share this tour", ready):
+        state.tour_shared_at = share_or_copy(tour_link(name), name)
+    same_line_if_fits(f"{PROPOSE_GLYPH}  Propose this tour…")
+    if family_button(PROPOSE_GLYPH, "Propose this tour…", ready):
+        state.propose_tour = name
+    link_note(state.tour_shared_at, "Link copied: whoever opens it plays your tour", "The copy failed")
 
 
 def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> float:
@@ -1940,6 +1994,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         name = state.new_view[0].strip()
         steps = tour_steps(name)
         state.card_tour, state.selected_step, state.edited_step = name, None, None
+    author_field(name)
     # A name of a place of one view is taken: a tour of that name would replace the place
     taken = name not in my_tours() and any(title == name and len(zooms) == 1 for title, _point, zooms in PLACES)
 
@@ -1980,8 +2035,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
             save_steps()
             state.removed_step, state.selected_step, state.edited_step = None, removed[1] - 1, None
             steps = tour_steps(name)
-    if name in my_tours() and len(steps) > 1:  # my tour, for anyone: a link, or a proposal for the page
-        tour_sharing(name, steps)
+    tour_card_foot(name, steps)
 
     imgui.separator()
     k, selected = state.edited_step, state.selected_step
@@ -2047,6 +2101,19 @@ def view_label(view: Zoom) -> str:
     return f"Zoom 10^{math.floor(math.log10(zoom))}: {view[2]}" if zoom >= 1e6 else f"Zoom {zoom:.0f}: {view[2]}"
 
 
+def tour_menu_item(name: str, byline: str, selected: bool) -> bool:
+    """A tour in the places menu: its name, and under it, dimmed, its author and its views. Whether it was picked."""
+    line = imgui.get_text_line_height()
+    gap = imgui.get_style().item_spacing.y / 2
+    width = max(imgui.calc_text_size(name).x, imgui.calc_text_size(byline).x)
+    clicked = imgui.selectable(f"##tour {name}", selected, size=(width, 2 * line + gap))[0]
+    low = imgui.get_item_rect_min()
+    draw_list = imgui.get_window_draw_list()
+    draw_list.add_text(low, imgui.get_color_u32(imgui.Col_.text), name)
+    draw_list.add_text((low.x, low.y + line + gap), imgui.get_color_u32(imgui.Col_.text_disabled), byline)
+    return clicked
+
+
 def places_menu(popup: str, place: str) -> None:
     """The tours (several views, played in turn), the places, my places, and a location to paste"""
     state = STATE
@@ -2068,7 +2135,9 @@ def places_menu(popup: str, place: str) -> None:
             note = f"{len(zooms)} view{'' if len(zooms) == 1 else 's'}" if tours else ""
             if tours and deepest >= 1:
                 note += f", to 10^{deepest}"
-            if menu_item(name, note, name == place, em_size(11)):
+            picked = tour_menu_item(name, f"by {tour_author(name)} · {note}", name == place) if tours \
+                else menu_item(name, note, name == place, em_size(11))
+            if picked:
                 state.playing = len(zooms) > 1  # a tour plays from its start
                 state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
     if my_places and imgui.begin_menu("My places"):  # the views saved with "Save this place"
@@ -2379,8 +2448,7 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     if alpha < 1:
         hello_imgui.set_item_is_live()  # a fade goes on by itself
     _width, _max_iter, short, story, _point = views[index]
-    if index == 0 and TOUR_AUTHORS.get(state.place):
-        story = f"{story}\nA tour by {TOUR_AUTHORS[state.place]}"
+    credit = f"A tour by {tour_author(state.place)}" if index == 0 and len(views) > 1 else ""
     base = imgui.get_style().font_size_base
     title_size, story_size = base * (TITLE_FONT_PHONE if narrow else TITLE_FONT), \
         base * (STORY_FONT_PHONE if narrow else STORY_FONT)
@@ -2394,6 +2462,10 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     titles = wrapped_lines(short, width)
     title_widths = [imgui.calc_text_size(title).x for title in titles]
     title_line = imgui.get_font_size() * 1.15 + gap
+    imgui.pop_font()
+    imgui.push_font(None, story_size * CREDIT_FONT)
+    credit_width = imgui.calc_text_size(credit).x if credit else 0.0
+    credit_line = imgui.get_font_size() * 1.15 + gap if credit else 0.0
     imgui.pop_font()
     imgui.push_font(None, story_size)
     story_line = imgui.get_font_size() * 1.15 + gap
@@ -2410,8 +2482,8 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     imgui.pop_font()
     if not titles and not lines:
         return None
-    panel = imgui.ImVec2(max(title_widths + line_widths) + 2 * pad.x,
-                         len(titles) * title_line + len(lines) * story_line - gap + 2 * pad.y)
+    panel = imgui.ImVec2(max(title_widths + line_widths + [credit_width]) + 2 * pad.x,
+                         credit_line + len(titles) * title_line + len(lines) * story_line - gap + 2 * pad.y)
     center_x = top_left.x + w / 2
     y = bar_top - em_size(MARGIN_EM) - panel.y
     top = y
@@ -2419,6 +2491,12 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     draw_list.add_rect_filled((center_x - panel.x / 2, y), (center_x + panel.x / 2, y + panel.y),
                               imgui.IM_COL32(15, 18, 32, int(255 * SUBTITLES_ALPHA * alpha)), em_size(0.55))
     y += pad.y
+    if credit:
+        imgui.push_font(None, story_size * CREDIT_FONT)
+        draw_list.add_text((center_x - credit_width / 2, y),
+                           imgui.get_color_u32(imgui.ImVec4(GOLD.x, GOLD.y, GOLD.z, alpha)), credit)
+        imgui.pop_font()
+        y += credit_line
     imgui.push_font(bold, title_size)
     for title, title_width in zip(titles, title_widths, strict=True):
         draw_list.add_text((center_x - title_width / 2, y), imgui.IM_COL32(255, 255, 255, int(255 * alpha)), title)
@@ -2445,38 +2523,157 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     return top if alpha >= 1 else None
 
 
-def subtitles_button(center_x: float, bottom: float, narrow: bool) -> None:
-    """Above a view's subtitles, a button: "Save to my tours" in a tour opened from a link, or the next tour when
-    the view names one (tours.json: "next"). On a phone, as tall as the bar's buttons."""
+def end_card(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> bool:
+    """When a tour's last view has rested END_CARD_SECONDS, in the subtitles' place: "The end of <tour>", its author,
+    then Replay, Share this tour, Propose (a tour of mine), and Next tour when the view names one (tours.json:
+    "next"). A tap on the picture, or a move, closes it. Returns whether it shows."""
     state = STATE
     assert state is not None
     views = next((zooms for name, _point, zooms in PLACES if name == state.place), [])
-    if state.stop is None or state.stop >= len(views):
-        return
-    next_name = NEXT_TOURS.get((state.place, views[state.stop][0]), "")
-    tour = next((zooms for name, _point, zooms in PLACES if name == next_name), None)
-    if state.place == state.shared_tour and state.shared_tour:
-        label = f"{icons_fontawesome_6.ICON_FA_FLOPPY_DISK}  Save to my tours"
-    elif tour is not None:
-        label = f"Next tour: {next_name}  {icons_fontawesome_6.ICON_FA_ARROW_RIGHT}"
-    else:
-        return
+    arrival = (state.place, state.landed_at)
+    shows = len(views) > 1 and state.stop == len(views) - 1 and state.dive is None and not state.advanced_open \
+        and imgui.get_time() - state.landed_at > END_CARD_SECONDS and state.end_card_closed != arrival
+    if not shows:
+        return False
+    tour = state.place
+    next_name = NEXT_TOURS.get((tour, views[-1][0]), "")
+    next_views = next((zooms for name, _point, zooms in PLACES if name == next_name), None)
+    margin = em_size(MARGIN_EM)
+    width = w - 2 * margin if narrow else min(em_size(END_CARD_EM), w - 2 * margin)
+    size = state.end_card_size  # measured at the last frame: the card sits on the bar
+    begin_over_picture("##end card", imgui.ImVec2(top_left.x + (w - width) / 2, bar_top - margin - size.y),
+                       imgui.ImVec2(width, 0), TOUR_CARD_ALPHA)
+    centered_text("The end of", imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+    imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
+    centered_text(tour, imgui.get_style_color_vec4(imgui.Col_.text))
+    imgui.pop_font()
+    centered_text(f"a tour by {tour_author(tour)}", GOLD)
+    imgui.spacing()
+    push_thumb_padding(narrow)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_ROTATE_RIGHT}  Replay"):
+        state.playing = True
+        state.go_to((*views[0][4], views[0][0]), views[0][1], tour, stop=0)
+    same_line_if_fits(f"{SHARE_GLYPH}  Share this tour")
+    if family_button(SHARE_GLYPH, "Share this tour"):
+        state.tour_shared_at = share_or_copy(tour_link(tour), tour)
+    if tour in my_tours():
+        same_line_if_fits(f"{PROPOSE_GLYPH}  Propose…")
+        if family_button(PROPOSE_GLYPH, "Propose…"):
+            state.propose_tour = tour
+    if next_views is not None:
+        label = f"Next tour: {next_name}  {icons_fontawesome_6.ICON_FA_CARET_RIGHT}"
+        same_line_if_fits(label)
+        if accent_button(label):
+            state.playing = True
+            state.go_to((*next_views[0][4], next_views[0][0]), next_views[0][1], next_name, stop=0)
+    imgui.pop_style_var()
+    link_note(state.tour_shared_at, "Link copied: whoever opens it plays this tour", "The copy failed")
+    state.end_card_size = end_over_picture()
+    return True
+
+
+def push_thumb_padding(narrow: bool) -> None:
+    """On a phone, the next buttons are as tall as the bar's: a thumb's size. To be closed with pop_style_var()."""
     padding = imgui.get_style().frame_padding
     if narrow:
-        padding = imgui.ImVec2(padding.x * 2, max(padding.y, (BAR_TAP_PX - imgui.get_font_size()) / 2))
-    size = imgui.calc_text_size(label) + padding * 2
-    imgui.set_cursor_screen_pos((center_x - size.x / 2, bottom - em_size(MARGIN_EM) - size.y))
-    imgui.push_style_var(imgui.StyleVar_.window_padding, (0, 0))
-    imgui.begin_child("##subtitles button", size)  # a window of its own: over the picture's item, it gets the press
+        padding = imgui.ImVec2(padding.x, max(padding.y, (BAR_TAP_PX - imgui.get_font_size()) / 2))
     imgui.push_style_var(imgui.StyleVar_.frame_padding, padding)
-    if accent_button(label):
-        if state.place == state.shared_tour:
+
+
+def centered_text(text: str, color: imgui.ImVec4) -> None:
+    """A line, centered in the panel"""
+    imgui.set_cursor_pos_x((imgui.get_window_width() - imgui.calc_text_size(text).x) / 2)
+    imgui.text_colored(color, text)
+
+
+def shared_banner(top_left: imgui.ImVec2, w: int, narrow: bool) -> float:
+    """At the top, for a tour opened from a link: "<tour>", "a tour by <author>, shared with you", Save to my tours
+    (a new tour), and x. Once saved: "Saved in My tours", a moment. Returns its bottom (the top, when it is closed)."""
+    state = STATE
+    assert state is not None
+    saved = imgui.get_time() - state.shared_saved_at < SAVED_SECONDS
+    if not state.banner_tour or (not state.shared_tour and state.shared_saved_at > 0 and not saved):
+        state.banner_tour = ""
+        return top_left.y
+    margin = em_size(MARGIN_EM)
+    width = w - 2 * margin if narrow else min(em_size(BANNER_EM), w - 2 * margin)
+    begin_over_picture("##shared banner", imgui.ImVec2(top_left.x + (w - width) / 2, top_left.y + margin),
+                       imgui.ImVec2(width, 0), TOUR_CARD_ALPHA)
+    close = imgui.get_frame_height()
+    imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
+    imgui.align_text_to_frame_padding()
+    imgui.text(f"{icons_fontawesome_6.ICON_FA_MAP}  {state.banner_tour}")
+    imgui.pop_font()
+    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - close)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close banner", (close, close)):
+        state.banner_tour = ""  # the tour stays among the places, until the page reloads
+    if saved:
+        imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  Saved in My tours")
+    else:
+        imgui.text_disabled("a tour by ")
+        imgui.same_line(0, 0)
+        imgui.text_colored(GOLD, tour_author(state.banner_tour))
+        imgui.same_line(0, 0)
+        imgui.text_disabled(", shared with you.")
+        push_thumb_padding(narrow)
+        if state.shared_tour and accent_button(f"{icons_fontawesome_6.ICON_FA_FLOPPY_DISK}  Save to my tours"):
+            state.banner_tour = state.shared_tour
             state.save_shared_tour()
-        elif tour is not None:
-            state.playing = True
-            state.go_to((*tour[0][4], tour[0][0]), tour[0][1], next_name, stop=0)
-    imgui.pop_style_var(2)
-    imgui.end_child()
+        imgui.pop_style_var()
+    return top_left.y + margin + end_over_picture().y
+
+
+def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
+    """"Propose this tour…": what happens (a GitHub issue, an account needed), the name to credit, a word for Pascal,
+    then Open GitHub. The issue opens in a new tab; a tour too long for its address goes to the clipboard."""
+    state = STATE
+    assert state is not None
+    name = state.propose_tour
+    if not name:
+        return
+    margin = em_size(MARGIN_EM)
+    width = w - 2 * margin if narrow else min(em_size(PROPOSE_EM), w - 2 * margin)
+    begin_over_picture("##propose", imgui.ImVec2(top_left.x + (w - width) / 2, top_left.y + em_size(3 if narrow else 6)),
+                       imgui.ImVec2(width, 0), TOUR_CARD_ALPHA)
+    close = imgui.get_frame_height()
+    imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
+    imgui.align_text_to_frame_padding()
+    imgui.text(f"{PROPOSE_GLYPH}  Propose \"{name}\"")
+    imgui.pop_font()
+    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - close)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close propose", (close, close)) or \
+            imgui.is_key_pressed(imgui.Key.escape):
+        state.propose_tour = ""
+    imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+    imgui.text_wrapped("It opens a new issue in pthom/mandeltour on GitHub, with your tour in it (a GitHub account "
+                       "is needed). Pascal may add it to the tours, with your name.")
+    imgui.pop_style_color()
+    field = imgui.get_content_region_avail().x
+    imgui.text_disabled("Credited as")
+    imgui.set_next_item_width(field)
+    changed, state.author = imgui.input_text_with_hint("##credited as", ANONYMOUS, state.author)
+    if changed:
+        hello_imgui.save_lasting_pref(AUTHOR_PREF, state.author)
+    imgui.text_disabled("A word for Pascal (optional)")
+    lines = imgui.get_text_line_height() * 2 + imgui.get_style().frame_padding.y * 2
+    _, state.proposal_word = imgui.input_text_multiline("##word", state.proposal_word, (field, lines))
+    steps = tour_steps(name)
+    author = state.author.strip() or ANONYMOUS
+    link = link_to(TOUR_PARAM, tour_as_text(name, state.author.strip(), steps), drop=(VIEW_PARAM,))
+    url, data_apart = proposal(name, author, state.proposal_word, steps, link)
+    if accent_button(f"Open GitHub  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}"):
+        if data_apart:  # the issue asks for it: it goes to the clipboard
+            imgui.set_clipboard_text(data_apart)
+        if not IN_BROWSER:
+            webbrowser.open(url)
+        state.propose_tour, state.proposal_word = "", ""
+    imgui_touch.set_item_opens_url(url)  # in a browser, opened from the tap's own handler
+    imgui.same_line()
+    imgui.align_text_to_frame_padding()
+    imgui.text_disabled(f"{len(steps)} views, {len(link) / 1000:.1f} KB")
+    if data_apart:
+        imgui.text_disabled("A long tour: its views go to your clipboard, to paste in the issue.")
+    end_over_picture()
 
 
 def tour_chip(top_left: imgui.ImVec2, right_end: float) -> float:
@@ -2618,8 +2815,8 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
     palette_swatches()
 
     heading("This view")
-    save_label, build_label, copy_label = f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Save this place", \
-        f"{icons_fontawesome_6.ICON_FA_MAP}  Build a tour…", f"{icons_fontawesome_6.ICON_FA_LINK}  Copy link"
+    save_label, build_label, share_label = f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Save this place", \
+        f"{icons_fontawesome_6.ICON_FA_MAP}  Build a tour…", f"{SHARE_GLYPH}  Share this view"
     opened = state.place_card_open
     if opened:
         imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(ACCENT.x, ACCENT.y, ACCENT.z, 0.45))
@@ -2631,9 +2828,9 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
     if imgui.button(build_label):  # several views, to My tours
         state.tour_card_open, state.tour_card_folded, state.advanced_open = True, False, False
         state.focus_tour_name = not state.new_view[0] and not narrow
-    same_line_if_fits(copy_label)
-    if imgui.button(copy_label):  # a link to this view: on a phone, the share sheet
-        state.copied_at = share_or_copy(link_to(VIEW_PARAM, state.view_text(), drop=(TOUR_PARAM,)))
+    same_line_if_fits(share_label)
+    if family_button(SHARE_GLYPH, "Share this view"):  # a link to this view: on a phone, the share sheet
+        state.copied_at = share_or_copy(link_to(VIEW_PARAM, state.view_text(), drop=(TOUR_PARAM,)), where_we_are())
     link_note(state.copied_at, "Link copied: paste it anywhere to come back here",
               "The copy failed: the page's address is this view's link")
     if imgui.get_time() - state.place_saved_at < PLACE_SAVED_SECONDS:
@@ -3052,14 +3249,13 @@ def gui() -> None:
     margin = em_size(MARGIN_EM)
     bar_left, bar_right, bar_top = player_bar(top_left, w, h, narrow)
     advanced_panel(bar_left, bar_right, bar_top, narrow)
-    if not (narrow and state.tour_card_open and not state.tour_card_folded):  # on a phone, the card hides them
-        subtitles_top = subtitles(top_left, w, bar_top, narrow)
-        if subtitles_top is not None:
-            subtitles_button(top_left.x + w / 2, subtitles_top, narrow)
-    top = top_left.y
+    ending = end_card(top_left, w, bar_top, narrow)  # in the subtitles' place
+    if not ending and not (narrow and state.tour_card_open and not state.tour_card_folded):  # the card hides them
+        subtitles(top_left, w, bar_top, narrow)
+    top = shared_banner(top_left, w, narrow)
     if state.tour_card_open:  # "Build a tour", over the chips on a phone
         top = tour_card(top_left, w, narrow, bar_top)
-    if narrow and not state.tour_card_open and not state.place_card_open:  # "Save this place" reaches the top
+    if narrow and not state.tour_card_open and not state.place_card_open and not state.banner_tour:
         depth_left = depth_chip(right, top_left.y)
         top = tour_chip(top_left, depth_left - margin)
         if state.gauge_open:  # opened from the depth chip, over the picture, with the zoom in words beside it
@@ -3084,6 +3280,7 @@ def gui() -> None:
             y += size
         imgui.pop_font()
     picker_hint(narrow)
+    propose_dialog(top_left, w, narrow)
     address_follows_view()
     if state.other is not None and len(state.shrinks) > 1:
         split_pickers(top_left, w, top + margin, right - (0 if narrow else em_size(GAUGE_EM)) - margin, narrow)
