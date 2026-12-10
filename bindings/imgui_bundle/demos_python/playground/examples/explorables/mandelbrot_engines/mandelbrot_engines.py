@@ -42,9 +42,11 @@ r"""::md Manual
 * **Split**: a second strategy draws the right part of the picture. Drag the divider; each side has its own menu at
   its top.
 * **The settings**: the iterations, and the colors.
-* **Build a tour**: a tour's name (a new one, or one of yours), then, view after view, a
-  name and what to see there. Your tours are in the places menu, under "My tours". They are saved beside the demo
-  on the desktop, and in the browser on the web.
+* **Save this place**: this view, with a name and a note. Your places are in the places menu, under "My places".
+* **Build a tour…**: a tour, view after view, each with a title and what to see there. A tap on a step goes there,
+  and the next view is added after it. The pen edits a step, the bin removes it. Your tours are in the places
+  menu, under "My tours". "Edit an existing tour" makes a tour of the page one of yours. Your places and tours are saved
+  beside the demo on the desktop, and in the browser on the web.
 * **Copy its location**: this view as a line of text, that "Paste a location" travels to.
 
 **The strategies**
@@ -471,11 +473,13 @@ BUILT_IN_PLACES = [
 TOURS_FILE = HERE / "tours.json"
 BUILT_IN_VIEWS: list[dict[str, Any]] = json.loads(TOURS_FILE.read_text(encoding="utf-8"))
 
-# My places: the views added with "Build a tour". On the desktop, in a file beside this one (git ignores it); in a
-# browser, in its local storage (a lasting pref of hello_imgui), since the page's files are lost at a reload.
+# My places: the views of my tours ("Build a tour") and my places ("Save this place"). On the desktop, in a file
+# beside this one (git ignores it); in a browser, in its local storage (a lasting pref of hello_imgui), since the
+# page's files are lost at a reload.
 MY_PLACES_FILE = HERE / "my_places.json"
 MY_PLACES_PREF = "my_places"
-MY_VIEWS: list[dict[str, Any]] = []  # a name, a point, a width, iterations, two texts, for each view
+MY_VIEWS: list[dict[str, Any]] = []  # a name, a point, a width, iterations, two texts, for each view, in its order
+PLACE_KIND = "place"  # a view's "kind" when saved with "Save this place": one view, not a step of a tour
 Zoom = tuple[float, int, str, str, tuple[str, str]]  # a width, iterations, a short name, what to see, its point
 PLACES: list[tuple[str, tuple[str, str], list[Zoom]]] = []  # the built-in places and mine, see load_places()
 
@@ -505,18 +509,32 @@ def my_places_where() -> str:
     return "Saved in this browser" if IN_BROWSER else f"Saved in {MY_PLACES_FILE}"
 
 
+def is_my_place(view: dict[str, Any]) -> bool:
+    return view.get("kind") == PLACE_KIND
+
+
 def load_places() -> None:
     """Fills PLACES: the built-in places, the built-in views, then mine. A view named as a place is one more zoom
-    of that place (with its own point); another name is a new place."""
+    of that place (with its own point); another name is a new place. A tour of mine replaces the built-in tour of
+    its name ("Edit an existing tour" copies it), and keeps the order of its steps."""
     whole_center = (WHOLE_SET[0], WHOLE_SET[1])
-    places = {name: (point, [(*zoom, whole_center if zoom[0] >= WHOLE_SET[2] else point) for zoom in zooms])
-              for name, point, zooms in BUILT_IN_PLACES}
     MY_VIEWS[:] = read_my_views()
-    for view in (*BUILT_IN_VIEWS, *MY_VIEWS):
+    mine = {view["name"] for view in MY_VIEWS} - {BUILT_IN_PLACES[0][0]}
+    places = {name: (point, [(*zoom, whole_center if zoom[0] >= WHOLE_SET[2] else point) for zoom in zooms])
+              for name, point, zooms in BUILT_IN_PLACES if name not in mine}
+    for view in BUILT_IN_VIEWS:
+        if view["name"] in mine:
+            continue
+        point = (view["re"], view["im"])
+        zooms = places.setdefault(view["name"], (point, []))[1]
+        # A promoted edit of a tour replaces the zoom of this file it was copied from
+        zooms[:] = [zoom for zoom in zooms if (zoom[0], zoom[4]) != (view["width"], point)]
+        zooms.append((view["width"], view["iterations"], view["short"], view["sentence"], point))
+        zooms.sort(key=lambda zoom: -zoom[0])  # the widest view first
+    for view in MY_VIEWS:
         point = (view["re"], view["im"])
         zooms = places.setdefault(view["name"], (point, []))[1]
         zooms.append((view["width"], view["iterations"], view["short"], view["sentence"], point))
-        zooms.sort(key=lambda zoom: -zoom[0])  # the widest view first
     whole: Zoom = (WHOLE_SET[2], 300, "The whole set", "The tour starts here: press Play, or step with the arrow keys.",
                    (WHOLE_SET[0], WHOLE_SET[1]))
     for _point, zooms in places.values():  # a trip (several views) starts at the whole set
@@ -653,10 +671,20 @@ class State:
         self.cancelled: tuple[Any, int] | None = None  # the picture and the side of the last cancel
         self.gesture_at = -1e9  # the time of the last move of the view by hand
         self.copied_at, self.paste_failed_at = -1e9, -1e9  # the times of the last copy, and of a paste not understood
-        self.new_view = ["", "", ""]  # the texts typed for a view to add: its tour, its short name, what to see
+        self.new_view = ["", "", ""]  # "Build a tour"'s fields: the tour, the step's title, what to see there
         self.tour_card_open = False  # "Build a tour"
         self.tour_card_folded = False  # on a phone: folded to one line, while the view moves and after an add
-        self.last_added: tuple[str, float] | None = None  # the tour and the width of the last view added
+        self.card_tour = ""  # the tour the card showed at the last frame: another one drops the selection
+        self.selected_step: int | None = None  # the step tapped in the card: the next Add goes after it
+        self.edited_step: int | None = None  # the step whose texts are in the card's fields
+        self.removed_step: tuple[list[dict[str, Any]], int, float, str] | None = None  # for Undo: my views before,
+        # the step's number, when it was removed, and its tour
+        self.helps_open: set[str] = set()  # the card's helps opened with their ?
+        self.focus_tour_name = False  # the card just opened on a new tour: its name field takes the keyboard
+        self.place_card_open = False  # "Save this place", above Advanced
+        self.new_place = ["", ""]  # its fields: the name, a note
+        self.place_card_size = imgui.ImVec2(em_size(20), em_size(8))  # measured at the last frame
+        self.place_saved_at = -1e9  # when the last place was saved: "Saved in My places" shows a moment
         self.costs: dict[str, dict[int, float]] = {}  # for each engine, at this view: the seconds its pictures took,
         # by their number of pixels. Two sizes tell the fixed part of a picture's time from the part per pixel.
         self.moved_at = 0.0  # when the view last changed
@@ -739,11 +767,15 @@ class State:
             self.all_pixels = AllPixels(side, engine.compute(full), self.computed, time.perf_counter())
             debug(f"all the pixels: {engine.name} {w}x{h} workers={WORKERS.size if WORKERS is not None else 0}")
 
-    def add_view(self, name: str, short: str, sentence: str) -> None:
-        """The current view joins my places, and their file"""
+    def view_here(self, name: str, short: str, sentence: str) -> dict[str, Any]:
+        """The current view, in the format of my_places.json"""
         digits = max(6, int(-math.log10(self.width)) + 8)  # enough to find the view again
-        MY_VIEWS.append({"name": name, "re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}",
-                         "width": self.width, "iterations": self.max_iter, "short": short, "sentence": sentence})
+        return {"name": name, "re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}",
+                "width": self.width, "iterations": self.max_iter, "short": short, "sentence": sentence}
+
+    def save_place(self, name: str, note: str) -> None:
+        """The current view joins my places, alone: "Save this place" """
+        MY_VIEWS.append({**self.view_here(name, "", note), "kind": PLACE_KIND})
         save_my_views(MY_VIEWS)
         load_places()
         self.place = name
@@ -768,10 +800,6 @@ class State:
         self.go_to((center_re, center_im, width), int(found.group(4) or self.max_iter))  # type: ignore
         self.by_hand = True  # the iterations adapt, if the text gave none
         return True
-
-    def remove_view(self, name: str, width: float) -> None:
-        save_my_views([view for view in MY_VIEWS if (view["name"], view["width"]) != (name, width)])
-        load_places()
 
     def gesture(self) -> None:
         """Called at each move of the view by hand (the wheel, a drag). The moves that follow each other without
@@ -910,6 +938,11 @@ HELP_EM = 26  # the help card's width, in em
 TOUR_CARD_EM = 22  # "Build a tour", on a wide picture: this wide, in em
 TOUR_CARD_LINES = 2  # its "What to see there": this many lines (it becomes the view's subtitle)
 TOUR_CARD_ALPHA = 0.94  # its ground: nearly opaque, since its fields are read over the picture
+TOUR_CARD_ROWS = 8  # its steps: this many rows, then they scroll (on a phone: half as many)
+UNDO_SECONDS = 6.0  # a step removed: "Undo" shows this long
+WHOLE_STEP = ("Full Mandelbrot set", "We start from the full Mandelbrot set.")  # "Start from the whole set": step 1
+PLACE_CARD_EM = 20  # "Save this place", on a wide picture: this wide, in em
+PLACE_SAVED_SECONDS = 3.0  # a place saved: "Saved in My places" shows this long, in Advanced
 FACTS_EM = 44  # the facts page's column, at most, in em: about 90 characters
 FACT_PICTURE_EM = 13  # a fact's picture beside its text, in em. On a narrow column: above it, as wide as the card.
 FACT_PICTURE_BESIDE_EM = 32  # the column's width from which the pictures go beside the texts, in em
@@ -1482,9 +1515,8 @@ def where_we_are() -> str:
 
 
 def my_tours() -> list[str]:
-    """The tours of my places that are not built in: their names, in the order they were made"""
-    built_in = {name for name, _point, _zooms in BUILT_IN_PLACES} | {view["name"] for view in BUILT_IN_VIEWS}
-    return list(dict.fromkeys(view["name"] for view in MY_VIEWS if view["name"] not in built_in))
+    """My tours: their names, in the order they were made. A tour of the page that I edited is one of them."""
+    return list(dict.fromkeys(view["name"] for view in MY_VIEWS if not is_my_place(view)))
 
 
 def accent_button(label: str) -> bool:
@@ -1497,21 +1529,163 @@ def accent_button(label: str) -> bool:
     return clicked
 
 
-def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool) -> float:
+def same_line_if_fits(label: str) -> None:
+    """Before a button: on the line of the previous item, or on the next line when it would not fit"""
+    style = imgui.get_style()
+    needed = imgui.calc_text_size(label.split("##")[0]).x + 2 * style.frame_padding.x
+    imgui.same_line()
+    if imgui.get_content_region_avail().x < needed:
+        imgui.new_line()
+
+
+def tour_steps(tour: str) -> list[dict[str, Any]]:
+    """A tour's steps, as views: those of my tour, or those of a tour of the page, or none (a new tour)"""
+    if tour in my_tours():
+        return [view for view in MY_VIEWS if view["name"] == tour and not is_my_place(view)]
+    zooms = next((zooms for name, _point, zooms in PLACES[1:] if name == tour and len(zooms) > 1), [])
+    return [{"name": tour, "re": point[0], "im": point[1], "width": width, "iterations": max_iter, "short": short,
+             "sentence": story} for width, max_iter, short, story, point in zooms]
+
+
+def editable_steps(tour: str) -> list[int]:
+    """The places of a tour's steps in MY_VIEWS, to change them. A tour of the page is first copied into my tours,
+    where it replaces the page's one: the page's tour itself never changes."""
+    if tour not in my_tours():
+        MY_VIEWS.extend(tour_steps(tour))
+    return [i for i, view in enumerate(MY_VIEWS) if view["name"] == tour and not is_my_place(view)]
+
+
+def save_steps() -> None:
+    save_my_views(MY_VIEWS)
+    load_places()
+
+
+def go_to_step(tour: str, step: dict[str, Any]) -> None:
+    """To a step of a tour, as its tick on the bar goes there"""
+    state = STATE
+    assert state is not None
+    zooms = next((zooms for name, _point, zooms in PLACES if name == tour), [])
+    point = (step["re"], step["im"])
+    stop = next((i for i, zoom in enumerate(zooms) if (zoom[0], zoom[4]) == (step["width"], point)), None)
+    state.playing = False
+    state.go_to((*point, step["width"]), step["iterations"], tour, stop=stop)
+
+
+def help_toggle(key: str, alone: bool) -> None:
+    """A ? that opens a help inside the card, or closes it: a tap works on a phone, where a tooltip does not.
+    Alone: the other helps close."""
+    state = STATE
+    assert state is not None
+    opened = key in state.helps_open
+    if opened:
+        imgui.push_style_color(imgui.Col_.button, ACCENT)
+    if imgui.small_button(f"?##help {key}"):
+        state.helps_open = set() if opened else {key} if alone else state.helps_open | {key}
+    if opened:
+        imgui.pop_style_color()
+
+
+CARD_HELPS = {  # the helps of "Build a tour", opened with their ?
+    "card": ["Build a tour, view by view: move to a view, give it a title and what to see there, then Add.",
+             "A tap on a step goes back to it. The next Add goes after it.",
+             f"{icons_fontawesome_6.ICON_FA_PEN} edits a step, {icons_fontawesome_6.ICON_FA_TRASH} removes it. Your "
+             "tours are in the places menu, under My tours."],
+    "tour": ["A new tour starts empty. The menu lists your tours.",
+             "Edit an existing tour (advanced): a tour of the page becomes one of your tours at its first change. "
+             "The page's own tour stays as it is."],
+    "step": ["The title shows above the subtitles, and \"What to see there\" becomes the subtitle: two short lines "
+             "read best."],
+}
+
+
+def card_help(key: str) -> None:
+    """The help that help_toggle(key) opens: a framed text in the card"""
+    state = STATE
+    assert state is not None
+    if key not in state.helps_open:
+        return
+    imgui.push_style_color(imgui.Col_.child_bg, imgui.ImVec4(ACCENT.x, ACCENT.y, ACCENT.z, 0.15))
+    imgui.begin_child(f"##help {key}", (0, 0), imgui.ChildFlags_.borders | imgui.ChildFlags_.auto_resize_y)
+    for paragraph in CARD_HELPS[key]:
+        imgui.text_wrapped(paragraph)
+    imgui.end_child()
+    imgui.pop_style_color()
+
+
+def index_after_removal(step: int | None, removed: int) -> int | None:
+    """A step's index once another step is removed: None when it was that one"""
+    if step is None or step == removed:
+        return None
+    return step - 1 if step > removed else step
+
+
+def new_tour_name() -> str:
+    """A name for a tour started without one"""
+    taken = {name for name, _point, _zooms in PLACES}
+    return next(name for name in ["My first tour", *(f"My tour {n}" for n in range(2, 1000))] if name not in taken)
+
+
+def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | None:
+    """The tour's steps, numbered: a tap goes to a step and selects it (a blue line shows where the next Add
+    goes), the pen edits it (an orange frame), the bin removes it. Returns the step to remove."""
+    state = STATE
+    assert state is not None
+    style = imgui.get_style()
+    row = imgui.get_frame_height()
+    rows = min(len(steps), TOUR_CARD_ROWS // (2 if narrow else 1))
+    imgui.begin_child("##steps", (0, rows * row + (rows - 1) * style.item_spacing.y))
+    draw_list = imgui.get_window_draw_list()
+    actions = 2 * row + 2 * style.item_spacing.x  # the pen and the bin, at the right of a step
+    remove = None
+    imgui.push_style_var(imgui.StyleVar_.selectable_text_align, (0, 0.5))
+    for k, step in enumerate(steps):
+        label = f"{k + 1}. {step['short'] or 'The whole set'}##step {k}"
+        if imgui.selectable(label, k == state.selected_step, size=(imgui.get_content_region_avail().x - actions, row))[0]:
+            state.selected_step = None if k == state.selected_step else k
+            if state.selected_step is not None:
+                go_to_step(tour, step)
+        low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+        if k == state.edited_step:
+            draw_list.add_rect(low, high, imgui.get_color_u32(hex_color("#f2a63b")), style.frame_rounding)
+        if k == state.selected_step and state.edited_step is None and k < len(steps) - 1:  # the next Add goes here
+            y = high.y + style.item_spacing.y / 2
+            draw_list.add_line((low.x, y), (high.x + actions, y), imgui.get_color_u32(ACCENT), 2.0)
+        imgui.same_line()
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_PEN}##edit {k}", (row, row)):
+            state.edited_step = state.selected_step = k
+            state.new_view[1:] = [step["short"], step["sentence"]]
+            go_to_step(tour, step)
+        imgui.same_line()
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_TRASH}##remove {k}", (row, row)):
+            remove = k
+    imgui.pop_style_var()
+    imgui.end_child()
+    return remove
+
+
+def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> float:
     """"Build a tour", docked at the top left (a phone: at the top, folded to one line while the view moves): the
-    tour (a new name makes a new one), the view's name and what to see there, Add, and the tour's views. It stays
-    open between adds: x or Escape closes it. Returns its bottom."""
+    tour's name and its steps, then the form of a step, whose Add adds this view. Each ? opens a help in the card.
+    It stays above the bar (it scrolls when taller), and open between adds: x or Escape closes it. Returns its
+    bottom."""
     state = STATE
     assert state is not None
     margin = em_size(MARGIN_EM)
-    tour, short, sentence = state.new_view
-    views = next((zooms for name, _point, zooms in PLACES if name == tour.strip()), [])
+    style = imgui.get_style()
+    name = state.new_view[0].strip()
+    steps = tour_steps(name)
+    if name != state.card_tour:  # another tour: no step selected
+        state.card_tour, state.selected_step, state.edited_step = name, None, None
+    if state.selected_step is not None and state.selected_step >= len(steps):
+        state.selected_step = None
     width = w - 2 * margin if narrow else min(em_size(TOUR_CARD_EM), w - 2 * margin)
+    imgui.set_next_window_size_constraints((width, 0), (width, bar_top - top_left.y - 2 * margin))
     begin_over_picture("##tour card", imgui.ImVec2(top_left.x + margin, top_left.y + margin), imgui.ImVec2(width, 0),
                        TOUR_CARD_ALPHA)
     close = imgui.get_frame_height()
-    if narrow and state.tour_card_folded:  # one line: a tap unfolds it
-        label = f"Adding to {tour.strip() or 'a new tour'}, {len(views)} view{'' if len(views) == 1 else 's'}"
+    folded = narrow and state.tour_card_folded
+    if folded:  # one line: a tap unfolds it
+        label = f"Building {name or 'a new tour'}, {len(steps)} step{'' if len(steps) == 1 else 's'}"
         imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
         if imgui.button(f"{label}  {icons_fontawesome_6.ICON_FA_CARET_DOWN}", (width - close * 2, 0)):
             state.tour_card_folded = False
@@ -1519,60 +1693,152 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool) -> float:
     else:
         imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
         imgui.align_text_to_frame_padding()
-        imgui.text(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Build a tour")
+        imgui.text(f"{icons_fontawesome_6.ICON_FA_MAP}  Build a tour")
         imgui.pop_font()
         imgui.same_line()
         imgui.text_disabled(f"zoom {depth_text(state.width)}")  # of the view that Add would add
-    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - close)
+        imgui.same_line(imgui.get_window_width() - style.window_padding.x - close - style.item_spacing.x
+                        - imgui.calc_text_size("?").x - 2 * style.frame_padding.x)
+        help_toggle("card", narrow)
+    imgui.same_line(imgui.get_window_width() - style.window_padding.x - close)
+    escape = imgui.is_key_pressed(imgui.Key.escape)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close card", (close, close)) or \
-            imgui.is_key_pressed(imgui.Key.escape):
+            (escape and state.edited_step is None):
         state.tour_card_open = False
-    if narrow and state.tour_card_folded:
+    elif escape:  # Escape first leaves the edit of a step
+        state.edited_step, state.new_view[1:] = None, ["", ""]
+    if folded:
         return top_left.y + margin + end_over_picture().y
-    field = imgui.get_content_region_avail().x
+    if narrow and state.helps_open:  # a phone: the help alone, since a finger cannot scroll the card over the picture
+        for key in CARD_HELPS:
+            card_help(key)
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back to the card"):
+            state.helps_open = set()
+        return top_left.y + margin + end_over_picture().y
+    card_help("card")
+
     imgui.text_disabled("Tour")
+    imgui.same_line()
+    help_toggle("tour", narrow)
+    card_help("tour")
+    field = imgui.get_content_region_avail().x
     imgui.set_next_item_width(field - close - 1)
-    _, tour = imgui.input_text_with_hint("##tour", "A new name makes a new tour", tour)
+    if state.focus_tour_name:
+        imgui.set_keyboard_focus_here()
+        state.focus_tour_name = False
+    _, state.new_view[0] = imgui.input_text_with_hint("##tour", "Name of the new tour", state.new_view[0])
     imgui.same_line(0, 1)
     if imgui.arrow_button("##pick a tour", imgui.Dir.down):
         imgui.open_popup("pick a tour")
-    imgui.set_item_tooltip("Add to a tour you made, or to a tour of the page")
     if begin_popup("pick a tour"):
-        for title, names in (("My tours", my_tours()),
-                             ("Tours", [name for name, _point, zooms in PLACES[1:] if name not in my_tours()])):
-            if names:
-                heading(title)
-            for name in names:
-                if imgui.selectable(name, name == tour)[0]:
-                    tour = name
+        if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PLUS}  New tour", False)[0]:
+            state.new_view = ["", "", ""]
+        mine = my_tours()
+        if mine:
+            heading("My tours")
+        for title in mine:
+            if imgui.selectable(title, title == name)[0]:
+                state.new_view[0] = title
+        page_tours = [title for title, _point, zooms in PLACES[1:] if len(zooms) > 1 and title not in mine]
+        if page_tours and imgui.begin_menu("Edit an existing tour (advanced)"):
+            for title in page_tours:
+                if imgui.selectable(title, False)[0]:
+                    state.new_view[0] = title
+            imgui.end_menu()
         imgui.end_popup()
-    imgui.text_disabled("Name of this view")
+    if state.new_view[0].strip() != name:  # typed or picked: the steps of that tour
+        name = state.new_view[0].strip()
+        steps = tour_steps(name)
+        state.card_tour, state.selected_step, state.edited_step = name, None, None
+    # A name of a place of one view is taken: a tour of that name would replace the place
+    taken = name not in my_tours() and any(title == name and len(zooms) == 1 for title, _point, zooms in PLACES)
+
+    if not steps:  # a new tour: its first step can be the whole set
+        imgui.push_style_color(imgui.Col_.border, ACCENT)
+        imgui.begin_child("##start", (0, 0), imgui.ChildFlags_.borders | imgui.ChildFlags_.auto_resize_y)
+        imgui.text_wrapped("Start from the whole set: step 1 shows it, then move and add the next view.")
+        if accent_button(f"{icons_fontawesome_6.ICON_FA_HOUSE}  Add the whole set as step 1"):
+            name = name if name and not taken else new_tour_name()
+            MY_VIEWS.append({"name": name, "re": WHOLE_SET[0], "im": WHOLE_SET[1], "width": WHOLE_SET[2],
+                             "iterations": 300, "short": WHOLE_STEP[0], "sentence": WHOLE_STEP[1]})
+            save_steps()
+            state.new_view[0] = state.card_tour = name
+            steps, state.selected_step, state.removed_step, taken = tour_steps(name), 0, None, False
+            go_to_step(name, steps[0])
+        imgui.end_child()
+        imgui.pop_style_color()
+    else:
+        remove = steps_list(name, steps, narrow)
+        if remove is not None:  # at once, with Undo for a moment
+            before = [dict(view) for view in MY_VIEWS]
+            positions = editable_steps(name)
+            del MY_VIEWS[positions[remove]]
+            save_steps()
+            state.removed_step = (before, remove + 1, imgui.get_time(), name)
+            state.selected_step = index_after_removal(state.selected_step, remove)
+            state.edited_step = index_after_removal(state.edited_step, remove)
+            if state.edited_step is None:
+                state.new_view[1:] = ["", ""]
+            steps = tour_steps(name)
+    removed = state.removed_step
+    if removed is not None and removed[3] == name and imgui.get_time() - removed[2] < UNDO_SECONDS:
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled(f"Step {removed[1]} removed")
+        imgui.same_line()
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_ROTATE_LEFT}  Undo"):
+            MY_VIEWS[:] = removed[0]
+            save_steps()
+            state.removed_step, state.selected_step, state.edited_step = None, removed[1] - 1, None
+            steps = tour_steps(name)
+
+    imgui.separator()
+    k, selected = state.edited_step, state.selected_step
+    after = selected if selected is not None and selected < len(steps) - 1 else None  # an Add inserts after it
+    if k is not None:
+        form_title = f"Editing step {k + 1}"
+    else:
+        form_title = f"New step after {after + 1}: this view" if after is not None else "New step: this view"
+    imgui.text_disabled(form_title)
+    imgui.same_line()
+    help_toggle("step", narrow)
+    card_help("step")
+    imgui.text_disabled("Title")
     imgui.set_next_item_width(field)
-    _, short = imgui.input_text_with_hint("##view name", "e.g. The second minibrot", short)
+    _, state.new_view[1] = imgui.input_text_with_hint("##step title", "e.g. The second minibrot", state.new_view[1])
     imgui.text_disabled("What to see there")
-    lines = imgui.get_text_line_height() * TOUR_CARD_LINES + imgui.get_style().frame_padding.y * 2
-    _, sentence = imgui.input_text_multiline("##what to see", sentence, (field, lines))
-    imgui.begin_disabled(not tour.strip() or not short.strip())
-    if accent_button(f"{icons_fontawesome_6.ICON_FA_PLUS}  Add this view"):
-        state.add_view(tour.strip(), short.strip(), sentence.strip())
-        state.last_added = (tour.strip(), state.width)
-        short, sentence = "", ""  # the tour stays, for its next view
-        views = next((zooms for name, _point, zooms in PLACES if name == tour.strip()), [])
-        state.tour_card_folded = narrow
-    imgui.end_disabled()
+    lines = imgui.get_text_line_height() * TOUR_CARD_LINES + style.frame_padding.y * 2
+    _, state.new_view[2] = imgui.input_text_multiline("##what to see", state.new_view[2], (field, lines))
+    short, sentence = state.new_view[1].strip(), state.new_view[2].strip()
+    if k is None:
+        imgui.begin_disabled(not name or taken)
+        add = f"Add after {after + 1}" if after is not None else "Add this view"
+        if accent_button(f"{icons_fontawesome_6.ICON_FA_PLUS}  {add}"):
+            positions = editable_steps(name)
+            at = positions[selected] + 1 if selected is not None else positions[-1] + 1 if positions else len(MY_VIEWS)
+            MY_VIEWS.insert(at, state.view_here(name, short or f"View {len(steps) + 1}", sentence))
+            save_steps()
+            state.selected_step = selected + 1 if selected is not None else len(steps)
+            state.new_view[1:], state.removed_step, state.tour_card_folded = ["", ""], None, narrow
+        imgui.end_disabled()
+    else:
+        save_label, use_label = f"{icons_fontawesome_6.ICON_FA_CHECK}  Save step {k + 1}", \
+            f"{icons_fontawesome_6.ICON_FA_CROSSHAIRS}  Use this view"
+        saved = accent_button(save_label)
+        same_line_if_fits(use_label)
+        moved = imgui.button(use_label)  # the step moves to the view in the picture, with its texts
+        same_line_if_fits("Cancel")
+        if saved or moved:
+            positions = editable_steps(name)
+            texts = {"short": short or f"View {k + 1}", "sentence": sentence}
+            MY_VIEWS[positions[k]].update(state.view_here(name, **texts) if moved else texts)
+            save_steps()
+        if imgui.button("Cancel") or saved or moved:
+            state.edited_step, state.new_view[1:], state.removed_step = None, ["", ""], None
     imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+    if taken:
+        imgui.text_wrapped(f"\"{name}\" is a place of the page: give the tour another name.")
     imgui.text_wrapped(my_places_where())
     imgui.pop_style_color()
-    if views:  # the tour's views, numbered: the last added in the accent
-        imgui.separator()
-        for k, (zoom_width, _max_iter, view_short, _story, _point) in enumerate(views):
-            last = state.last_added == (tour.strip(), zoom_width)
-            if last:
-                imgui.push_style_color(imgui.Col_.text, ACCENT)
-            imgui.text_wrapped(f"{k + 1}. {view_short or 'The whole set'}")
-            if last:
-                imgui.pop_style_color()
-    state.new_view = [tour, short, sentence]
     return top_left.y + margin + end_over_picture().y
 
 
@@ -1598,9 +1864,11 @@ def places_menu(popup: str, place: str) -> None:
     if not picker_known():  # the visitor found the picker: no hint for it
         remember_picker_known()
     mine = my_tours()
+    my_places = [view for view in MY_VIEWS if is_my_place(view)]
+    places_of_mine = {view["name"] for view in my_places}
     for title, tours in (("Tours", True), ("My tours", True), ("Places", False)):
-        listed = [(name, zooms) for name, _point, zooms in PLACES
-                  if (name in mine if title == "My tours" else name not in mine and (len(zooms) > 1) == tours)]
+        listed = [(name, zooms) for name, _point, zooms in PLACES if name not in places_of_mine and
+                  (name in mine if title == "My tours" else name not in mine and (len(zooms) > 1) == tours)]
         if listed:
             heading(title)
         for name, zooms in listed:  # a tour of mine is listed from its first view
@@ -1611,16 +1879,19 @@ def places_menu(popup: str, place: str) -> None:
             if menu_item(name, note, name == place, em_size(11)):
                 state.playing = len(zooms) > 1  # a tour plays from its start
                 state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
-    if MY_VIEWS and imgui.begin_menu("My places"):  # the views added with "Build a tour"
-        for view in MY_VIEWS:
-            if imgui.selectable(f"{view['name']}: {view['short']}##{view['width']}", False,
+    if my_places and imgui.begin_menu("My places"):  # the views saved with "Save this place"
+        for view in my_places:
+            if imgui.selectable(f"{view['name']}##place", view["name"] == place,
                                 imgui.SelectableFlags_.no_auto_close_popups)[0]:
-                state.go_to((view["re"], view["im"], view["width"]), view["iterations"], view["name"])
+                state.playing = False
+                state.go_to((view["re"], view["im"], view["width"]), view["iterations"], view["name"], stop=0)
                 imgui.close_current_popup()
             imgui.same_line()
-            if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_TRASH}##{view['width']}"):
-                state.remove_view(view["name"], view["width"])
-            imgui.set_item_tooltip("Remove this view from my places")
+            if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_TRASH}##{view['name']}"):
+                MY_VIEWS.remove(view)
+                save_my_views(MY_VIEWS)
+                load_places()
+            imgui.set_item_tooltip("Remove this place")
         imgui.end_menu()
     imgui.separator()
     if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PASTE}  Paste a location", False)[0]:
@@ -2070,6 +2341,7 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
     state = STATE
     assert state is not None
     if not state.advanced_open:
+        state.place_card_open = False
         return
     if imgui.is_key_pressed(imgui.Key.escape):
         state.advanced_open = False
@@ -2124,13 +2396,21 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
     palette_swatches()
 
     heading("This view")
-    place = where_we_are()
-    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Build a tour"):
-        if not state.new_view[0] and place not in (PLACES[0][0], "Uncharted waters"):
-            state.new_view[0] = place
+    save_label, build_label, copy_label = f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Save this place", \
+        f"{icons_fontawesome_6.ICON_FA_MAP}  Build a tour…", f"{icons_fontawesome_6.ICON_FA_COPY}  Copy its location"
+    opened = state.place_card_open
+    if opened:
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(ACCENT.x, ACCENT.y, ACCENT.z, 0.45))
+    if imgui.button(save_label):  # one view, to My places
+        state.place_card_open = not state.place_card_open
+    if opened:
+        imgui.pop_style_color()
+    same_line_if_fits(build_label)
+    if imgui.button(build_label):  # several views, to My tours
         state.tour_card_open, state.tour_card_folded, state.advanced_open = True, False, False
-    imgui.same_line()
-    if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}  Copy its location"):
+        state.focus_tour_name = not state.new_view[0] and not narrow
+    same_line_if_fits(copy_label)
+    if imgui.button(copy_label):
         imgui.set_clipboard_text(state.location_text())
         state.copied_at = imgui.get_time()
     if imgui.get_time() - state.copied_at < 1.5:
@@ -2138,7 +2418,48 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
     else:
         imgui.set_item_tooltip("This view as a line of text: its center, its width, its iterations.\n"
                                "\"Paste a location\", in the places' menu, travels there.")
+    if imgui.get_time() - state.place_saved_at < PLACE_SAVED_SECONDS:
+        imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  Saved in My places, in the places menu")
     state.advanced_size = end_over_picture()
+    if state.place_card_open:
+        panel_top = bar_top - (0 if narrow else em_size(MARGIN_EM)) - size.y
+        place_card(left if narrow else right - state.place_card_size.x, panel_top, right - left, narrow)
+
+
+def place_card(left: float, panel_top: float, panel_width: float, narrow: bool) -> None:
+    """"Save this place", above Advanced: this view alone, with a name and a note, to My places"""
+    state = STATE
+    assert state is not None
+    style = imgui.get_style()
+    width = panel_width if narrow else em_size(PLACE_CARD_EM)
+    top = panel_top - em_size(MARGIN_EM) - state.place_card_size.y
+    begin_over_picture("##place card", imgui.ImVec2(left, top), imgui.ImVec2(width, 0), TOUR_CARD_ALPHA)
+    close = imgui.get_frame_height()
+    imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
+    imgui.align_text_to_frame_padding()
+    imgui.text(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Save this place")
+    imgui.pop_font()
+    imgui.same_line()
+    imgui.text_disabled(f"zoom {depth_text(state.width)}")
+    imgui.same_line(imgui.get_window_width() - style.window_padding.x - close)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close place", (close, close)):
+        state.place_card_open = False
+    field = imgui.get_content_region_avail().x
+    imgui.set_next_item_width(field)
+    _, state.new_place[0] = imgui.input_text_with_hint("##place name", "Name, e.g. A blue spiral", state.new_place[0])
+    imgui.set_next_item_width(field)
+    _, state.new_place[1] = imgui.input_text_with_hint("##place note", "A note (optional)", state.new_place[1])
+    name = state.new_place[0].strip()
+    taken = any(title == name for title, _point, _zooms in PLACES)  # a place or a tour of that name
+    imgui.begin_disabled(not name or taken)
+    if accent_button("Save"):
+        state.save_place(name, state.new_place[1].strip())
+        state.new_place, state.place_card_open, state.place_saved_at = ["", ""], False, imgui.get_time()
+    imgui.end_disabled()
+    imgui.same_line()
+    imgui.align_text_to_frame_padding()
+    imgui.text_disabled("This name is taken" if taken else "Goes to My places")
+    state.place_card_size = end_over_picture()
 
 
 def needs_all_pixels(side: int) -> bool:
@@ -2499,11 +2820,12 @@ def gui() -> None:
     margin = em_size(MARGIN_EM)
     bar_left, bar_right, bar_top = player_bar(top_left, w, h, narrow)
     advanced_panel(bar_left, bar_right, bar_top, narrow)
-    subtitles(top_left, w, bar_top, narrow)
+    if not (narrow and state.tour_card_open and not state.tour_card_folded):  # on a phone, the card hides them
+        subtitles(top_left, w, bar_top, narrow)
     top = top_left.y
     if state.tour_card_open:  # "Build a tour", over the chips on a phone
-        top = tour_card(top_left, w, narrow)
-    if narrow and not state.tour_card_open:
+        top = tour_card(top_left, w, narrow, bar_top)
+    if narrow and not state.tour_card_open and not state.place_card_open:  # "Save this place" reaches the top
         depth_left = depth_chip(right, top_left.y)
         top = tour_chip(top_left, depth_left - margin)
         if state.gauge_open:  # opened from the depth chip, over the picture, with the zoom in words beside it
