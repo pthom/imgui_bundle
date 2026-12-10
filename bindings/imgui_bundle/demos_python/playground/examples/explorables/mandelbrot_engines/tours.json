@@ -6,7 +6,8 @@
   "width": 2.0,
   "iterations": 300,
   "short": "The Fibonacci bulbs",
-  "sentence": "Bulbs grow all around the heart. Each one has an antenna, and its spokes tell the bulb's period. Let's count them, from the big bulb on the left up to the top."
+  "sentence": "Bulbs grow all around the heart. Each one has an antenna, and its spokes tell the bulb's period. Let's count them, from the big bulb on the left up to the top.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Fibonacci bulbs",
@@ -15,7 +16,8 @@
   "width": 1.904853630460983,
   "iterations": 360,
   "short": "2 spokes",
-  "sentence": "The biggest bulb has period 2: inside it, the orbit of 0 ends in a cycle of 2 values. Its antenna has 2 spokes, which make one straight line."
+  "sentence": "The biggest bulb has period 2: inside it, the orbit of 0 ends in a cycle of 2 values. Its antenna has 2 spokes, which make one straight line.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Fibonacci bulbs",
@@ -24,7 +26,8 @@
   "width": 0.7384736317877196,
   "iterations": 435,
   "short": "3 spokes",
-  "sentence": "At the top, a third of a turn around the heart, the bulb has period 3. Its antenna has 3 spokes."
+  "sentence": "At the top, a third of a turn around the heart, the bulb has period 3. Its antenna has 3 spokes.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Fibonacci bulbs",
@@ -33,7 +36,8 @@
   "width": 0.32930944565886394,
   "iterations": 675,
   "short": "5 spokes",
-  "sentence": "Between the bulbs of period 2 and 3, the biggest one has period 2 + 3 = 5. Count its spokes: 5."
+  "sentence": "Between the bulbs of period 2 and 3, the biggest one has period 2 + 3 = 5. Count its spokes: 5.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Fibonacci bulbs",
@@ -42,7 +46,8 @@
   "width": 0.14354586327909724,
   "iterations": 1260,
   "short": "8 spokes",
-  "sentence": "Between the bulbs of period 3 and 5: period 3 + 5 = 8, and 8 spokes."
+  "sentence": "Between the bulbs of period 3 and 5: period 3 + 5 = 8, and 8 spokes.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Fibonacci bulbs",
@@ -51,7 +56,8 @@
   "width": 0.0634931811642135,
   "iterations": 2835,
   "short": "13 spokes",
-  "sentence": "Between 5 and 8: period 13. The spokes get thinner, and there are 13 of them."
+  "sentence": "Between 5 and 8: period 13. The spokes get thinner, and there are 13 of them.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Fibonacci bulbs",
@@ -60,7 +66,8 @@
   "width": 0.027327477711291175,
   "iterations": 6915,
   "short": "21 spokes",
-  "sentence": "Between 8 and 13: period 21. The Fibonacci numbers, drawn by the set itself."
+  "sentence": "Between 8 and 13: period 21. The Fibonacci numbers, drawn by the set itself.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Fibonacci bulbs",
@@ -70,7 +77,8 @@
   "iterations": 9000,
   "short": "Where the bulbs turn to dust",
   "sentence": "The bulbs go on, with 34, 55, 89 spokes, smaller and smaller. They close in on one point of the heart's edge, at 0.382 of a turn (1/φ², φ being the golden ratio). At that point, no bulb at all.",
-  "next": "Chaos and dust"
+  "next": "Chaos and dust",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Needle Deep Dive",
@@ -79,7 +87,8 @@
   "re": "-0.60000000",
   "im": "0.00000000",
   "short": "The whole",
-  "sentence": "This tour starts from the whole set, then zooms on the left end of the needle."
+  "sentence": "This tour starts from the whole set, then zooms on the left end of the needle.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Needle Deep Dive",
@@ -88,7 +97,8 @@
   "re": "-1.9999858810619333",
   "im": "-0.0000000001894534",
   "short": "A mini Mandelbrot",
-  "sentence": "A mini Mandelbrot appears on the far left edge of the needle."
+  "sentence": "A mini Mandelbrot appears on the far left edge of the needle.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Needle Deep Dive",
@@ -97,7 +107,8 @@
   "re": "-1.99998588119244568",
   "im": "-0.00000000000122789",
   "short": "An amoeba around the mini Mandelbrot",
-  "sentence": "When zooming, the mini Mandelbrot morphs into an amoeba."
+  "sentence": "When zooming, the mini Mandelbrot morphs into an amoeba.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Needle Deep Dive",
@@ -106,7 +117,8 @@
   "re": "-1.999985881240652195615686",
   "im": "0.000000000000432227361740",
   "short": "Neurons and dendrites",
-  "sentence": "When we keep zooming, neuron-like structures appear."
+  "sentence": "When we keep zooming, neuron-like structures appear.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Needle Deep Dive",
@@ -115,7 +127,8 @@
   "re": "-1.9999858812406521929502505",
   "im": "0.0000000000004322277392028",
   "short": "The amoeba spikes",
-  "sentence": "Lifelike spikes around what looks like the tail of an amoeba."
+  "sentence": "Lifelike spikes around what looks like the tail of an amoeba.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Needle Deep Dive",
@@ -124,7 +137,8 @@
   "re": "-1.99998588124065219219346279015941288390",
   "im": "0.00000000000043222799302968800564580248",
   "short": "The burning eye",
-  "sentence": "At 4x10^30 zoom, an eye appears."
+  "sentence": "At 4x10^30 zoom, an eye appears.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Needle Deep Dive",
@@ -133,7 +147,8 @@
   "re": "-1.999985881240652192193462790159410354691",
   "im": "0.000000000000432227993029688005649686627",
   "short": "The pupil: a mini Mandelbrot",
-  "sentence": "Inside the pupil, the set again: the tour could start over from here."
+  "sentence": "Inside the pupil, the set again: the tour could start over from here.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Sun King",
@@ -142,7 +157,8 @@
   "re": "-0.74522928058969",
   "im": "0.11270944083319",
   "short": "The chameleon parade",
-  "sentence": "Chameleons appear, their tails curled into spirals."
+  "sentence": "Chameleons appear, their tails curled into spirals.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Sun King",
@@ -151,7 +167,8 @@
   "re": "-0.745229291360684",
   "im": "0.112709494227371",
   "short": "The chameleon's tapestry",
-  "sentence": "Fireworks in a chameleon's eye, woven like an ancient tapestry."
+  "sentence": "Fireworks in a chameleon's eye, woven like an ancient tapestry.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Sun King",
@@ -160,7 +177,8 @@
   "re": "-0.74522929143709509328",
   "im": "0.11270949473803368298",
   "short": "The golden wave",
-  "sentence": "A breaking wave, like Hokusai's Great Wave. It is a spiral again, like the one we started from."
+  "sentence": "A breaking wave, like Hokusai's Great Wave. It is a spiral again, like the one we started from.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Sun King",
@@ -169,7 +187,8 @@
   "re": "-0.74522929143718330264307401",
   "im": "0.11270949473799756675244593",
   "short": "The cosmic waltz",
-  "sentence": "Two galaxies appear, dancing, with bright cores and interwoven spiral arms."
+  "sentence": "Two galaxies appear, dancing, with bright cores and interwoven spiral arms.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Sun King",
@@ -178,7 +197,8 @@
   "re": "-0.7452292914371833026479430043569",
   "im": "0.1127094947379975667489267029874",
   "short": "The fabric of galaxies",
-  "sentence": "A whole galaxy cluster: four large glowing cores around smaller ones, and a delicate double spiral at the center. Their number doubles as we go."
+  "sentence": "A whole galaxy cluster: four large glowing cores around smaller ones, and a delicate double spiral at the center. Their number doubles as we go.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Sun King",
@@ -187,7 +207,8 @@
   "re": "-0.7452292914371833026479430023859939",
   "im": "0.1127094947379975667489267183438913",
   "short": "At the heart of the galaxies",
-  "sentence": "A labyrinth of eight galaxies, hiding a miniature Mandelbrot at its heart."
+  "sentence": "A labyrinth of eight galaxies, hiding a miniature Mandelbrot at its heart.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "The Sun King",
@@ -196,7 +217,8 @@
   "re": "-0.74522929143718330264794300241443713",
   "im": "0.11270949473799756674892671834947836",
   "short": "The king and his court",
-  "sentence": "A mini Mandelbrot crowned with golden rays, surrounded by its court of galaxies."
+  "sentence": "A mini Mandelbrot crowned with golden rays, surrounded by its court of galaxies.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Elephant valley",
@@ -205,7 +227,8 @@
   "re": "0.27493485230",
   "im": "0.00619910634",
   "short": "Playful elephants",
-  "sentence": "Elephants walk in a line along the right side of the set, trunks curled up."
+  "sentence": "Elephants walk in a line along the right side of the set, trunks curled up.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Elephant valley",
@@ -214,7 +237,8 @@
   "re": "0.27490961665873",
   "im": "0.00627086059034",
   "short": "A vulture",
-  "sentence": "A vulture's head, facing right: a spiral for its eye, a hooked beak below it, and a long bare neck."
+  "sentence": "A vulture's head, facing right: a spiral for its eye, a hooked beak below it, and a long bare neck.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Elephant valley",
@@ -223,7 +247,8 @@
   "re": "0.274909745695731252",
   "im": "0.006270935898013176",
   "short": "A queue of blue goats",
-  "sentence": "Blue goats wait in a long queue that winds into the center of a spiral."
+  "sentence": "Blue goats wait in a long queue that winds into the center of a spiral.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Elephant valley",
@@ -232,7 +257,8 @@
   "re": "0.2749097456961807107890920",
   "im": "0.0062709358989466025573247",
   "short": "The eternal staircase",
-  "sentence": "A spiral staircase seen from above: its steps wind down forever."
+  "sentence": "A spiral staircase seen from above: its steps wind down forever.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Elephant valley",
@@ -241,7 +267,8 @@
   "re": "0.27490974569618071077444993133",
   "im": "0.00627093589894660255562656416",
   "short": "The elephants again",
-  "sentence": "The elephants come back, 10^18 times smaller, and a goat has joined them."
+  "sentence": "The elephants come back, 10^18 times smaller, and a goat has joined them.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "A trail of mini Mandelbrots",
@@ -250,7 +277,8 @@
   "width": 3.4,
   "iterations": 300,
   "short": "The full set",
-  "sentence": "We start from the full Mandelbrot set, before zooming deep on the needle (far left)."
+  "sentence": "We start from the full Mandelbrot set, before zooming deep on the needle (far left).",
+  "author": "Pascal Thomet"
  },
  {
   "name": "A trail of mini Mandelbrots",
@@ -259,7 +287,8 @@
   "width": 0.02804875555961835,
   "iterations": 300,
   "short": "A first encounter",
-  "sentence": "Our first stop at a mini Mandelbrot (zoom=100)."
+  "sentence": "Our first stop at a mini Mandelbrot (zoom=100).",
+  "author": "Pascal Thomet"
  },
  {
   "name": "A trail of mini Mandelbrots",
@@ -268,7 +297,8 @@
   "width": 2.653165687874648e-10,
   "iterations": 1012,
   "short": "A mini Mandelbrot in a sunflower",
-  "sentence": "Our second mini Mandelbrot sits inside a nice sunflower."
+  "sentence": "Our second mini Mandelbrot sits inside a nice sunflower.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "A trail of mini Mandelbrots",
@@ -277,7 +307,8 @@
   "width": 8.042185132521645e-19,
   "iterations": 3415,
   "short": "The compass rose",
-  "sentence": "Our third mini Mandelbrot sits inside a compass."
+  "sentence": "Our third mini Mandelbrot sits inside a compass.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "A trail of mini Mandelbrots",
@@ -286,7 +317,8 @@
   "width": 5.162072626330378e-25,
   "iterations": 7683,
   "short": "A ghostly figure",
-  "sentence": "We shift our aim a little, and reach a ghostly character.\nWill we find another mini Mandelbrot inside?"
+  "sentence": "We shift our aim a little, and reach a ghostly character.\nWill we find another mini Mandelbrot inside?",
+  "author": "Pascal Thomet"
  },
  {
   "name": "A trail of mini Mandelbrots",
@@ -295,7 +327,8 @@
   "width": 3.658041496311184e-28,
   "iterations": 11524,
   "short": "A spider's web",
-  "sentence": "Continuing our dive, we find a web, surrounded by four spiders."
+  "sentence": "Continuing our dive, we find a web, surrounded by four spiders.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "A trail of mini Mandelbrots",
@@ -304,7 +337,8 @@
   "width": 4.0333538588453776e-30,
   "iterations": 16000,
   "short": "Spidermandel",
-  "sentence": "Our fourth and last mini Mandelbrot sits at the very center of the web.\nThe four spiders have now become eight."
+  "sentence": "Our fourth and last mini Mandelbrot sits at the very center of the web.\nThe four spiders have now become eight.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Chaos and dust",
@@ -313,7 +347,8 @@
   "width": 3.4,
   "iterations": 300,
   "short": "Full Mandelbrot set",
-  "sentence": "We start from the full Mandelbrot set."
+  "sentence": "We start from the full Mandelbrot set.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Chaos and dust",
@@ -322,7 +357,8 @@
   "width": 0.0019586098498854993,
   "iterations": 45562,
   "short": "A busy neighborhood",
-  "sentence": "Here the edge of the main body breaks into dust, near the golden-ratio point where the Fibonacci bulbs end."
+  "sentence": "Here the edge of the main body breaks into dust, near the golden-ratio point where the Fibonacci bulbs end.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Chaos and dust",
@@ -331,7 +367,8 @@
   "width": 0.0002874231917553758,
   "iterations": 16000,
   "short": "Mandel cities",
-  "sentence": "Cities appear, with oceans (blue) and magma (gold) between them."
+  "sentence": "Cities appear, with oceans (blue) and magma (gold) between them.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Chaos and dust",
@@ -340,7 +377,8 @@
   "width": 1.0812960242935534e-05,
   "iterations": 16000,
   "short": "The forbidden city",
-  "sentence": "A mini Mandelbrot sits inside a citadel."
+  "sentence": "A mini Mandelbrot sits inside a citadel.",
+  "author": "Pascal Thomet"
  },
  {
   "name": "Chaos and dust",
@@ -349,6 +387,7 @@
   "width": 1.042836768479448e-07,
   "iterations": 16000,
   "short": "Dust everywhere",
-  "sentence": "Dust as far as the eye can see. Here the orbits circle for a very long time before escaping: each pixel needs thousands of iterations, and our tour stops."
+  "sentence": "Dust as far as the eye can see. Here the orbits circle for a very long time before escaping: each pixel needs thousands of iterations, and our tour stops.",
+  "author": "Pascal Thomet"
  }
 ]

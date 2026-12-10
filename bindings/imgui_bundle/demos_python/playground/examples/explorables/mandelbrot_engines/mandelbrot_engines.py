@@ -83,6 +83,7 @@ r"""::md Controls
 """
 
 # ruff: noqa: E402  # the story comes first
+import base64
 import ctypes
 import json
 import math
@@ -91,7 +92,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import webbrowser
+import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from decimal import Decimal, getcontext
@@ -482,6 +485,8 @@ PLACE_KIND = "place"  # a view's "kind" when saved with "Save this place": one v
 Zoom = tuple[float, int, str, str, tuple[str, str]]  # a width, iterations, a short name, what to see, its point
 PLACES: list[tuple[str, tuple[str, str], list[Zoom]]] = []  # the built-in places and mine, see load_places()
 NEXT_TOURS: dict[tuple[str, float], str] = {}  # a view (its tour, its width) that offers a next tour: its "next"
+SHARED_VIEWS: list[dict[str, Any]] = []  # a tour opened from a link ("Share this tour"), not saved: its views
+TOUR_AUTHORS: dict[str, str] = {}  # a tour's author, by the tour's name ("author" in its views)
 
 
 def read_my_views() -> list[dict[str, Any]]:
@@ -531,7 +536,7 @@ def load_places() -> None:
         zooms[:] = [zoom for zoom in zooms if (zoom[0], zoom[4]) != (view["width"], point)]
         zooms.append((view["width"], view["iterations"], view["short"], view["sentence"], point))
         zooms.sort(key=lambda zoom: -zoom[0])  # the widest view first
-    for view in MY_VIEWS:
+    for view in (*MY_VIEWS, *SHARED_VIEWS):
         point = (view["re"], view["im"])
         zooms = places.setdefault(view["name"], (point, []))[1]
         zooms.append((view["width"], view["iterations"], view["short"], view["sentence"], point))
@@ -544,6 +549,9 @@ def load_places() -> None:
     NEXT_TOURS.clear()
     NEXT_TOURS.update({(view["name"], view["width"]): view["next"] for view in (*BUILT_IN_VIEWS, *MY_VIEWS)
                        if "next" in view})
+    TOUR_AUTHORS.clear()
+    TOUR_AUTHORS.update({view["name"]: view["author"] for view in (*BUILT_IN_VIEWS, *MY_VIEWS, *SHARED_VIEWS)
+                         if view.get("author")})
 
 
 load_places()
@@ -582,14 +590,108 @@ def view_in_address() -> str:
     return str(js.URLSearchParams.new(js.location.search).get(VIEW_PARAM) or "")
 
 
-def link_to(view: str) -> str:
-    """The address of the page, at this view: in a browser, this very page; on the desktop, the tour's page"""
+def link_to(param: str, value: str, drop: tuple[str, ...] = ()) -> str:
+    """The address of the page with param=value, and without the params of `drop`: in a browser, this very page
+    (its other params kept); on the desktop, the tour's page. The value is put as is: a view's commas stay legible."""
     if not IN_BROWSER:
-        return f"{PAGE_URL}?{VIEW_PARAM}={view}"
+        return f"{PAGE_URL}?{param}={value}" if value else PAGE_URL
     params = js.URLSearchParams.new(js.location.search)
-    params.delete(VIEW_PARAM)
-    others = str(params.toString())
-    return f"{js.location.origin}{js.location.pathname}?{others + '&' if others else ''}{VIEW_PARAM}={view}"
+    for name in (param, *drop):
+        params.delete(name)
+    others = str(params.toString()).replace("%2C", ",")  # a view's commas, legible
+    new = f"{param}={value}" if value else ""
+    query = "&".join(part for part in (others, new) if part)
+    return f"{js.location.origin}{js.location.pathname}{'?' + query if query else ''}"
+
+
+# A whole tour as a link ("&tour=..."): its name, its author and its views, as JSON, deflated, in base64url. It plays
+# on opening, and "Save to my tours" keeps it. "Propose this tour" opens a prefilled issue in the tour's repository.
+TOUR_PARAM = "tour"
+AUTHOR_PREF = "tour_author"  # a lasting pref: the author's name typed in "Build a tour"
+ISSUE_URL = "https://github.com/pthom/mandeltour/issues/new"
+ISSUE_URL_LIMIT = 8000  # GitHub refuses longer addresses: the issue then gets the tour's link only, not its JSON
+MAX_SHARED_VIEWS = 100
+MAX_SHARED_BYTES = 200_000  # a link's tour, once inflated
+
+
+def tour_as_text(name: str, author: str, views: list[dict[str, Any]]) -> str:
+    """A tour, for a link"""
+    rows = [[view["re"], view["im"], view["width"], view["iterations"], view["short"], view["sentence"]]
+            for view in views]
+    data = json.dumps({"name": name, "author": author, "views": rows}, ensure_ascii=False, separators=(",", ":"))
+    deflate = zlib.compressobj(9, zlib.DEFLATED, -15)  # raw deflate: no header, no checksum
+    packed = deflate.compress(data.encode()) + deflate.flush()
+    return base64.urlsafe_b64encode(packed).rstrip(b"=").decode()
+
+
+def tour_from_text(text: str) -> list[dict[str, Any]]:
+    """A link's tour, as views in the format of my_places.json. Empty: the text is not one."""
+    try:
+        inflate = zlib.decompressobj(-15)
+        data = json.loads(inflate.decompress(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)),
+                                             MAX_SHARED_BYTES))
+        name, author = str(data["name"]).strip(), str(data.get("author", "")).strip()
+        views: list[dict[str, Any]] = [{"name": name, "author": author, "re": str(row[0]), "im": str(row[1]), "width": float(row[2]),
+                  "iterations": int(row[3]), "short": str(row[4]), "sentence": str(row[5])}
+                 for row in data["views"][:MAX_SHARED_VIEWS]]
+        for view in views:
+            Decimal(view["re"]), Decimal(view["im"])
+            if not 10.0 ** -DEEPEST < view["width"] < 8 or not 1 <= view["iterations"] <= MAX_LINK_ITERATIONS:
+                return []
+        return views if name else []
+    except (ValueError, ArithmeticError, KeyError, TypeError, IndexError, zlib.error):
+        return []
+
+
+def open_shared_tour() -> str:
+    """In a browser: the tour of the page's address, if any, among the places (not saved). Its name, or "". A name
+    already taken gets " (shared)"."""
+    views = tour_from_text(str(js.URLSearchParams.new(js.location.search).get(TOUR_PARAM) or ""))
+    if not views:
+        return ""
+    name = str(views[0]["name"])
+    if any(title == name for title, _point, _zooms in PLACES):
+        name += " (shared)"
+    SHARED_VIEWS[:] = [{**view, "name": name} for view in views]
+    load_places()
+    return name
+
+
+def share_or_copy(link: str) -> float:
+    """A link to share: the share sheet on a touch screen, else the clipboard. Returns the time, for link_note()."""
+    if IN_BROWSER:
+        js.Function.new(f"return {SHARE_OR_COPY_JS}")()(link)
+    else:
+        imgui.set_clipboard_text(link)
+    return imgui.get_time()
+
+
+def link_note(shared_at: float, copied: str, failed: str) -> None:
+    """Under the button that called share_or_copy(): its outcome, a moment (nothing for the share sheet)"""
+    if imgui.get_time() - shared_at > COPIED_SECONDS:
+        return
+    outcome = str(js.window.mandelLinkOutcome) if IN_BROWSER else "copied"
+    if outcome == "copied":
+        imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  {copied}")
+    elif outcome == "failed":
+        imgui.text_disabled(failed)
+
+
+def proposal_url(name: str, author: str, views: list[dict[str, Any]], link: str) -> str:
+    """A new issue in the tour's repository, prefilled: the tour's name, a line for the visitor, its link, and its
+    views in the format of tours.json (without them when the address would be too long)"""
+    title = f"Tour proposal: {name}"
+    views_json = json.dumps([{key: value for key, value in view.items() if key != "kind"} for view in views],
+                            indent=1, ensure_ascii=False)
+    head = (f"**{name}**, a tour by {author or 'a visitor'}.\n\n"
+            "(A word about your tour, if you like: what to see, where it goes.)\n\n"
+            f"Play it: {link}\n")
+    tail = f"\n<details><summary>Its views, for tours.json</summary>\n\n```json\n{views_json}\n```\n</details>\n"
+    for body in (head + tail, head):
+        url = f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(body)}"
+        if len(url) <= ISSUE_URL_LIMIT:
+            break
+    return url
 
 
 def debug(line: str) -> None:
@@ -708,6 +810,8 @@ class State:
         self.cancelled: tuple[Any, int] | None = None  # the picture and the side of the last cancel
         self.gesture_at = -1e9  # the time of the last move of the view by hand
         self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
+        self.tour_shared_at = -1e9  # when "Share this tour" was pressed
+        self.author = hello_imgui.load_lasting_pref(AUTHOR_PREF)  # the name typed in "Build a tour": A tour by ...
         self.view_in_address = ""  # in a browser: the view that the page's address holds
         self.new_view = ["", "", ""]  # "Build a tour"'s fields: the tour, the step's title, what to see there
         self.tour_card_open = False  # "Build a tour"
@@ -768,12 +872,14 @@ class State:
         # its iterations, and the pixel size it has the digits for
         self.gpu_drawn: tuple[Any, ...] | None = None  # what the GPU's texture shows: a still view is not drawn again
         self.go_to(WHOLE_SET, 300, animate=False)
-        trip = next((zooms for name, _point, zooms in PLACES if name == START_TRIP), None)
+        self.shared_tour = open_shared_tour() if IN_BROWSER else ""  # a tour from a link: it plays, not saved yet
+        opening = self.shared_tour or START_TRIP
+        trip = next((zooms for name, _point, zooms in PLACES if name == opening), None)
         if IN_BROWSER and self.go_to_link(view_in_address()):  # a link to a view: the page opens on it, paused
             trip = None
         if trip:  # the page opens on a trip, which plays from its first view
             self.playing = True
-            self.go_to((*trip[0][4], trip[0][0]), trip[0][1], START_TRIP, animate=False, stop=0)
+            self.go_to((*trip[0][4], trip[0][0]), trip[0][1], opening, animate=False, stop=0)
 
     def tour_engine(self) -> "Engine":
         """The fastest engine that draws this view right: C++ in double precision, the perturbation deeper"""
@@ -810,8 +916,19 @@ class State:
     def view_here(self, name: str, short: str, sentence: str) -> dict[str, Any]:
         """The current view, in the format of my_places.json"""
         digits = max(6, int(-math.log10(self.width)) + 8)  # enough to find the view again
-        return {"name": name, "re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}",
+        view = {"name": name, "re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}",
                 "width": self.width, "iterations": self.max_iter, "short": short, "sentence": sentence}
+        return {**view, "author": self.author} if self.author else view
+
+    def save_shared_tour(self) -> None:
+        """The tour opened from a link joins my tours. The page's address forgets it: it is in my tours now."""
+        MY_VIEWS.extend(SHARED_VIEWS)
+        save_my_views(MY_VIEWS)
+        SHARED_VIEWS.clear()
+        load_places()
+        if IN_BROWSER:
+            js.history.replaceState(js.history.state, "", link_to(TOUR_PARAM, ""))
+        self.shared_tour = ""
 
     def save_place(self, name: str, note: str) -> None:
         """The current view joins my places, alone: "Save this place" """
@@ -1633,6 +1750,10 @@ CARD_HELPS = {  # the helps of "Build a tour", opened with their ?
              "The page's own tour stays as it is."],
     "step": ["The title shows above the subtitles, and \"What to see there\" becomes the subtitle: two short lines "
              "read best."],
+    "share": ["Share this tour: a link that plays your tour, for anyone. Who opens it can save it to their tours.",
+              "Propose it: a prefilled issue on GitHub asks for your tour to join the page's tours. Add a word, "
+              "then send it (a GitHub account is needed).",
+              "Your name, if you give one, shows at the tour's start: \"A tour by ...\"."],
 }
 
 
@@ -1699,6 +1820,37 @@ def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | No
     imgui.pop_style_var()
     imgui.end_child()
     return remove
+
+
+def tour_sharing(name: str, steps: list[dict[str, Any]]) -> None:
+    """In "Build a tour", for a tour of mine: the author's name, "Share this tour" (its link: the share sheet on a
+    phone, else the clipboard) and "Propose it" (a prefilled issue in the tour's repository, in a new tab).
+    Provisional: the design thread mocks where these go."""
+    state = STATE
+    assert state is not None
+    imgui.set_next_item_width(imgui.get_content_region_avail().x)
+    changed, state.author = imgui.input_text_with_hint("##author", "Your name, for \"A tour by ...\" (optional)",
+                                                      state.author)
+    if changed:
+        hello_imgui.save_lasting_pref(AUTHOR_PREF, state.author)
+    if imgui.is_item_deactivated_after_edit():  # the tour's views get the new name
+        for view in MY_VIEWS:
+            if view["name"] == name and not is_my_place(view):
+                view["author"] = state.author.strip()
+        save_steps()
+    author = state.author.strip()
+    link = link_to(TOUR_PARAM, tour_as_text(name, author, steps), drop=(VIEW_PARAM,))
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_SHARE_NODES}  Share this tour"):
+        state.tour_shared_at = share_or_copy(link)
+    propose = f"{icons_fontawesome_6.ICON_FA_PAPER_PLANE}  Propose it"
+    same_line_if_fits(propose)
+    url = proposal_url(name, author, steps, link)
+    if imgui.button(propose) and not imgui_touch.set_item_opens_url(url):
+        webbrowser.open(url)  # on the desktop; in a browser the touch layer opens it, from the tap's own handler
+    imgui.same_line()
+    help_toggle("share", False)
+    card_help("share")
+    link_note(state.tour_shared_at, "Tour link copied: paste it anywhere", "The copy failed")
 
 
 def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> float:
@@ -1828,6 +1980,8 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
             save_steps()
             state.removed_step, state.selected_step, state.edited_step = None, removed[1] - 1, None
             steps = tour_steps(name)
+    if name in my_tours() and len(steps) > 1:  # my tour, for anyone: a link, or a proposal for the page
+        tour_sharing(name, steps)
 
     imgui.separator()
     k, selected = state.edited_step, state.selected_step
@@ -2225,6 +2379,8 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     if alpha < 1:
         hello_imgui.set_item_is_live()  # a fade goes on by itself
     _width, _max_iter, short, story, _point = views[index]
+    if index == 0 and TOUR_AUTHORS.get(state.place):
+        story = f"{story}\nA tour by {TOUR_AUTHORS[state.place]}"
     base = imgui.get_style().font_size_base
     title_size, story_size = base * (TITLE_FONT_PHONE if narrow else TITLE_FONT), \
         base * (STORY_FONT_PHONE if narrow else STORY_FONT)
@@ -2289,9 +2445,9 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     return top if alpha >= 1 else None
 
 
-def next_tour_button(center_x: float, bottom: float, narrow: bool) -> None:
-    """Above a view's subtitles, when the view names a next tour (tours.json: "next"): a button that plays it. On a
-    phone, as tall as the bar's buttons."""
+def subtitles_button(center_x: float, bottom: float, narrow: bool) -> None:
+    """Above a view's subtitles, a button: "Save to my tours" in a tour opened from a link, or the next tour when
+    the view names one (tours.json: "next"). On a phone, as tall as the bar's buttons."""
     state = STATE
     assert state is not None
     views = next((zooms for name, _point, zooms in PLACES if name == state.place), [])
@@ -2299,20 +2455,26 @@ def next_tour_button(center_x: float, bottom: float, narrow: bool) -> None:
         return
     next_name = NEXT_TOURS.get((state.place, views[state.stop][0]), "")
     tour = next((zooms for name, _point, zooms in PLACES if name == next_name), None)
-    if tour is None:
+    if state.place == state.shared_tour and state.shared_tour:
+        label = f"{icons_fontawesome_6.ICON_FA_FLOPPY_DISK}  Save to my tours"
+    elif tour is not None:
+        label = f"Next tour: {next_name}  {icons_fontawesome_6.ICON_FA_ARROW_RIGHT}"
+    else:
         return
-    label = f"Next tour: {next_name}  {icons_fontawesome_6.ICON_FA_ARROW_RIGHT}"
     padding = imgui.get_style().frame_padding
     if narrow:
         padding = imgui.ImVec2(padding.x * 2, max(padding.y, (BAR_TAP_PX - imgui.get_font_size()) / 2))
     size = imgui.calc_text_size(label) + padding * 2
     imgui.set_cursor_screen_pos((center_x - size.x / 2, bottom - em_size(MARGIN_EM) - size.y))
     imgui.push_style_var(imgui.StyleVar_.window_padding, (0, 0))
-    imgui.begin_child("##next tour", size)  # a window of its own: over the picture's item, it gets the press
+    imgui.begin_child("##subtitles button", size)  # a window of its own: over the picture's item, it gets the press
     imgui.push_style_var(imgui.StyleVar_.frame_padding, padding)
     if accent_button(label):
-        state.playing = True
-        state.go_to((*tour[0][4], tour[0][0]), tour[0][1], next_name, stop=0)
+        if state.place == state.shared_tour:
+            state.save_shared_tour()
+        elif tour is not None:
+            state.playing = True
+            state.go_to((*tour[0][4], tour[0][0]), tour[0][1], next_name, stop=0)
     imgui.pop_style_var(2)
     imgui.end_child()
 
@@ -2471,18 +2633,9 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
         state.focus_tour_name = not state.new_view[0] and not narrow
     same_line_if_fits(copy_label)
     if imgui.button(copy_label):  # a link to this view: on a phone, the share sheet
-        link = link_to(state.view_text())
-        if IN_BROWSER:
-            js.Function.new(f"return {SHARE_OR_COPY_JS}")()(link)
-        else:
-            imgui.set_clipboard_text(link)
-        state.copied_at = imgui.get_time()
-    if imgui.get_time() - state.copied_at < COPIED_SECONDS:
-        outcome = str(js.window.mandelLinkOutcome) if IN_BROWSER else "copied"
-        note = {"copied": "Link copied: paste it anywhere to come back here",
-                "failed": "The copy failed: the page's address is this view's link"}.get(outcome)
-        if note:
-            imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  {note}" if outcome == "copied" else note)
+        state.copied_at = share_or_copy(link_to(VIEW_PARAM, state.view_text(), drop=(TOUR_PARAM,)))
+    link_note(state.copied_at, "Link copied: paste it anywhere to come back here",
+              "The copy failed: the page's address is this view's link")
     if imgui.get_time() - state.place_saved_at < PLACE_SAVED_SECONDS:
         imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  Saved in My places, in the places menu")
     state.advanced_size = end_over_picture()
@@ -2865,7 +3018,7 @@ def address_follows_view() -> None:
         return
     view = state.view_text()
     if view != state.view_in_address:
-        js.history.replaceState(js.history.state, "", link_to(view))
+        js.history.replaceState(js.history.state, "", link_to(VIEW_PARAM, view))
         state.view_in_address = view
 
 
@@ -2902,7 +3055,7 @@ def gui() -> None:
     if not (narrow and state.tour_card_open and not state.tour_card_folded):  # on a phone, the card hides them
         subtitles_top = subtitles(top_left, w, bar_top, narrow)
         if subtitles_top is not None:
-            next_tour_button(top_left.x + w / 2, subtitles_top, narrow)
+            subtitles_button(top_left.x + w / 2, subtitles_top, narrow)
     top = top_left.y
     if state.tour_card_open:  # "Build a tour", over the chips on a phone
         top = tour_card(top_left, w, narrow, bar_top)
