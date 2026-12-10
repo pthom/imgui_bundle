@@ -451,7 +451,7 @@ BUILT_IN_PLACES = [
         (1e-57, 1200, "An easy target for a deep zoom",
          "Near i, the number of iterations grows slowly (near a mini Mandelbrot, it explodes), so a deep zoom stays "
          "cheap. The tree repeats forever: zoom in 5.66 times, turn by 45°, and you see it again. A proton next "
-         "to the observable universe is only a zoom of 10^41."),
+         "to the observable universe is only a zoom of about 10^42."),
         (1e-287, 2000, "The end of the road",
          "Perturbation keeps a double's 16 digits at any depth. But a double can't hold numbers below about "
          "10^-308, so the pixels' tiny differences would vanish. This is as deep as this page goes.")]),
