@@ -3676,7 +3676,7 @@ def reading_bar(name: str, wide: bool) -> None:
 # In About, in a browser only: the desktop app is there already
 DESKTOP_COMMAND = "You can also run this benchmark on your desktop:\n```bash\nuvx mandelbench\n```\n\n"
 TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines"
-TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg"
+TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines_about.jpg"
 TOUR_PICTURE_EM = 16  # the tour's picture, beside the callout's paragraph (under it, in a narrow callout: its width)
 TOUR_BESIDE_EM = 32  # a callout at least this wide, in em, has the picture beside its paragraph
 ABOUT_TEXT_PX = 16.0  # About's text on a wide window: a web page's size (the page's text is about 15)
