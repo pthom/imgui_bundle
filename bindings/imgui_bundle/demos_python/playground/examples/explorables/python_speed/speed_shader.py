@@ -1,5 +1,5 @@
 """The GPU strategy's shader for python_speed.py: the same loop as the other strategies, for one pixel. It checks the
-escape once per 32 iterations, then finds the exact iteration of the escape: the same counts, the same colors.
+escape once per 32 iterations, then finds the exact iteration of the escape.
 
 WebGL in a browser (speed_webgl.py) and OpenGL on the desktop (speed_opengl.py) compile the same text: only its
 first lines differ, which name the version of GLSL.
@@ -24,11 +24,13 @@ uniform float u_stops[6];  // the palette: positions from 0 to 1, and their colo
 uniform vec3 u_colors[6];
 out vec4 color;
 
+// For NVIDIA's OpenGL, which would not unroll the loops of next_z() by itself. The other compilers ignore it.
+#pragma optionNV(unroll all)
 const int BLOCK = 32;  // the escape is checked once per BLOCK iterations: the check costs more than an iteration
 
-// z^2 + c
+// z^2 + c, grouped so that each multiply and its add fuse into one instruction: 4 per step, not 6
 vec2 next_z(vec2 z, vec2 c) {
-    return vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+    return vec2(z.x * z.x + (c.x - z.y * z.y), (z.x + z.x) * z.y + c.y);
 }
 
 void main() {
