@@ -309,14 +309,17 @@ D, PTR = ctypes.c_double, ctypes.c_void_p
 
 def load_kernels() -> ctypes.CDLL | None:
     """The library compiled from mandel_kernels.cpp. In the browser: a WebAssembly module of this folder.
-    On the desktop: compiled at the first run into the temporary folder (it needs a C++ compiler)."""
+    On the desktop: shipped beside this file by a package of this demo, or else compiled at the first run into the
+    temporary folder (it needs a C++ compiler)."""
     source = HERE / "mandel_kernels.cpp"
     if IN_BROWSER:
         try:
             return ctypes.CDLL(str(HERE / "mandel_kernels.wasm"))
         except OSError:
             return None
-    library = Path(tempfile.gettempdir()) / f"mandel_kernels_{int(source.stat().st_mtime)}.lib"
+    prebuilt = HERE / ("mandel_kernels_prebuilt" + (".dll" if sys.platform == "win32" else ".so"))
+    library = prebuilt if prebuilt.exists() else \
+        Path(tempfile.gettempdir()) / f"mandel_kernels_{int(source.stat().st_mtime)}.lib"
     try:
         if not library.exists():
             if sys.platform == "win32":
@@ -1508,18 +1511,33 @@ def where_we_are() -> str:
     return in_view[0] if in_view else "Uncharted waters"
 
 
-def add_view_popup() -> None:
-    """Three texts, and the current view joins my places"""
+def add_view_popup(narrow: bool) -> None:
+    """Three texts, and the current view joins my places. On a phone, each label above its field, as wide as the
+    screen."""
     state = STATE
     assert state is not None
-    imgui.set_next_window_pos(imgui.get_item_rect_min(), imgui.Cond_.always, (0, 1))  # above its button
+    viewport, margin = imgui.get_main_viewport(), em_size(MARGIN_EM)
+    screen = viewport.work_size.x - 2 * margin
+    above_button = imgui.get_item_rect_min()
+    if narrow:  # the screen's width, from its margin
+        imgui.set_next_window_size_constraints((screen, 0), (screen, imgui.FLT_MAX))
+        above_button.x = viewport.work_pos.x + margin
+    imgui.set_next_window_pos(above_button, imgui.Cond_.always, (0, 1))
     if not imgui.begin_popup("add view"):
         return
-    imgui.text(f"Add this view to my places (zoom {zoom_number(state.width)})")
+    imgui.text_wrapped(f"Add this view to my places (zoom {zoom_number(state.width)})")
     labels = ["Place", "Name of this view", "What to see there"]
     hints = ["An existing place: one more of its zooms. A new name: a new place.", "A few words, for the menu.", ""]
+    field = screen - 2 * imgui.get_style().window_padding.x  # a field's width on a phone
     for i, (label, hint) in enumerate(zip(labels, hints, strict=True)):
-        imgui.set_next_item_width(em_size(22 if i == 2 else 14))
+        if narrow:
+            imgui.text(label)
+            if hint:
+                imgui.same_line()
+                imgui_kit.help_marker(hint)
+            imgui.set_next_item_width(field - (imgui.get_frame_height() + 1 if i == 0 else 0))
+        else:
+            imgui.set_next_item_width(em_size(22 if i == 2 else 14))
         _, state.new_view[i] = imgui.input_text(f"##{label}", state.new_view[i])
         if i == 0:  # an arrow beside the place's field: the list of the existing places
             imgui.same_line(0, 1)
@@ -1531,19 +1549,21 @@ def add_view_popup() -> None:
                     if imgui.selectable(name, name == state.new_view[0])[0]:
                         state.new_view[0] = name
                 imgui.end_popup()
-        imgui.same_line()
-        imgui.text(label)
-        if hint:
+        if not narrow:
             imgui.same_line()
-            imgui_kit.help_marker(hint)
+            imgui.text(label)
+            if hint:
+                imgui.same_line()
+                imgui_kit.help_marker(hint)
     name, short, sentence = (text.strip() for text in state.new_view)
     imgui.begin_disabled(not name or not short)
     if imgui.button("Add"):
         state.add_view(name, short, sentence)
         imgui.close_current_popup()
     imgui.end_disabled()
-    imgui.same_line()
-    imgui.text_disabled(f"Saved in {MY_PLACES_FILE.name}, beside this demo")
+    imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+    imgui.text_wrapped(f"Saved in {MY_PLACES_FILE}")  # a full path: long, on a line of its own
+    imgui.pop_style_color()
     imgui.end_popup()
 
 
@@ -2083,7 +2103,7 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
         known = place not in (PLACES[0][0], "Uncharted waters")
         state.new_view = [place if known else "", "", ""]
         imgui.open_popup("add view")
-    add_view_popup()
+    add_view_popup(narrow)
     imgui.same_line()
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}  Copy its location"):
         imgui.set_clipboard_text(state.location_text())
