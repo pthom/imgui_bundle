@@ -6,13 +6,19 @@
 // For the browser, this file is compiled to mandel_kernels.wasm and mandel_kernels_standalone.wasm (commit them):
 // `just playground_mandelbrot_wasm`.
 // The ::code and ::endcode lines name the regions that the page shows beside each engine.
-extern "C" {
+
+// A Windows DLL exports only the functions marked so: without it, ctypes finds none
+#ifdef _WIN32
+#define EXPORT extern "C" __declspec(dllexport)
+#else
+#define EXPORT extern "C"
+#endif
 
 const double ESCAPE2 = 256.0;  // |z| > 16
 
 // ::code Double
 // z <- z^2 + c in double precision. (x0, y0) is the center of the top left pixel; pixel is the size of a pixel.
-void mandel_double(double x0, double y0, double pixel, int w, int h, int row0, int row1, int max_iter,
+EXPORT void mandel_double(double x0, double y0, double pixel, int w, int h, int row0, int row1, int max_iter,
                    int* count, float* size2)
 {
     for (int row = row0; row < row1; ++row)
@@ -41,7 +47,7 @@ void mandel_double(double x0, double y0, double pixel, int w, int h, int row0, i
 //     d(n+1) = 2 * Z(n) * d(n) + d(n)^2 + dc
 // ref holds Z(0) = 0, Z(1), ... Z(n_ref - 1) as (re, im) pairs. (dx0, dy0) is the offset of the top left pixel
 // from C. Since d and dc are tiny, the pixel size can go far below the precision of a double (1e-16).
-void mandel_perturbation(const double* ref, int n_ref, double dx0, double dy0, double pixel,
+EXPORT void mandel_perturbation(const double* ref, int n_ref, double dx0, double dy0, double pixel,
                          int w, int h, int row0, int row1, int max_iter, int* count, float* size2)
 {
     for (int row = row0; row < row1; ++row)
@@ -72,5 +78,3 @@ void mandel_perturbation(const double* ref, int n_ref, double dx0, double dy0, d
         }
 }
 // ::endcode Perturbation
-
-}  // extern "C"
