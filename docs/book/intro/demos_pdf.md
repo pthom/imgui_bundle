@@ -1057,7 +1057,7 @@ each point, the two sets look alike.
 
 Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
 page opens: zoom and drag to explore on your own, or pick another tour.
-In a browser, the GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures:
+The GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures:
 Python, NumPy, C++, and a C++ deep zoom down to 10^300. Open "Advanced" to compare them, and read how each one works
 beside its code.
 
