@@ -2926,9 +2926,17 @@ def plot_height() -> float:
     return float(np.clip(room, em_size(RUNS_PLOT_EM), em_size(2 * RUNS_PLOT_EM)))
 
 
-def run_line(label: str, speeds: list[float | None], color: tuple[float, float, float, float]) -> None:
-    """A run in the plot: a line across the steps, with a dot at each. It stops at a step that did not run."""
-    xs = np.arange(len(speeds), dtype=np.float64)
+def run_aside(run: speed_runs.Run) -> float:
+    """Where a shared run's dots stand, aside of their step, the same way at each step: the dots of a step do not
+    pile up (the plot's "Dots" look)"""
+    return float(run.id * 0.618 % 1.0 - 0.5) * 0.5
+
+
+def run_line(label: str, speeds: list[float | None], color: tuple[float, float, float, float],
+             aside: float = 0.0) -> None:
+    """A run in the plot: a line across the steps, with a dot at each, `aside` of them (on its own dots, in the
+    "Dots" look). It stops at a step that did not run."""
+    xs = np.arange(len(speeds), dtype=np.float64) + aside
     ys = np.array([speed or np.nan for speed in speeds], np.float64)
     implot.plot_line(label, xs, ys, implot.Spec(line_color=ImVec4(*color), line_weight=em_size(0.16),
                                                 marker=implot.Marker_.circle, marker_size=em_size(0.25)))
@@ -2983,8 +2991,8 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: fl
             ys = np.hstack([speeds, np.full((len(runs), 1), np.nan)]).ravel()
             color = ImVec4(ink.x, ink.y, ink.z, (0.55, 0.3, 0.1)[crowded])
             implot.plot_line("Others", xs, ys, implot.Spec(line_color=color))
-        else:  # a run's dots stand a little aside, the same way at each step: the dots of a step do not pile up
-            aside = np.array([run.id * 0.618 % 1.0 - 0.5 for run in runs]) * 0.5
+        else:  # a run's dots stand a little aside of their step
+            aside = np.array([run_aside(run) for run in runs])
             xs, ys = (steps[None, :] + aside[:, None]).ravel(), speeds.ravel()
             color = ImVec4(ink.x, ink.y, ink.z, (0.8, 0.55, 0.3)[crowded])
             dots = implot.Spec(marker=implot.Marker_.circle, marker_size=em_size((0.25, 0.18, 0.13)[crowded]),
@@ -2992,12 +3000,14 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: fl
             implot.plot_scatter("Others", xs[~np.isnan(ys)], ys[~np.isnan(ys)], dots)
     picked = next((run for run in runs if run.id == LOOK.picked_id), None)
     hovered = next((run for run in runs if run.id == LOOK.hovered_id and run is not picked), None)
+    on_dots = LOOK.kind != AS_LINES  # the picked and the hovered runs' lines go through their own dots
     if hovered is not None:
-        run_line(hovered.shown_name(), hovered.speeds, (*PICKED[:3], HOVERED_ALPHA))
+        hovered_color = (*PICKED[:3], HOVERED_ALPHA)
+        run_line(hovered.shown_name(), hovered.speeds, hovered_color, run_aside(hovered) if on_dots else 0.0)
     if picked is not None:
-        run_line(picked.shown_name(), picked.speeds, PICKED)
+        run_line(picked.shown_name(), picked.speeds, PICKED, run_aside(picked) if on_dots else 0.0)
     if own is not None:
-        run_line("You", own_speeds, ACCENT)
+        run_line("You", own_speeds, ACCENT, 0.0)
     implot.end_plot()
     imgui.pop_font()
 
