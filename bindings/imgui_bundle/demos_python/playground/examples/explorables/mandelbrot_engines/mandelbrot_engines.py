@@ -33,8 +33,7 @@ r"""::md Manual
 * **Play** shows the tour's views in turn, from the whole set. A tap on the picture pauses it.
 * **Previous** and **next**, or the **arrow keys**: the views one by one. The line above them has a tick per view:
   a tap goes there.
-* The **place's name** (at the top left on a phone) is a menu: the tours, the places, my places, and "Paste a
-  location".
+* The **place's name** (at the top left on a phone) is a menu: the tours, the places, and my places.
 * **?**: how to move around, in short.
 
 **Advanced** (the gear)
@@ -47,7 +46,8 @@ r"""::md Manual
   and the next view is added after it. The pen edits a step, the bin removes it. Your tours are in the places
   menu, under "My tours". "Edit an existing tour" makes a tour of the page one of yours. Your places and tours are saved
   beside the demo on the desktop, and in the browser on the web.
-* **Copy its location**: this view as a line of text, that "Paste a location" travels to.
+* **Copy link**: a link to this view (on a phone, the share sheet). In a browser, the page's address is that link
+  too, once the view rests.
 
 **The strategies**
 * Every strategy gets the same time for a picture: 0.3 s, and much less while the view moves.
@@ -87,7 +87,6 @@ import ctypes
 import json
 import math
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -554,6 +553,40 @@ if IN_BROWSER:
     GPU_DEBUG = "gpu_debug=1" in str(js.location.search)
 DEBUG_LINES: list[str] = []  # the last lines, shown over the picture
 
+# A view as a link: the page's address carries it ("&view=re,im,width,iterations") and follows the view when it
+# rests. On the desktop, "Copy link" links to the tour's own page.
+PAGE_URL = "https://imgui-bundle.pages.dev/mandeltour/"
+VIEW_PARAM = "view"
+MAX_LINK_ITERATIONS = 500000  # a link asks at most for this many iterations (the slider's end)
+COPIED_SECONDS = 3.0  # "Copy link": its outcome shows this long
+# In a browser, "Copy link" opens the share sheet on a touch screen (a phone), else copies the link. The outcome
+# arrives later: the JS sets window.mandelLinkOutcome to "shared", "cancelled", "copied" or "failed".
+SHARE_OR_COPY_JS = """(url) => {
+    window.mandelLinkOutcome = "";
+    const done = (outcome) => { window.mandelLinkOutcome = outcome; };
+    const copy = () => navigator.clipboard.writeText(url).then(() => "copied", () => "failed");
+    if (navigator.share && matchMedia("(pointer: coarse)").matches)
+        navigator.share({url: url}).then(() => done("shared"),
+                                         (e) => e.name === "AbortError" ? done("cancelled") : copy().then(done));
+    else
+        copy().then(done);
+}"""
+
+
+def view_in_address() -> str:
+    """In a browser: the view in the page's address, or "" """
+    return str(js.URLSearchParams.new(js.location.search).get(VIEW_PARAM) or "")
+
+
+def link_to(view: str) -> str:
+    """The address of the page, at this view: in a browser, this very page; on the desktop, the tour's page"""
+    if not IN_BROWSER:
+        return f"{PAGE_URL}?{VIEW_PARAM}={view}"
+    params = js.URLSearchParams.new(js.location.search)
+    params.delete(VIEW_PARAM)
+    others = str(params.toString())
+    return f"{js.location.origin}{js.location.pathname}?{others + '&' if others else ''}{VIEW_PARAM}={view}"
+
 
 def debug(line: str) -> None:
     """A line of the GPU's debug: in the browser's console, and over the picture"""
@@ -670,7 +703,8 @@ class State:
         self.lowest: list[float] = []  # the lowest count of each engine's picture: the start of its palette
         self.cancelled: tuple[Any, int] | None = None  # the picture and the side of the last cancel
         self.gesture_at = -1e9  # the time of the last move of the view by hand
-        self.copied_at, self.paste_failed_at = -1e9, -1e9  # the times of the last copy, and of a paste not understood
+        self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
+        self.view_in_address = ""  # in a browser: the view that the page's address holds
         self.new_view = ["", "", ""]  # "Build a tour"'s fields: the tour, the step's title, what to see there
         self.tour_card_open = False  # "Build a tour"
         self.tour_card_folded = False  # on a phone: folded to one line, while the view moves and after an add
@@ -731,6 +765,8 @@ class State:
         self.gpu_drawn: tuple[Any, ...] | None = None  # what the GPU's texture shows: a still view is not drawn again
         self.go_to(WHOLE_SET, 300, animate=False)
         trip = next((zooms for name, _point, zooms in PLACES if name == START_TRIP), None)
+        if IN_BROWSER and self.go_to_link(view_in_address()):  # a link to a view: the page opens on it, paused
+            trip = None
         if trip:  # the page opens on a trip, which plays from its first view
             self.playing = True
             self.go_to((*trip[0][4], trip[0][0]), trip[0][1], START_TRIP, animate=False, stop=0)
@@ -780,25 +816,23 @@ class State:
         load_places()
         self.place = name
 
-    def location_text(self) -> str:
-        """The current view as a line of text, to copy: its center, its width, its iterations"""
+    def view_text(self) -> str:
+        """The current view in a link: "re,im,width,iterations" """
         digits = max(6, int(-math.log10(self.width)) + 8)  # enough to find the view again
-        return (f"mandelbrot re={self.center_re:.{digits}f} im={self.center_im:.{digits}f} "
-                f"width={self.width:.6g} iterations={self.max_iter}")
+        return f"{self.center_re:.{digits}f},{self.center_im:.{digits}f},{self.width:.6g},{self.max_iter}"
 
-    def go_to_text(self, text: str) -> bool:
-        """Travels to the view of such a line (the iterations are optional). False: the text is not one."""
-        number = r"\s*=\s*([-+0-9.eE]+)"
-        found = re.search(rf"re{number}.*?im{number}.*?width{number}(?:.*?iterations\s*=\s*(\d+))?", text, re.DOTALL)
+    def go_to_link(self, text: str) -> bool:
+        """At once to the view of a link (view_text's format), paused. False: the text is not one."""
         try:
-            center_re, center_im, width = found.group(1), found.group(2), float(found.group(3))  # type: ignore
+            center_re, center_im, width, max_iter = text.split(",")
             Decimal(center_re), Decimal(center_im)
-        except (AttributeError, ArithmeticError, ValueError):
+            width_in_plane, iterations = float(width), int(max_iter)
+        except (ValueError, ArithmeticError):
             return False
-        if not 10.0 ** -DEEPEST < width < 8:
+        if not 10.0 ** -DEEPEST < width_in_plane < 8 or not 1 <= iterations <= MAX_LINK_ITERATIONS:
             return False
-        self.go_to((center_re, center_im, width), int(found.group(4) or self.max_iter))  # type: ignore
-        self.by_hand = True  # the iterations adapt, if the text gave none
+        self.playing = False
+        self.go_to((center_re, center_im, width_in_plane), iterations, animate=False)
         return True
 
     def gesture(self) -> None:
@@ -1894,10 +1928,6 @@ def places_menu(popup: str, place: str) -> None:
             imgui.set_item_tooltip("Remove this place")
         imgui.end_menu()
     imgui.separator()
-    if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PASTE}  Paste a location", False)[0]:
-        if not state.go_to_text(imgui.get_clipboard_text() or ""):
-            state.paste_failed_at = imgui.get_time()
-    imgui.set_item_tooltip("Go to a location copied as text with \"Copy its location\", in Advanced")
     if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_LIGHTBULB}  Facts about the Mandelbrot set", False)[0]:
         state.facts_open, state.facts_resume, state.playing = True, state.playing, False
     imgui.end_popup()
@@ -2092,8 +2122,6 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
         menu_button(place, "places")
         state.picker_rect = (imgui.get_item_rect_min(), imgui.get_item_rect_max())
         places_menu("places", place)
-    if imgui.get_time() - state.paste_failed_at < 3:
-        imgui.set_tooltip("The clipboard holds no location (a text with re=, im= and width=).")
 
     # At the right end: the zoom, the help, the explanations, Advanced. What does not fit is left out, or shorter.
     zoom = f"zoom {depth_text(state.width)}"
@@ -2277,8 +2305,6 @@ def tour_chip(top_left: imgui.ImVec2, right_end: float) -> float:
         imgui.same_line()
         imgui.align_text_to_frame_padding()
         imgui.text_disabled(step)
-    if imgui.get_time() - state.paste_failed_at < 3:
-        imgui.set_tooltip("The clipboard holds no location (a text with re=, im= and width=).")
     size = end_over_picture()
     return top_left.y + margin + size.y
 
@@ -2397,7 +2423,7 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
 
     heading("This view")
     save_label, build_label, copy_label = f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Save this place", \
-        f"{icons_fontawesome_6.ICON_FA_MAP}  Build a tour…", f"{icons_fontawesome_6.ICON_FA_COPY}  Copy its location"
+        f"{icons_fontawesome_6.ICON_FA_MAP}  Build a tour…", f"{icons_fontawesome_6.ICON_FA_LINK}  Copy link"
     opened = state.place_card_open
     if opened:
         imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(ACCENT.x, ACCENT.y, ACCENT.z, 0.45))
@@ -2410,14 +2436,19 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
         state.tour_card_open, state.tour_card_folded, state.advanced_open = True, False, False
         state.focus_tour_name = not state.new_view[0] and not narrow
     same_line_if_fits(copy_label)
-    if imgui.button(copy_label):
-        imgui.set_clipboard_text(state.location_text())
+    if imgui.button(copy_label):  # a link to this view: on a phone, the share sheet
+        link = link_to(state.view_text())
+        if IN_BROWSER:
+            js.Function.new(f"return {SHARE_OR_COPY_JS}")()(link)
+        else:
+            imgui.set_clipboard_text(link)
         state.copied_at = imgui.get_time()
-    if imgui.get_time() - state.copied_at < 1.5:
-        imgui.set_tooltip("Copied")
-    else:
-        imgui.set_item_tooltip("This view as a line of text: its center, its width, its iterations.\n"
-                               "\"Paste a location\", in the places' menu, travels there.")
+    if imgui.get_time() - state.copied_at < COPIED_SECONDS:
+        outcome = str(js.window.mandelLinkOutcome) if IN_BROWSER else "copied"
+        note = {"copied": "Link copied: paste it anywhere to come back here",
+                "failed": "The copy failed: the page's address is this view's link"}.get(outcome)
+        if note:
+            imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  {note}" if outcome == "copied" else note)
     if imgui.get_time() - state.place_saved_at < PLACE_SAVED_SECONDS:
         imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  Saved in My places, in the places menu")
     state.advanced_size = end_over_picture()
@@ -2790,6 +2821,20 @@ def picker_hint(narrow: bool) -> None:
     draw_list.add_text((x + pad, y + pad), ink, text)
 
 
+def address_follows_view() -> None:
+    """In a browser, the page's address holds the view once it rests: a reload or a copied address comes back to it.
+    The page's entry in the history is replaced, not added: Back still leaves the page. A tour that plays is not at
+    rest: a reload during the opening tour plays it again."""
+    state = STATE
+    assert state is not None
+    if not IN_BROWSER or state.playing or state.dive or imgui.get_time() - state.moved_at < STILL_SECONDS:
+        return
+    view = state.view_text()
+    if view != state.view_in_address:
+        js.history.replaceState(js.history.state, "", link_to(view))
+        state.view_in_address = view
+
+
 def gui() -> None:
     global STATE
     if STATE is None:
@@ -2850,6 +2895,7 @@ def gui() -> None:
             y += size
         imgui.pop_font()
     picker_hint(narrow)
+    address_follows_view()
     if state.other is not None and len(state.shrinks) > 1:
         split_pickers(top_left, w, top + margin, right - (0 if narrow else em_size(GAUGE_EM)) - margin, narrow)
 

@@ -557,6 +557,8 @@ async function loadDemoByFilename(filename, updateHistory = true) {
     // Update browser URL and history
     if (updateHistory) {
         const url = new URL(window.location);
+        if (url.searchParams.get('demo') !== filename)  // a view in a demo's link (the Mandelbrot tour's) is its own
+            url.searchParams.delete('view');
         url.searchParams.set('demo', filename);
         history.pushState({demo: filename}, '', url);
     }
