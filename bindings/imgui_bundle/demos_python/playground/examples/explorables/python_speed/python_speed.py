@@ -114,12 +114,15 @@ uvx mandelbench
 What did the first runs of this benchmark reveal? [Read the article](ARTICLE_URL).
 
 To hack the code, clone [pthom/mandelbench](https://github.com/pthom/mandelbench).
+"""
 
-New to the Mandelbrot set?
-* [Its Wikipedia page](https://en.wikipedia.org/wiki/Mandelbrot_set).
-* [Holly Krieger explains it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I) (video).
-* [A guided tour of the set](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines), by the same author,
-  with Dear ImGui Bundle.
+r"""::md About, new to the set
+**New to the Mandelbrot set?**
+
+Read [its Wikipedia page](https://en.wikipedia.org/wiki/Mandelbrot_set), or watch
+[Holly Krieger explain it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I). Then
+[take a guided tour of the set](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines), down to a zoom of
+10^28: made by the same author, with Dear ImGui Bundle.
 """
 
 r"""::md About, the method
@@ -3625,31 +3628,131 @@ def reading_bar(name: str, wide: bool) -> None:
 DESKTOP_COMMAND = "You can also run this benchmark on your desktop:\n```bash\nuvx mandelbench\n```\n\n"
 TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines"
 TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg"
-TOUR_PICTURE_EM = 20  # About's picture of the guided tour, at most this wide, in em
+TOUR_PICTURE_EM = 16  # the tour's picture, beside the callout's paragraph (under it, in a narrow callout: its width)
+TOUR_BESIDE_EM = 32  # a callout at least this wide, in em, has the picture beside its paragraph
+ABOUT_TEXT_PX = 16.0  # About's text on a wide window: a web page's size (the page's text is about 15)
+ABOUT_ROOM, ABOUT_PAPER = "#18191c", "#26282c"  # a wide window's room, and the paper column on it: a phone's ground
+PAPER_PADDING_EM = (2.5, 1.9)  # inside the paper column, in em: on its sides, and above and below its text
+PAPER_MARGIN_EM = 1.5  # above and below the paper column, in em
+PLAY_DISC_EM = 1.75  # the radius of the play disc over the tour's picture, in em
+# TEMPORARY, for Pascal's tests of About's size, removed before the post: a switch at About's top, on a wide window
+ABOUT_TEST_SIZES = [14.0, 16.0, 17.5]
+about_test_size = ABOUT_TEST_SIZES.index(ABOUT_TEXT_PX)  # the chosen size, in ABOUT_TEST_SIZES
+callout_heights: dict[str, float] = {}  # the paragraph's and the picture's heights at the last frame: to center them
 
 
-def about_page() -> None:
-    """About, as a strategy's page: one centered column, STEP_PAGE_EM wide at most, its text PROSE_EM wide. Who made
-    the page and with what, where to go next, the guided tour's picture, then how the page measures, and questions."""
+def about_page(wide: bool) -> None:
+    """About, as a web page: on a wide window, its text at ABOUT_TEXT_PX on a centered paper column, PROSE_EM wide,
+    in a darker room; on a phone, the whole room is the paper. Who made the page and with what, where to go next,
+    "New to the Mandelbrot set?" in a callout with the tour's picture, then how the page measures, and questions."""
+    global about_test_size
+    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ABOUT_ROOM if wide else ABOUT_PAPER))
     with scrolling_area_keeping_its_width("about", ImVec2(0, 0)):
-        page_width = min(em_size(STEP_PAGE_EM), imgui.get_content_region_avail().x)
-        center_next(page_width)
-        imgui.begin_child("about column", ImVec2(page_width, 0), imgui.ChildFlags_.auto_resize_y)
-        about = section_text("About")
-        if not IN_BROWSER:
-            about = about.replace(DESKTOP_COMMAND, "")
-        with text_column("about"):
-            rich_md.render(about)
-        # The tour's picture, centered under the text: a tap opens the tour
-        text_width = min(em_size(PROSE_EM), imgui.get_content_region_avail().x)
-        picture_width = min(em_size(TOUR_PICTURE_EM), text_width)
-        imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + (text_width - picture_width) / 2)
-        imgui.begin_child("tour", ImVec2(picture_width, 0), imgui.ChildFlags_.auto_resize_y)
-        rich_md.render(f"[![A guided tour of the Mandelbrot set]({TOUR_PICTURE_URL})]({TOUR_URL})")
-        imgui.end_child()
-        with text_column("about, the method"):
-            rich_md.render(section_text("About, the method"))
-        imgui.end_child()
+        imgui.pop_style_color()
+        text_px = ABOUT_TEXT_PX
+        if wide:  # TEMPORARY: Pascal's tests
+            imgui.align_text_to_frame_padding()
+            imgui.text_disabled("About's text, for tests:")
+            imgui.same_line()
+            labels = [f"{size:g} px" for size in ABOUT_TEST_SIZES]
+            _, about_test_size = accent_switch("about test size", about_test_size, labels)
+            text_px = ABOUT_TEST_SIZES[about_test_size]
+        # A larger font scale sizes About's text, its fonts and its em: the pop computes the page's size again
+        style = imgui.get_style()
+        unscaled = style.font_scale_main
+        if wide:
+            style.font_scale_main = unscaled * text_px / imgui.get_font_size()
+            imgui.push_font(None, 0.0)
+        try:
+            about_column(wide)
+        finally:
+            if wide:
+                style.font_scale_main = unscaled
+                imgui.pop_font()
+
+
+def about_column(wide: bool) -> None:
+    """About's text: on a wide window, on a paper column, centered, PROSE_EM wide"""
+    padding = ImVec2(em_size(PAPER_PADDING_EM[0]), em_size(PAPER_PADDING_EM[1])) if wide else ImVec2(0, 0)
+    column_width = min(em_size(PROSE_EM) + 2 * padding.x, imgui.get_content_region_avail().x)
+    if wide:
+        imgui.dummy(ImVec2(0, em_size(PAPER_MARGIN_EM) - imgui.get_style().item_spacing.y))
+    center_next(column_width)
+    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ABOUT_PAPER))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.6))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, padding)
+    flags = imgui.ChildFlags_.auto_resize_y | (imgui.ChildFlags_.always_use_window_padding if wide else 0)
+    imgui.begin_child("about column", ImVec2(column_width, 0), flags)
+    imgui.pop_style_var(2)
+    imgui.pop_style_color()
+    about = section_text("About")
+    if not IN_BROWSER:
+        about = about.replace(DESKTOP_COMMAND, "")
+    rich_md.render(about)
+    new_to_the_set_callout()
+    imgui.spacing()
+    rich_md.render(section_text("About, the method"))
+    imgui.end_child()
+    if wide:
+        imgui.dummy(ImVec2(0, em_size(PAPER_MARGIN_EM)))
+
+
+def new_to_the_set_callout() -> None:
+    """"New to the Mandelbrot set?": a paragraph in an accent box, with the tour's picture beside it (under it in a
+    narrow box)"""
+    imgui.push_style_color(imgui.Col_.child_bg, hex_color(ACCENT_SOFT))
+    imgui.push_style_color(imgui.Col_.border, ImVec4(*ACCENT[:3], 0.55))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.5))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(em_size(1.0), em_size(0.9)))
+    flags = imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.borders
+    imgui.begin_child("new to the set", ImVec2(imgui.get_content_region_avail().x, 0), flags)
+    imgui.pop_style_var(2)
+    imgui.pop_style_color(2)
+    width = imgui.get_content_region_avail().x
+    if width < em_size(TOUR_BESIDE_EM):
+        callout_part("paragraph", width)
+        tour_picture(width)
+    else:  # side by side, centered on each other's height
+        picture_width = em_size(TOUR_PICTURE_EM)
+        gap = em_size(1.0)
+        top = imgui.get_cursor_pos_y()
+        tallest = max(callout_heights.get("paragraph", 0.0), callout_heights.get("picture", 0.0))
+        imgui.set_cursor_pos_y(top + (tallest - callout_heights.get("paragraph", tallest)) / 2)
+        callout_part("paragraph", width - picture_width - gap)
+        imgui.same_line(0, gap)
+        imgui.set_cursor_pos_y(top + (tallest - callout_heights.get("picture", tallest)) / 2)
+        tour_picture(picture_width)
+        imgui.set_cursor_pos_y(top + tallest)
+        imgui.dummy(ImVec2(0, 0))
+    imgui.end_child()
+
+
+def callout_part(str_id: str, width: float) -> None:
+    """The callout's paragraph, this wide"""
+    imgui.begin_child(str_id, ImVec2(width, 0), imgui.ChildFlags_.auto_resize_y)
+    rich_md.render(section_text("About, new to the set"))
+    imgui.end_child()
+    callout_heights[str_id] = imgui.get_item_rect_size().y
+
+
+def tour_picture(width: float) -> None:
+    """The guided tour's picture, this wide, with a play disc on it: a tap anywhere on it opens the tour. With a
+    mouse over it, the disc turns to the accent."""
+    imgui.begin_child("tour", ImVec2(width, 0), imgui.ChildFlags_.auto_resize_y)
+    rich_md.render(f"[![A guided tour of the Mandelbrot set]({TOUR_PICTURE_URL})]({TOUR_URL})")
+    top_left, size = imgui.get_window_pos(), imgui.get_window_size()
+    center = top_left + size * 0.5
+    radius = em_size(PLAY_DISC_EM)
+    hovered = imgui.is_mouse_hovering_rect(top_left, top_left + size) and imgui.is_window_hovered()
+    draw = imgui.get_window_draw_list()
+    disc = ImVec4(*ACCENT[:3], 0.85) if hovered else ImVec4(0, 0, 0, 0.55)
+    draw.add_circle_filled(center, radius, imgui.get_color_u32(disc))
+    draw.add_circle(center, radius, imgui.get_color_u32(ImVec4(1, 1, 1, 0.9)), 0, em_size(0.125))
+    left, right, half = center.x - 0.23 * radius, center.x + 0.41 * radius, 0.39 * radius  # the triangle, centered
+    draw.add_triangle_filled(ImVec2(left, center.y - half), ImVec2(right, center.y), ImVec2(left, center.y + half),
+                             imgui.get_color_u32(ImVec4(1, 1, 1, 1)))
+    imgui.end_child()
+    callout_heights["picture"] = imgui.get_item_rect_size().y
 
 
 def step_reading(i: int, wide: bool) -> None:
@@ -3699,7 +3802,7 @@ def place_content(wide: bool) -> None:
     elif NAV.place == CODE_PLACE:
         files_view(wide)
     else:
-        about_page()
+        about_page(wide)
 
 
 def shows_frame_time() -> bool:
