@@ -895,12 +895,23 @@ DEEPEST = 300  # the deepest zoom, in decades: a double holds numbers down to 1e
 GAUGE_DECADES = 60  # the gauge's last decade: deeper pictures take minutes
 DOUBLE_ENDS = 13  # the decade where the engines in double precision start to be wrong
 MARGIN_EM = 0.6  # between the panels over the picture and its edges, in em
-BAR_MAX_EM = 58  # the player's bar, on a wide picture: centered, and at most this wide, in em
-BAR_BUTTON_EM = 2.1  # the bar's buttons, in em
-BAR_TAP_PX = 34.0  # and on a phone, a thumb's size at least, in pixels
-PLAY_SHARE = 1.25  # the play button, round: this many times as large as the others
+BAR_MAX_EM = 46  # the player's bar, on a wide picture: centered, and at most this wide, in em
+BAR_ROW_EM = 2.6  # the height of its row of buttons, in em: the play disc's diameter
+BAR_BUTTON_EM = 2.3  # its other buttons, in em
+BAR_TAP_PX = 34.0  # on a phone, the buttons are a thumb's size, in pixels
+PLAY_TAP_PX = 40.0  # and the play disc
+BAR_GAP_PX = 4.0  # and the gap between two buttons
+BAR_ALPHA = 0.8  # the bar's ground: this opaque. The picture shows through it.
+LINE_EM = 0.28  # the tour's progress line: its thickness, in em
+TICK_EM = 0.7  # a tick's height, in em
+KNOB_EM = 1.0  # the knob's diameter, in em
+ICON_NUDGE_EM = 0.1  # Font Awesome's glyphs sit this high in a frame: they are drawn this much lower
 GAUGE_EM = 5.2  # the width kept for the gauge, along the right edge of a wide picture, in em
-SUBTITLE_LINES = 2  # on a phone, a view's story shows this many lines, then "more"
+SUBTITLES_EM = 54  # the subtitles' panel: at most this wide, in em
+SUBTITLES_ALPHA = 0.74  # its ground: this opaque
+TITLE_FONT, STORY_FONT = 1.28, 1.14  # a view's name and its story, in multiples of the text's size
+TITLE_FONT_PHONE, STORY_FONT_PHONE = 1.07, 1.0  # and on a phone
+SUBTITLE_LINES = 3  # on a phone, a view's story shows this many lines, then "more"
 SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
 HELP_EM = 26  # the help card's width, in em
@@ -1251,6 +1262,7 @@ def depth_text(width: float) -> str:
 THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#27292d",
                 "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
 ACCENT = imgui.ImVec4(0.247, 0.478, 0.839, 1.0)  # the tour's progress, the depth on the gauge
+PANEL_ALPHA = 0.82  # the panels over the picture: their ground, this opaque
 
 
 def hex_color(color: str) -> imgui.ImVec4:
@@ -1269,12 +1281,13 @@ def tuned_theme() -> None:
         style.set_color_(getattr(imgui.Col_, name), hex_color(color))
 
 
-def begin_over_picture(name: str, pos: imgui.ImVec2, size: imgui.ImVec2 | None = None) -> None:
+def begin_over_picture(name: str, pos: imgui.ImVec2, size: imgui.ImVec2 | None = None,
+                       alpha: float = PANEL_ALPHA) -> None:
     """A semi-transparent panel at a fixed place over the picture (no size: as large as its content; a size with no
     height: as tall as its content). To be closed with end_over_picture(), which returns its size."""
     background = imgui.get_style_color_vec4(imgui.Col_.window_bg)
     imgui.set_cursor_screen_pos(pos)
-    imgui.push_style_color(imgui.Col_.child_bg, imgui.ImVec4(background.x, background.y, background.z, 0.82))
+    imgui.push_style_color(imgui.Col_.child_bg, imgui.ImVec4(background.x, background.y, background.z, alpha))
     fit = 0
     if size is None:
         fit = imgui.ChildFlags_.auto_resize_x | imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_auto_resize
@@ -1290,11 +1303,15 @@ def end_over_picture() -> imgui.ImVec2:
 
 
 def popup_button(label: str, popup: str, size: imgui.ImVec2 | None = None) -> bool:
-    """A button that opens a popup, or closes it. A press outside an open popup closes it before the button sees
+    """A button that opens a popup, or closes it. Returns True when it opened the popup."""
+    return toggle_popup(imgui.button(label, size or imgui.ImVec2(0, 0)), popup)
+
+
+def toggle_popup(clicked: bool, popup: str) -> bool:
+    """After a button: its click opens the popup. A press outside an open popup closes it before the button sees
     the click: the button then leaves it closed. Returns True when it opened the popup."""
     state = STATE
     assert state is not None
-    clicked = imgui.button(label, size or imgui.ImVec2(0, 0))
     if imgui.is_item_activated():
         frames_since_open = imgui.get_frame_count() - state.popup_seen_at.get(popup, -1000)
         state.press_closed_popup[popup] = frames_since_open <= POPUP_CLOSE_FRAMES
@@ -1554,7 +1571,7 @@ def steps_line(name: str, views: list[Zoom], width: float) -> None:
     the mouse over it names that view."""
     state = STATE
     assert state is not None
-    top_left, height, knob = imgui.get_cursor_screen_pos(), em_size(1.3), em_size(0.42)
+    top_left, height, knob = imgui.get_cursor_screen_pos(), em_size(1.2), em_size(KNOB_EM) / 2
     x0, x1, y = top_left.x + knob, top_left.x + width - knob, top_left.y + height / 2
     clicked = imgui.invisible_button("##steps", (width, height))
     nearest = min(max(round((imgui.get_io().mouse_pos.x - x0) / (x1 - x0) * (len(views) - 1)), 0), len(views) - 1)
@@ -1563,41 +1580,102 @@ def steps_line(name: str, views: list[Zoom], width: float) -> None:
     if clicked:
         width_there, max_iter, _short, _story, point = views[nearest]
         state.go_to((*point, width_there), max_iter, name, stop=nearest)
-    draw_list, thickness = imgui.get_window_draw_list(), em_size(0.2)
+    draw_list, thickness, tick = imgui.get_window_draw_list(), em_size(LINE_EM), em_size(TICK_EM) / 2
     at = x0 + (x1 - x0) * tour_position(views) / (len(views) - 1)
-    draw_list.add_line((x0, y), (x1, y), imgui.IM_COL32(255, 255, 255, 70), thickness)
-    draw_list.add_line((x0, y), (at, y), imgui.get_color_u32(ACCENT), thickness)
+    draw_list.add_rect_filled((x0, y - thickness / 2), (x1, y + thickness / 2), imgui.IM_COL32(255, 255, 255, 72),
+                              thickness / 2)
+    draw_list.add_rect_filled((x0, y - thickness / 2), (at, y + thickness / 2), imgui.get_color_u32(ACCENT),
+                              thickness / 2)
     for i in range(len(views)):
         x = x0 + (x1 - x0) * i / (len(views) - 1)
-        draw_list.add_line((x, y - em_size(0.3)), (x, y + em_size(0.3)), imgui.IM_COL32(255, 255, 255, 200), 1.5)
+        draw_list.add_rect_filled((x - 1, y - tick), (x + 1, y + tick), imgui.IM_COL32(255, 255, 255, 205))
     draw_list.add_circle_filled((at, y), knob, imgui.IM_COL32(255, 255, 255, 255))
 
 
+def lit_frame() -> None:
+    """The last button's frame, in the accent while the mouse is over it"""
+    if imgui.is_item_hovered():
+        imgui.get_window_draw_list().add_rect(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
+                                              imgui.get_color_u32(ACCENT), imgui.get_style().frame_rounding)
+
+
+def icon_button(str_id: str, size: imgui.ImVec2, glyph: str, label: str = "") -> bool:
+    """A button of the bar: a glyph centered on it, then a label. Font Awesome's glyphs sit high in a frame: the
+    glyph is drawn a little lower."""
+    clicked = imgui.button(f"##{str_id}", size)
+    lit_frame()
+    low = imgui.get_item_rect_min()
+    glyph_width = imgui.calc_text_size(glyph + ("  " if label else "")).x
+    content = imgui.ImVec2(glyph_width + imgui.calc_text_size(label).x, imgui.get_font_size())
+    at = low + (size - content) * 0.5
+    draw_list, ink = imgui.get_window_draw_list(), imgui.get_color_u32(imgui.Col_.text)
+    draw_list.add_text(at + imgui.ImVec2(0, em_size(ICON_NUDGE_EM)), ink, glyph)
+    if label:
+        draw_list.add_text(at + imgui.ImVec2(glyph_width, 0), ink, label)
+    return clicked
+
+
+def transport_button(str_id: str, side: float, forward: bool) -> bool:
+    """Previous or next, as a video player's: a triangle against a bar, drawn on the button"""
+    clicked = imgui.button(f"##{str_id}", (side, side))
+    lit_frame()
+    center = (imgui.get_item_rect_min() + imgui.get_item_rect_max()) * 0.5
+    half, sign, ink = em_size(0.3), 1 if forward else -1, imgui.get_color_u32(imgui.Col_.text)
+    draw_list = imgui.get_window_draw_list()
+    tip, back = center.x + sign * half * 0.55, center.x - sign * half
+    draw_list.add_triangle_filled((tip, center.y), (back, center.y - half), (back, center.y + half), ink)
+    bar_x = tip + sign * half * 0.15
+    draw_list.add_rect_filled((min(bar_x, bar_x + sign * half * 0.35), center.y - half),
+                              (max(bar_x, bar_x + sign * half * 0.35), center.y + half), ink)
+    return clicked
+
+
 def play_button(diameter: float, playing: bool) -> bool:
-    """The play button of a video player: round and white, play or pause"""
+    """The play button of a video player: a white disc, with play or pause drawn on it"""
     imgui.push_style_var(imgui.StyleVar_.frame_rounding, diameter / 2)
     imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(1, 1, 1, 1))
     imgui.push_style_color(imgui.Col_.button_hovered, imgui.ImVec4(0.85, 0.88, 0.95, 1))
     imgui.push_style_color(imgui.Col_.button_active, imgui.ImVec4(0.7, 0.75, 0.85, 1))
-    imgui.push_style_color(imgui.Col_.text, imgui.ImVec4(0.08, 0.08, 0.1, 1))
-    icon = icons_fontawesome_6.ICON_FA_PAUSE if playing else icons_fontawesome_6.ICON_FA_PLAY
-    clicked = imgui.button(f"{icon}##play", (diameter, diameter))
-    imgui.pop_style_color(4)
+    clicked = imgui.button("##play", (diameter, diameter))
+    imgui.pop_style_color(3)
     imgui.pop_style_var()
+    center = (imgui.get_item_rect_min() + imgui.get_item_rect_max()) * 0.5
+    draw_list, half, ink = imgui.get_window_draw_list(), diameter * 0.2, imgui.IM_COL32(20, 20, 26, 255)
+    if playing:  # two bars
+        for x in (center.x - half * 0.6, center.x + half * 0.25):
+            draw_list.add_rect_filled((x, center.y - half), (x + half * 0.35, center.y + half), ink, 1)
+    else:  # a triangle, a little right of the center: it looks centered
+        left = center.x - half * 0.7
+        draw_list.add_triangle_filled((left, center.y - half), (left, center.y + half), (center.x + half, center.y),
+                                      ink)
+    return clicked
+
+
+def help_button(side: float) -> bool:
+    """A circled question mark, as the book's and the gear's icons"""
+    clicked = imgui.button("##help", (side, side))
+    lit_frame()
+    center = (imgui.get_item_rect_min() + imgui.get_item_rect_max()) * 0.5
+    draw_list, ink, radius = imgui.get_window_draw_list(), imgui.get_color_u32(imgui.Col_.text), em_size(0.5)
+    draw_list.add_circle(center, radius, ink, 0, max(em_size(0.1), 1.5))
+    size = imgui.calc_text_size("?")
+    draw_list.add_text(center - size * 0.5, ink, "?")
     return clicked
 
 
 def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[float, float, float]:
-    """At the bottom, as a video player. In a tour: the steps' line, then back, previous, play, next and the step.
-    Then the place (a menu; on a phone, the chip at the top left), the zoom, the help, the explanations, and
-    Advanced. Returns the bar's left, right and top."""
+    """At the bottom, as a video player, on one row where every item is centered. In a tour: the steps' line, then
+    back, previous, play, next and the step. Then the place (a menu; on a phone, the chip at the top left), the
+    zoom, the help, the explanations, and Advanced. Returns the bar's left, right and top."""
     state = STATE
     assert state is not None
-    margin = 0.0 if narrow else em_size(MARGIN_EM)
-    width = float(w) if narrow else min(em_size(BAR_MAX_EM), w - 2 * (em_size(GAUGE_EM) + margin))
+    margin = em_size(MARGIN_EM)
+    width = w - 2 * margin if narrow else min(em_size(BAR_MAX_EM), w - 2 * (em_size(GAUGE_EM) + margin))
     left, top = top_left.x + (w - width) / 2, top_left.y + h - margin - state.bar_height
-    begin_over_picture("##bar", imgui.ImVec2(left, top), imgui.ImVec2(width, state.bar_height))
-    padding, spacing = imgui.get_style().window_padding, imgui.get_style().item_spacing.x
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.55))
+    begin_over_picture("##bar", imgui.ImVec2(left, top), imgui.ImVec2(width, state.bar_height), BAR_ALPHA)
+    imgui.pop_style_var()
+    padding = imgui.get_style().window_padding
     job = state.all_pixels
     if job is not None:  # "All the pixels" computes: its progress along the bar's top, as a video that loads
         hello_imgui.set_item_is_live()  # the computation goes on at each frame: no idling meanwhile
@@ -1606,30 +1684,42 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
     tour = tour_now()
     if tour is not None:
         steps_line(tour[0], tour[1], width - 2 * padding.x)
-    side = max(em_size(BAR_BUTTON_EM), BAR_TAP_PX if narrow else 0.0)
-    row_y, row_height = imgui.get_cursor_pos_y(), side * PLAY_SHARE
 
-    def centered(height: float) -> None:  # the next item, centered on the row
+    # The row: buttons of one height, the play disc as tall as the row, the texts centered on it
+    side = BAR_TAP_PX if narrow else em_size(BAR_BUTTON_EM)
+    row_height = PLAY_TAP_PX if narrow else em_size(BAR_ROW_EM)
+    row_y = imgui.get_cursor_pos_y()
+    spacing = BAR_GAP_PX if narrow else imgui.get_style().item_spacing.x
+    imgui.push_style_var(imgui.StyleVar_.frame_rounding, em_size(0.45))
+    imgui.push_style_var(imgui.StyleVar_.frame_padding, (imgui.get_style().frame_padding.x,
+                                                         (side - imgui.get_font_size()) / 2))
+    imgui.push_style_var(imgui.StyleVar_.item_spacing, (spacing, imgui.get_style().item_spacing.y))
+    imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(1, 1, 1, 0.07))
+    imgui.push_style_color(imgui.Col_.button_hovered, imgui.ImVec4(1, 1, 1, 0.13))
+    imgui.push_style_color(imgui.Col_.button_active, imgui.ImVec4(1, 1, 1, 0.2))
+
+    def on_row(height: float = side) -> None:  # the next item, centered on the row
         imgui.set_cursor_pos_y(row_y + (row_height - height) / 2)
 
     typing = imgui.get_io().want_text_input  # in a text field, the keys type
-    centered(side)
+    on_row()
     imgui.begin_disabled(not state.history)
     back_key = not typing and (imgui.is_key_pressed(imgui.Key.backspace, False) or imgui.is_mouse_clicked(3))
-    if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_LEFT, (side, side)) or (back_key and state.history):
+    if icon_button("back", imgui.ImVec2(side, side), icons_fontawesome_6.ICON_FA_ARROW_LEFT) or \
+            (back_key and state.history):
         state.back()
     imgui.end_disabled()
     imgui.set_item_tooltip("Back to the previous view (Backspace, or the mouse's back button)")
     if tour is not None:
         views = tour[1]
         imgui.same_line()
-        centered(side)
-        if imgui.button(icons_fontawesome_6.ICON_FA_BACKWARD_STEP, (side, side)) or \
+        on_row()
+        if transport_button("previous", side, forward=False) or \
                 (not typing and imgui.is_key_pressed(imgui.Key.left_arrow, False)):
             state.step(-1)
         imgui.set_item_tooltip("Previous view (the left arrow key)")
         imgui.same_line()
-        centered(row_height)
+        on_row(row_height)
         if play_button(row_height, state.playing):
             if state.playing:
                 state.pause()
@@ -1637,18 +1727,20 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
                 state.play(views)
         imgui.set_item_tooltip("Pause" if state.playing else "Play the tour")
         imgui.same_line()
-        centered(side)
-        if imgui.button(icons_fontawesome_6.ICON_FA_FORWARD_STEP, (side, side)) or \
+        on_row()
+        if transport_button("next", side, forward=True) or \
                 (not typing and imgui.is_key_pressed(imgui.Key.right_arrow, False)):
             state.next_view(views)
         imgui.set_item_tooltip("Next view (the right arrow key)")
-        imgui.same_line()
-        centered(imgui.get_text_line_height())
-        imgui.text(f"{state.stop + 1} / {len(views)}" if state.stop is not None else f"{len(views)} views")
+        if not narrow:  # on a phone, the step is in the chip at the top left
+            imgui.same_line()
+            on_row()
+            imgui.align_text_to_frame_padding()
+            imgui.text(f"{state.stop + 1} / {len(views)}" if state.stop is not None else f"{len(views)} views")
     place = where_we_are()
     if not narrow:
         imgui.same_line()
-        centered(imgui.get_frame_height())
+        on_row()
         menu_button(place, "places")
         places_menu("places", place)
     if imgui.get_time() - state.paste_failed_at < 3:
@@ -1656,49 +1748,47 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
 
     # At the right end: the zoom, the help, the explanations, Advanced. What does not fit is left out, or shorter.
     zoom = f"zoom {depth_text(state.width)}"
-    frame_x = 2 * imgui.get_style().frame_padding.x
     gear = icons_fontawesome_6.ICON_FA_GEAR
-    advanced = f"{gear}  Advanced"
+    advanced_width = imgui.calc_text_size(f"{gear}  Advanced").x + 2 * imgui.get_style().frame_padding.x
     imgui.same_line()
     free = width - padding.x - imgui.get_cursor_pos_x()
-    show_zoom, show_book = not narrow, not narrow
-    if narrow or imgui.calc_text_size(advanced).x + frame_x + 2 * side + imgui.calc_text_size(zoom).x \
-            + 4 * spacing > free:
-        show_zoom = False
-        if narrow or imgui.calc_text_size(advanced).x + frame_x + 2 * side + 3 * spacing > free:
-            advanced = gear
-    advanced_width = side if advanced == gear else imgui.calc_text_size(advanced).x + frame_x
-    right_items = (imgui.calc_text_size(zoom).x + spacing if show_zoom else 0) + side + spacing \
-        + (side + spacing if show_book else 0) + advanced_width
+    show_zoom = not narrow and advanced_width + 2 * side + imgui.calc_text_size(zoom).x + 4 * spacing <= free
+    if narrow or advanced_width + 2 * side + 3 * spacing > free:
+        advanced_width = side  # the gear alone
+    right_items = (imgui.calc_text_size(zoom).x + spacing if show_zoom else 0) + 2 * (side + spacing) + advanced_width
     imgui.set_cursor_pos_x(max(width - padding.x - right_items, imgui.get_cursor_pos_x()))
     if show_zoom:
-        centered(imgui.get_text_line_height())
+        on_row()
+        imgui.align_text_to_frame_padding()
         imgui.text_disabled(zoom)
         imgui.set_item_tooltip(zoom_in_words(state.width))
         imgui.same_line()
-    centered(side)
-    if popup_button("?", "help", imgui.ImVec2(side, side)):
-        state.advanced_open = False
-        if state.playing:
-            state.playing, state.help_resumes = False, True  # the tour waits while the help is open
+    on_row()
+    help_opened = toggle_popup(help_button(side), "help")
     imgui.set_item_tooltip("How to move around")
-    help_card(imgui.ImVec2(top_left.x + w / 2, top_left.y + h / 2), narrow, min(em_size(HELP_EM), w - 2 * margin))
-    if show_book:
-        imgui.same_line()
-        centered(side)
-        if imgui.button(icons_fontawesome_6.ICON_FA_BOOK_OPEN, (side, side)):
-            state.notes_open = not state.notes_open
-        imgui.set_item_tooltip("The explanations: the equation, how each strategy works, and its code")
     imgui.same_line()
-    centered(side)
+    on_row()
+    if icon_button("explanations", imgui.ImVec2(side, side), icons_fontawesome_6.ICON_FA_BOOK_OPEN):
+        state.notes_open = not state.notes_open
+    imgui.set_item_tooltip("The explanations: the equation, how each strategy works, and its code")
+    imgui.same_line()
+    on_row()
     lit = state.advanced_open  # the button stays lit while its panel is open
     if lit:
-        imgui.push_style_color(imgui.Col_.button, imgui.get_style_color_vec4(imgui.Col_.button_active))
-    if imgui.button(f"{advanced}###advanced", imgui.ImVec2(advanced_width, side)):
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(1, 1, 1, 0.2))
+    if icon_button("advanced", imgui.ImVec2(advanced_width, side), gear, "" if advanced_width == side else "Advanced"):
         state.advanced_open = not state.advanced_open
     if lit:
         imgui.pop_style_color()
     imgui.set_item_tooltip("The strategies, Split, the settings, and this view")
+    imgui.pop_style_color(3)
+    imgui.pop_style_var(3)
+
+    if help_opened:
+        state.advanced_open = False
+        if state.playing:
+            state.playing, state.help_resumes = False, True  # the tour waits while the help is open
+    help_card(imgui.ImVec2(top_left.x + w / 2, top_left.y + h / 2), narrow, min(em_size(HELP_EM), w - 2 * margin))
     state.bar_height = row_y + row_height + padding.y
     end_over_picture()
     return left, left + width, top
@@ -1729,9 +1819,10 @@ def wrapped_lines(text: str, width: float) -> list[str]:
     return greedy_lines(text, high)
 
 
-def subtitles(top_left: imgui.ImVec2, w: int, bar_width: float, bar_top: float, narrow: bool) -> None:
-    """Above the bar, as a film's subtitles: the view's name, and what to see there. They fade out when a journey
-    starts, and in once it arrived. On a phone, the story shows two lines, then "more" unfolds it."""
+def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> None:
+    """Above the bar, as a film's subtitles, in one rounded panel: the view's name, and what to see there. They fade
+    out when a journey starts, and in once it arrived. On a phone, the story shows three lines, then "more"
+    unfolds it."""
     state = STATE
     assert state is not None
     now = imgui.get_time()
@@ -1748,12 +1839,18 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_width: float, bar_top: float, 
     if alpha < 1:
         hello_imgui.set_item_is_live()  # a fade goes on by itself
     _width, _max_iter, short, story, _point = views[index]
-    margin, pad = em_size(MARGIN_EM), em_size(0.3)
-    width = min(w - 2 * margin, bar_width) - 2 * pad  # as wide as the bar
-    title_font = imgui.get_style().font_size_base * 1.15
-    imgui.push_font(None, title_font)
+    base = imgui.get_style().font_size_base
+    title_size, story_size = base * (TITLE_FONT_PHONE if narrow else TITLE_FONT), \
+        base * (STORY_FONT_PHONE if narrow else STORY_FONT)
+    bold = rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font
+    pad = imgui.ImVec2(em_size(0.75 if narrow else 1.1), em_size(0.45 if narrow else 0.55))
+    width = (w - 2 * em_size(MARGIN_EM) if narrow else min(w - 2 * em_size(MARGIN_EM), em_size(SUBTITLES_EM))) \
+        - 2 * pad.x
+    imgui.push_font(bold, title_size)
     titles = wrapped_lines(short, width)
+    title_widths = [imgui.calc_text_size(title).x for title in titles]
     imgui.pop_font()
+    imgui.push_font(None, story_size)
     lines = wrapped_lines(story, width)
     folded = narrow and len(lines) > SUBTITLE_LINES and state.subtitle_unfolded != index
     more = "  more"
@@ -1762,35 +1859,44 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_width: float, bar_top: float, 
         while lines[-1] and imgui.calc_text_size(lines[-1] + "…" + more).x > width:
             lines[-1] = lines[-1].rsplit(" ", 1)[0] if " " in lines[-1] else lines[-1][:-1]
         lines[-1] += "…"
-    draw_list, center_x = imgui.get_window_draw_list(), top_left.x + w / 2
-    line_height = imgui.get_text_line_height() + 2 * pad
-    y = bar_top - em_size(MARGIN_EM) - len(lines) * line_height - len(titles) * (title_font + 2 * pad)
-    ground, ink = imgui.IM_COL32(0, 0, 0, int(160 * alpha)), imgui.IM_COL32(255, 255, 255, int(255 * alpha))
-    for title in titles:
-        imgui.push_font(None, title_font)
-        size = imgui.calc_text_size(title)
-        x = center_x - size.x / 2  # the name, bigger
-        draw_list.add_rect_filled((x - pad, y), (x + size.x + pad, y + title_font + 2 * pad), ground, pad)
-        draw_list.add_text((x, y + pad), ink, title)
-        imgui.pop_font()
-        y += title_font + 2 * pad
-    for i, line in enumerate(lines):
-        last_folded = folded and i == len(lines) - 1
-        size = imgui.calc_text_size(line + (more if last_folded else ""))
-        x = center_x - size.x / 2
-        draw_list.add_rect_filled((x - pad, y), (x + size.x + pad, y + line_height), ground, pad)
-        draw_list.add_text((x, y + pad), ink, line)
-        if last_folded:  # "more": a button of its own, so that a tap on it unfolds the story
+    line_widths = [imgui.calc_text_size(line + (more if folded and i == len(lines) - 1 else "")).x
+                   for i, line in enumerate(lines)]
+    imgui.pop_font()
+    if not titles and not lines:
+        return
+    gap = em_size(0.15)  # between two lines
+    title_line, story_line = title_size * 1.15 + gap, story_size * 1.15 + gap
+    panel = imgui.ImVec2(max(title_widths + line_widths) + 2 * pad.x,
+                         len(titles) * title_line + len(lines) * story_line - gap + 2 * pad.y)
+    center_x = top_left.x + w / 2
+    y = bar_top - em_size(MARGIN_EM) - panel.y
+    draw_list = imgui.get_window_draw_list()
+    draw_list.add_rect_filled((center_x - panel.x / 2, y), (center_x + panel.x / 2, y + panel.y),
+                              imgui.IM_COL32(15, 18, 32, int(255 * SUBTITLES_ALPHA * alpha)), em_size(0.55))
+    y += pad.y
+    imgui.push_font(bold, title_size)
+    for title, title_width in zip(titles, title_widths, strict=True):
+        draw_list.add_text((center_x - title_width / 2, y), imgui.IM_COL32(255, 255, 255, int(255 * alpha)), title)
+        y += title_line
+    imgui.pop_font()
+    imgui.push_font(None, story_size)
+    ink = imgui.IM_COL32(225, 228, 234, int(255 * alpha))
+    for i, (line, line_width) in enumerate(zip(lines, line_widths, strict=True)):
+        x = center_x - line_width / 2
+        draw_list.add_text((x, y), ink, line)
+        if folded and i == len(lines) - 1:  # "more": a button of its own, so that a tap on it unfolds the story
             at = imgui.ImVec2(x + imgui.calc_text_size(line).x, y)
+            more_size = imgui.ImVec2(imgui.calc_text_size(more).x, story_line)
             imgui.set_cursor_screen_pos(at)
             imgui.push_style_var(imgui.StyleVar_.window_padding, (0, 0))
-            imgui.begin_child("##more", (imgui.calc_text_size(more).x + pad, line_height))
+            imgui.begin_child("##more", more_size)
             imgui.pop_style_var()
-            if imgui.invisible_button("##more", (imgui.calc_text_size(more).x + pad, line_height)):
+            if imgui.invisible_button("##more", more_size):
                 state.subtitle_unfolded = index
-            draw_list.add_text((at.x, y + pad), imgui.get_color_u32(ACCENT), more)
+            draw_list.add_text(at, imgui.get_color_u32(ACCENT), more)
             imgui.end_child()
-        y += line_height
+        y += story_line
+    imgui.pop_font()
 
 
 def tour_chip(top_left: imgui.ImVec2) -> float:
@@ -1935,9 +2041,6 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
     else:
         imgui.set_item_tooltip("This view as a line of text: its center, its width, its iterations.\n"
                                "\"Paste a location\", in the places' menu, travels there.")
-    if narrow:  # on a phone, the explanations open from here (and from the help)
-        if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  The explanations, and the code"):
-            state.notes_open, state.advanced_open = True, False
     state.advanced_size = end_over_picture()
 
 
@@ -2106,7 +2209,7 @@ def gui() -> None:
     margin = em_size(MARGIN_EM)
     bar_left, bar_right, bar_top = player_bar(top_left, w, h, narrow)
     advanced_panel(bar_left, bar_right, bar_top, narrow)
-    subtitles(top_left, w, bar_right - bar_left, bar_top, narrow)
+    subtitles(top_left, w, bar_top, narrow)
     top = top_left.y
     if narrow:
         top = tour_chip(top_left)
