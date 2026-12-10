@@ -14,6 +14,7 @@ from speed_shader import FRAGMENT_SHADER, VERTEX_SHADER, WEBGL_HEADER
 
 TILES = 8  # the timing draws up to TILES x TILES pictures side by side, into one large texture, then waits once
 BATCH_SECONDS = 0.02  # and as many of them as last this long, where the texture has room: the wait is small beside
+TIMING_MAX_BATCHES = 32  # and this many batches at most, whatever the clock says (a fast card needs about 16)
 
 
 class GpuPicture:
@@ -118,7 +119,7 @@ class GpuPicture:
         makes the next one twice as large."""
         self.draw(left, top, pixel_size, max_iter)  # the picture that the card shows
         start, drawn = time.perf_counter(), 0
-        while True:
+        for _ in range(TIMING_MAX_BATCHES):  # a count too: a clock that reads wrong must not hold the GPU
             batch_start = time.perf_counter()
             self.draw_pictures(self.timing_framebuffer, self.tiles, self.pictures, left, top, pixel_size, max_iter)
             drawn += self.pictures

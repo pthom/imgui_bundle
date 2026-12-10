@@ -239,6 +239,10 @@ GPU_TIMING_SECONDS = 0.1  # the GPU computes the picture again and again for thi
 #                           long enough for a browser's clock, which may tick every millisecond only
 GPU_WARM_UP_SECONDS = 2.0  # the GPU step computes this long before it times anything: an idle card is slow at first
 GPU_MAX_SECONDS = 5.0  # then it goes on while its time gets better, up to this long after its start
+# Limits in counts, whatever the clock says: a clock that reads wrong (Safari's Pyodide has misread fractional
+# numbers) must not hang the page, nor keep the GPU busy. A working clock ends everything well before them.
+SLICE_MAX_STEPS = 100  # a frame computes this many of a step's slices at most (rows, iterations, bands)
+STEP_MAX_RUNS = 200  # a step runs this many times at most, and the GPU warms up this many times at most
 CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
 NB_THREADS = os.cpu_count() or 4  # the threads of the last step
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
@@ -990,7 +994,8 @@ def python_sample(result: "Result", max_iter: int) -> Progress:
         seconds += time.perf_counter() - start  # the computation only, as for every step: not the frames between
         yield progress
         start = time.perf_counter()
-    Race.python_speed_so_far = float(result.iterations[SAMPLE_ROWS // 2::SAMPLE_ROWS].sum()) / seconds
+    if seconds > 0:  # a clock that reads wrong may give none
+        Race.python_speed_so_far = float(result.iterations[SAMPLE_ROWS // 2::SAMPLE_ROWS].sum()) / seconds
 
 
 STEPS = [  # from the slowest to the fastest
@@ -1072,6 +1077,7 @@ class Race:
         self.run_seconds = 0.0  # the time of this run, so far
         self.started: int | None = None  # the step whose first run has started
         self.step_start = 0.0  # when it started
+        self.warm_ups = 0  # the GPU step: its runs that warmed the card up, and did not count
         self.time_to_beat = 0.0  # the GPU step: its time at its last clear gain
         self.last_gain = 0.0  # the GPU step: when its time last got clearly better
 
@@ -1092,7 +1098,9 @@ class Race:
     def advance_sample(self, slice_end: float) -> None:
         """Python's sample, for one frame"""
         result = self.results[PYTHON]
-        while self.sample is not None and time.perf_counter() < slice_end:
+        for _ in range(SLICE_MAX_STEPS):
+            if self.sample is None or time.perf_counter() >= slice_end:
+                break
             progress = next(self.sample, None)
             if progress is None:
                 self.sample = None
@@ -1106,7 +1114,9 @@ class Race:
             self.advance_sample(slice_end)
             return
         filling: int | None = None  # a step in its first run: its picture shows it as it fills
-        while self.is_computing() and time.perf_counter() < slice_end:
+        for _ in range(SLICE_MAX_STEPS):
+            if not self.is_computing() or time.perf_counter() >= slice_end:
+                break
             i = self.waiting[0]
             step, result = STEPS[i], self.results[i]
             if step_lack(step) is not None:
@@ -1114,14 +1124,17 @@ class Race:
                 continue
             if self.run is None:
                 if self.started != i:
-                    self.started, self.step_start = i, time.perf_counter()
+                    self.started, self.step_start, self.warm_ups = i, time.perf_counter(), 0
                 self.run = step.compute(result.iterations, result.last_abs_z, self.max_iter(i))
                 self.run_seconds = 0.0
             start = time.perf_counter()
             progress = next(self.run, None)
             self.run_seconds += time.perf_counter() - start
             if progress is None:  # this run is done
-                self.finish(self.run_seconds if step.own_time is None else step.own_time())
+                seconds = self.run_seconds if step.own_time is None else step.own_time()
+                self.finish(seconds)
+                if seconds <= 0:  # a run that the clock did not see: it may read wrong, and the frame ends here
+                    break
                 continue
             result.progress = progress
             if step.on_gpu:  # its picture is there at once: its card tells how far its warm-up is
@@ -1143,10 +1156,11 @@ class Race:
         goes on while its time gets better."""
         i, now = self.waiting[0], time.perf_counter()
         result = self.results[i]
-        if STEPS[i].on_gpu and now - self.step_start < GPU_WARM_UP_SECONDS:
+        if STEPS[i].on_gpu and now - self.step_start < GPU_WARM_UP_SECONDS and self.warm_ups < STEP_MAX_RUNS:
             # A graphics card that was idle raises its clocks after a second or so of work: until then, its pictures
             # can take twice the time of the next ones. These first runs warm it up, and do not count.
             self.run = None
+            self.warm_ups += 1
             return
         if result.best is None:
             self.picture(i)  # the picture is the first run's: the next ones only time it
@@ -1166,7 +1180,7 @@ class Race:
             # time of the next ones. Plain Python is interpreted: once is enough when it is long.
             ran_enough = i == PYTHON or result.runs >= 2
             is_done = ran_enough and now - self.step_start > REPEAT_SECONDS
-        if is_done:
+        if is_done or result.runs >= STEP_MAX_RUNS:
             self.waiting.pop(0)
 
     def speed(self, i: int) -> float | None:
