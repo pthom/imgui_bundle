@@ -42,8 +42,10 @@ r"""::md Manual
 * **Split**: a second strategy draws the right part of the picture. Drag the divider; each side has its own menu at
   its top.
 * **The settings**: the iterations, and the colors.
-* **Add to my places**: this view, in a file beside the demo. **Copy its location**: this view as a line of text,
-  that "Paste a location" travels to.
+* **Add to my places** opens "Build a tour": a tour's name (a new one, or one of yours), then, view after view, a
+  name and what to see there. Your tours are in the places menu, under "My tours". They are saved beside the demo
+  on the desktop, and in the browser on the web.
+* **Copy its location**: this view as a line of text, that "Paste a location" travels to.
 
 **The strategies**
 * Every strategy gets the same time for a picture: 0.3 s, and much less while the view moves.
@@ -464,117 +466,43 @@ BUILT_IN_PLACES = [
 ]
 
 
-# Trips by Pascal Thomet, made with the card's bookmark button: views in the format of my_places.json
-BUILT_IN_VIEWS: list[dict[str, Any]] = [
-    {"name": "The Fibonacci bulbs", "width": 0.6, "iterations": 500, "re": "-0.30", "im": "0.60",
-     "short": "The Fibonacci bulbs",
-     "sentence": "The bulb with 3 spokes has period 3. Between two bulbs sits a bulb whose period is their sum: 2, 3, "
-                 "5, 8, 13..."},
-    {"name": "The Fibonacci bulbs", "width": 0.4, "iterations": 500, "re": "-0.11", "im": "0.80",
-     "short": "The 1/3 bulb", "sentence": "The 1/3 bulb, and its antenna with 3 spokes."},
-    {"name": "Needle Deep Dive", "width": 3.4, "iterations": 300,
-     "re": "-0.60000000",
-     "im": "0.00000000",
-     "short": "The whole",
-     "sentence": "This tour starts from the whole set, then zooms on the left end of the needle."},
-    {"name": "Needle Deep Dive", "width": 9.371630623154783e-09, "iterations": 300,
-     "re": "-1.9999858810619333",
-     "im": "-0.0000000001894534",
-     "short": "A mini Mandelbrot",
-     "sentence": "A mini Mandelbrot appears on the far left edge of the needle."},
-    {"name": "Needle Deep Dive", "width": 2.6032307286541063e-10, "iterations": 300,
-     "re": "-1.99998588119244568",
-     "im": "-0.00000000000122789",
-     "short": "An amoeba around the mini Mandelbrot",
-     "sentence": "When zooming, the mini Mandelbrot morphs into an amoeba."},
-    {"name": "Needle Deep Dive", "width": 1.8776137166035917e-17, "iterations": 2277,
-     "re": "-1.999985881240652195615686",
-     "im": "0.000000000000432227361740",
-     "short": "Neurons and dendrites",
-     "sentence": "When we keep zooming, neuron-like structures appear."},
-    {"name": "Needle Deep Dive", "width": 3.1293561943393195e-18, "iterations": 2277,
-     "re": "-1.9999858812406521929502505",
-     "im": "0.0000000000004322277392028",
-     "short": "The amoeba spikes",
-     "sentence": "Lifelike spikes around what looks like the tail of an amoeba."},
-    {"name": "Needle Deep Dive", "width": 8.042892975399273e-31, "iterations": 5122,
-     "re": "-1.99998588124065219219346279015941288390",
-     "im": "0.00000000000043222799302968800564580248",
-     "short": "The burning eye",
-     "sentence": "At 4x10^30 zoom, an eye appears."},
-    {"name": "Needle Deep Dive", "width": 2.2341369376109095e-32, "iterations": 7683,
-     "re": "-1.999985881240652192193462790159410354691",
-     "im": "0.000000000000432227993029688005649686627",
-     "short": "The pupil: a mini Mandelbrot",
-     "sentence": "Inside the pupil, the set again: the tour could start over from here."},
-    {"name": "The Sun King", "width": 5.12860613056932e-07, "iterations": 2000,
-     "re": "-0.74522928058969",
-     "im": "0.11270944083319",
-     "short": "The chameleon parade",
-     "sentence": "Chameleons appear, their tails curled into spirals."},
-    {"name": "The Sun King", "width": 1.4246128140470333e-08, "iterations": 2000,
-     "re": "-0.745229291360684",
-     "im": "0.112709494227371",
-     "short": "The chameleon's tapestry",
-     "sentence": "Fireworks in a chameleon's eye, woven like an ancient tapestry."},
-    {"name": "The Sun King", "width": 3.053439673454718e-13, "iterations": 4500,
-     "re": "-0.74522929143709509328",
-     "im": "0.11270949473803368298",
-     "short": "The golden wave",
-     "sentence": "A breaking wave, like Hokusai's Great Wave. It is a spiral again, like the one we started from."},
-    {"name": "The Sun King", "width": 2.2724238658972766e-19, "iterations": 6750,
-     "re": "-0.74522929143718330264307401",
-     "im": "0.11270949473799756675244593",
-     "short": "The cosmic waltz",
-     "sentence": "Two galaxies appear, dancing, with bright cores and interwoven spiral arms."},
-    {"name": "The Sun King", "width": 1.9079184336612477e-24, "iterations": 10125,
-     "re": "-0.7452292914371833026479430043569",
-     "im": "0.1127094947379975667489267029874",
-     "short": "The fabric of galaxies",
-     "sentence": "A whole galaxy cluster: four large glowing cores around smaller ones, and a delicate double "
-                 "spiral at the center. Their number doubles as we go."},
-    {"name": "The Sun King", "width": 4.52247340694124e-27, "iterations": 15187,
-     "re": "-0.7452292914371833026479430023859939",
-     "im": "0.1127094947379975667489267183438913",
-     "short": "At the heart of the galaxies",
-     "sentence": "A labyrinth of eight galaxies, hiding a miniature Mandelbrot at its heart."},
-    {"name": "The Sun King", "width": 1.2562426130392333e-28, "iterations": 15187,
-     "re": "-0.74522929143718330264794300241443713",
-     "im": "0.11270949473799756674892671834947836",
-     "short": "The king and his court",
-     "sentence": "A mini Mandelbrot crowned with golden rays, surrounded by its court of galaxies."},
-    {"name": "Elephant valley", "width": 0.0007502998990046598, "iterations": 2000,
-     "re": "0.27493485230",
-     "im": "0.00619910634",
-     "short": "Playful elephants",
-     "sentence": "Elephants walk in a line along the right side of the set, trunks curled up."},
-    {"name": "Elephant valley", "width": 8.651031794249195e-07, "iterations": 2000,
-     "re": "0.27490961665873",
-     "im": "0.00627086059034",
-     "short": "A vulture",
-     "sentence": "A vulture's head, facing right: a spiral for its eye, a hooked beak below it, and a long bare neck."},
-    {"name": "Elephant valley", "width": 1.5510735245575236e-11, "iterations": 2000,
-     "re": "0.274909745695731252",
-     "im": "0.006270935898013176",
-     "short": "A queue of blue goats",
-     "sentence": "Blue goats wait in a long queue that winds into the center of a spiral."},
-    {"name": "Elephant valley", "width": 1.5391152149831903e-18, "iterations": 2000,
-     "re": "0.2749097456961807107890920",
-     "im": "0.0062709358989466025573247",
-     "short": "The eternal staircase",
-     "sentence": "A spiral staircase seen from above: its steps wind down forever."},
-    {"name": "Elephant valley", "width": 1.979314857118276e-22, "iterations": 2000,
-     "re": "0.27490974569618071077444993133",
-     "im": "0.00627093589894660255562656416",
-     "short": "The elephants again",
-     "sentence": "The elephants come back, 10^18 times smaller, and a goat has joined them."},
-]
+# The tours made with "Build a tour" (by Pascal Thomet): views in the format of my_places.json. promote_places.py
+# moves a tour of my places into this file.
+TOURS_FILE = HERE / "tours.json"
+BUILT_IN_VIEWS: list[dict[str, Any]] = json.loads(TOURS_FILE.read_text(encoding="utf-8"))
 
-# My places: the views added with the card's bookmark button, kept in a file beside this one (git ignores it)
+# My places: the views added with "Build a tour". On the desktop, in a file beside this one (git ignores it); in a
+# browser, in its local storage (a lasting pref of hello_imgui), since the page's files are lost at a reload.
 MY_PLACES_FILE = HERE / "my_places.json"
-MY_VIEWS: list[dict[str, Any]] = []  # the file's content: a name, a point, a width, iterations, two texts
+MY_PLACES_PREF = "my_places"
+MY_VIEWS: list[dict[str, Any]] = []  # a name, a point, a width, iterations, two texts, for each view
 Zoom = tuple[float, int, str, str, tuple[str, str]]  # a width, iterations, a short name, what to see, its point
 PLACES: list[tuple[str, tuple[str, str], list[Zoom]]] = []  # the built-in places and mine, see load_places()
+
+
+def read_my_views() -> list[dict[str, Any]]:
+    """My places, as saved by save_my_views()"""
+    try:
+        if IN_BROWSER:  # the lasting prefs exist once the app runs: load_places() runs again at the first frame
+            text = hello_imgui.load_lasting_pref(MY_PLACES_PREF) if imgui.get_current_context() else ""
+        else:
+            text = MY_PLACES_FILE.read_text(encoding="utf-8") if MY_PLACES_FILE.exists() else ""
+        return json.loads(text) if text else []
+    except Exception:  # noqa: BLE001  # nothing readable: no places of mine
+        return []
+
+
+def save_my_views(views: list[dict[str, Any]]) -> None:
+    text = json.dumps(views, indent=1, ensure_ascii=False) + "\n"
+    if IN_BROWSER:
+        hello_imgui.save_lasting_pref(MY_PLACES_PREF, text)
+    else:
+        MY_PLACES_FILE.write_text(text, encoding="utf-8")
+
+
+def my_places_where() -> str:
+    """Where my places are kept, for the card"""
+    return "Saved in this browser" if IN_BROWSER else f"Saved in {MY_PLACES_FILE}"
 
 
 def load_places() -> None:
@@ -583,7 +511,7 @@ def load_places() -> None:
     whole_center = (WHOLE_SET[0], WHOLE_SET[1])
     places = {name: (point, [(*zoom, whole_center if zoom[0] >= WHOLE_SET[2] else point) for zoom in zooms])
               for name, point, zooms in BUILT_IN_PLACES}
-    MY_VIEWS[:] = json.loads(MY_PLACES_FILE.read_text()) if MY_PLACES_FILE.exists() else []
+    MY_VIEWS[:] = read_my_views()
     for view in (*BUILT_IN_VIEWS, *MY_VIEWS):
         point = (view["re"], view["im"])
         zooms = places.setdefault(view["name"], (point, []))[1]
@@ -725,7 +653,10 @@ class State:
         self.cancelled: tuple[Any, int] | None = None  # the picture and the side of the last cancel
         self.gesture_at = -1e9  # the time of the last move of the view by hand
         self.copied_at, self.paste_failed_at = -1e9, -1e9  # the times of the last copy, and of a paste not understood
-        self.new_view = ["", "", ""]  # the texts typed for a view to add: its place, its short name, a sentence
+        self.new_view = ["", "", ""]  # the texts typed for a view to add: its tour, its short name, what to see
+        self.tour_card_open = False  # "Build a tour"
+        self.tour_card_folded = False  # on a phone: folded to one line, while the view moves and after an add
+        self.last_added: tuple[str, float] | None = None  # the tour and the width of the last view added
         self.costs: dict[str, dict[int, float]] = {}  # for each engine, at this view: the seconds its pictures took,
         # by their number of pixels. Two sizes tell the fixed part of a picture's time from the part per pixel.
         self.moved_at = 0.0  # when the view last changed
@@ -813,7 +744,7 @@ class State:
         digits = max(6, int(-math.log10(self.width)) + 8)  # enough to find the view again
         MY_VIEWS.append({"name": name, "re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}",
                          "width": self.width, "iterations": self.max_iter, "short": short, "sentence": sentence})
-        MY_PLACES_FILE.write_text(json.dumps(MY_VIEWS, indent=1) + "\n")
+        save_my_views(MY_VIEWS)
         load_places()
         self.place = name
 
@@ -839,8 +770,7 @@ class State:
         return True
 
     def remove_view(self, name: str, width: float) -> None:
-        kept = [view for view in MY_VIEWS if (view["name"], view["width"]) != (name, width)]
-        MY_PLACES_FILE.write_text(json.dumps(kept, indent=1) + "\n")
+        save_my_views([view for view in MY_VIEWS if (view["name"], view["width"]) != (name, width)])
         load_places()
 
     def gesture(self) -> None:
@@ -851,6 +781,7 @@ class State:
             self.remember()
         self.gesture_at = now
         self.stop, self.playing, self.dive = None, False, None  # by hand: no caption, and the trip stops
+        self.tour_card_folded = True  # on a phone, "Build a tour" folds while the view moves
 
     def remember(self) -> None:
         self.history.append((self.center_re, self.center_im, self.width, self.max_iter))
@@ -976,6 +907,9 @@ SUBTITLE_LINES = 3  # on a phone, a view's story shows this many lines, then "mo
 SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
 HELP_EM = 26  # the help card's width, in em
+TOUR_CARD_EM = 22  # "Build a tour", on a wide picture: this wide, in em
+TOUR_CARD_LINES = 2  # its "What to see there": this many lines (it becomes the view's subtitle)
+TOUR_CARD_ALPHA = 0.94  # its ground: nearly opaque, since its fields are read over the picture
 FACTS_EM = 44  # the facts page's column, at most, in em: about 90 characters
 FACT_PICTURE_EM = 13  # a fact's picture beside its text, in em. On a narrow column: above it, as wide as the card.
 FACT_PICTURE_BESIDE_EM = 32  # the column's width from which the pictures go beside the texts, in em
@@ -1547,60 +1481,99 @@ def where_we_are() -> str:
     return in_view[0] if in_view else "Uncharted waters"
 
 
-def add_view_popup(narrow: bool) -> None:
-    """Three texts, and the current view joins my places. On a phone, each label above its field, as wide as the
-    screen."""
+def my_tours() -> list[str]:
+    """The tours of my places that are not built in: their names, in the order they were made"""
+    built_in = {name for name, _point, _zooms in BUILT_IN_PLACES} | {view["name"] for view in BUILT_IN_VIEWS}
+    return list(dict.fromkeys(view["name"] for view in MY_VIEWS if view["name"] not in built_in))
+
+
+def accent_button(label: str) -> bool:
+    """A button in the accent color, with white text"""
+    for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
+        imgui.push_style_color(col, ACCENT)
+    imgui.push_style_color(imgui.Col_.text, imgui.ImVec4(1, 1, 1, 1))
+    clicked = imgui.button(label)
+    imgui.pop_style_color(4)
+    return clicked
+
+
+def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool) -> float:
+    """"Build a tour", docked at the top left (a phone: at the top, folded to one line while the view moves): the
+    tour (a new name makes a new one), the view's name and what to see there, Add, and the tour's views. It stays
+    open between adds: x or Escape closes it. Returns its bottom."""
     state = STATE
     assert state is not None
-    viewport, margin = imgui.get_main_viewport(), em_size(MARGIN_EM)
-    screen = viewport.work_size.x - 2 * margin
-    above_button = imgui.get_item_rect_min()
-    if narrow:  # the screen's width, from its margin
-        imgui.set_next_window_size_constraints((screen, 0), (screen, imgui.FLT_MAX))
-        above_button.x = viewport.work_pos.x + margin
-    imgui.set_next_window_pos(above_button, imgui.Cond_.always, (0, 1))
-    if not imgui.begin_popup("add view"):
-        return
-    imgui.text_wrapped(f"Add this view to my places (zoom {zoom_number(state.width)})")
-    labels = ["Place", "Name of this view", "What to see there"]
-    hints = ["An existing place: one more of its zooms. A new name: a new place.", "A few words, for the menu.", ""]
-    field = screen - 2 * imgui.get_style().window_padding.x  # a field's width on a phone
-    for i, (label, hint) in enumerate(zip(labels, hints, strict=True)):
-        if narrow:
-            imgui.text(label)
-            if hint:
-                imgui.same_line()
-                imgui_kit.help_marker(hint)
-            imgui.set_next_item_width(field - (imgui.get_frame_height() + 1 if i == 0 else 0))
-        else:
-            imgui.set_next_item_width(em_size(22 if i == 2 else 14))
-        _, state.new_view[i] = imgui.input_text(f"##{label}", state.new_view[i])
-        if i == 0:  # an arrow beside the place's field: the list of the existing places
-            imgui.same_line(0, 1)
-            if imgui.arrow_button("##pick a place", imgui.Dir.down):
-                imgui.open_popup("pick a place")
-            imgui.set_item_tooltip("Pick an existing place")
-            if imgui.begin_popup("pick a place"):
-                for name, _point, _zooms in PLACES[1:]:
-                    if imgui.selectable(name, name == state.new_view[0])[0]:
-                        state.new_view[0] = name
-                imgui.end_popup()
-        if not narrow:
-            imgui.same_line()
-            imgui.text(label)
-            if hint:
-                imgui.same_line()
-                imgui_kit.help_marker(hint)
-    name, short, sentence = (text.strip() for text in state.new_view)
-    imgui.begin_disabled(not name or not short)
-    if imgui.button("Add"):
-        state.add_view(name, short, sentence)
-        imgui.close_current_popup()
+    margin = em_size(MARGIN_EM)
+    tour, short, sentence = state.new_view
+    views = next((zooms for name, _point, zooms in PLACES if name == tour.strip()), [])
+    width = w - 2 * margin if narrow else min(em_size(TOUR_CARD_EM), w - 2 * margin)
+    begin_over_picture("##tour card", imgui.ImVec2(top_left.x + margin, top_left.y + margin), imgui.ImVec2(width, 0),
+                       TOUR_CARD_ALPHA)
+    close = imgui.get_frame_height()
+    if narrow and state.tour_card_folded:  # one line: a tap unfolds it
+        label = f"Adding to {tour.strip() or 'a new tour'}, {len(views)} view{'' if len(views) == 1 else 's'}"
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
+        if imgui.button(f"{label}  {icons_fontawesome_6.ICON_FA_CARET_DOWN}", (width - close * 2, 0)):
+            state.tour_card_folded = False
+        imgui.pop_style_color()
+    else:
+        imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
+        imgui.align_text_to_frame_padding()
+        imgui.text(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Build a tour")
+        imgui.pop_font()
+        imgui.same_line()
+        imgui.text_disabled(f"zoom {depth_text(state.width)}")  # of the view that Add would add
+    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - close)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close card", (close, close)) or \
+            imgui.is_key_pressed(imgui.Key.escape):
+        state.tour_card_open = False
+    if narrow and state.tour_card_folded:
+        return top_left.y + margin + end_over_picture().y
+    field = imgui.get_content_region_avail().x
+    imgui.text_disabled("Tour")
+    imgui.set_next_item_width(field - close - 1)
+    _, tour = imgui.input_text_with_hint("##tour", "A new name makes a new tour", tour)
+    imgui.same_line(0, 1)
+    if imgui.arrow_button("##pick a tour", imgui.Dir.down):
+        imgui.open_popup("pick a tour")
+    imgui.set_item_tooltip("Add to a tour you made, or to a tour of the page")
+    if begin_popup("pick a tour"):
+        for title, names in (("My tours", my_tours()),
+                             ("Tours", [name for name, _point, zooms in PLACES[1:] if name not in my_tours()])):
+            if names:
+                heading(title)
+            for name in names:
+                if imgui.selectable(name, name == tour)[0]:
+                    tour = name
+        imgui.end_popup()
+    imgui.text_disabled("Name of this view")
+    imgui.set_next_item_width(field)
+    _, short = imgui.input_text_with_hint("##view name", "e.g. The second minibrot", short)
+    imgui.text_disabled("What to see there")
+    lines = imgui.get_text_line_height() * TOUR_CARD_LINES + imgui.get_style().frame_padding.y * 2
+    _, sentence = imgui.input_text_multiline("##what to see", sentence, (field, lines))
+    imgui.begin_disabled(not tour.strip() or not short.strip())
+    if accent_button(f"{icons_fontawesome_6.ICON_FA_PLUS}  Add this view"):
+        state.add_view(tour.strip(), short.strip(), sentence.strip())
+        state.last_added = (tour.strip(), state.width)
+        short, sentence = "", ""  # the tour stays, for its next view
+        views = next((zooms for name, _point, zooms in PLACES if name == tour.strip()), [])
+        state.tour_card_folded = narrow
     imgui.end_disabled()
     imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
-    imgui.text_wrapped(f"Saved in {MY_PLACES_FILE}")  # a full path: long, on a line of its own
+    imgui.text_wrapped(my_places_where())
     imgui.pop_style_color()
-    imgui.end_popup()
+    if views:  # the tour's views, numbered: the last added in the accent
+        imgui.separator()
+        for k, (zoom_width, _max_iter, view_short, _story, _point) in enumerate(views):
+            last = state.last_added == (tour.strip(), zoom_width)
+            if last:
+                imgui.push_style_color(imgui.Col_.text, ACCENT)
+            imgui.text_wrapped(f"{k + 1}. {view_short or 'The whole set'}")
+            if last:
+                imgui.pop_style_color()
+    state.new_view = [tour, short, sentence]
+    return top_left.y + margin + end_over_picture().y
 
 
 def tour_now() -> tuple[str, list[Zoom]] | None:
@@ -1624,15 +1597,19 @@ def places_menu(popup: str, place: str) -> None:
         return
     if not picker_known():  # the visitor found the picker: no hint for it
         remember_picker_known()
-    for title, tours in (("Tours", True), ("Places", False)):
-        heading(title)
-        for name, _point, zooms in PLACES:
-            if (len(zooms) > 1) != tours:
-                continue
+    mine = my_tours()
+    for title, tours in (("Tours", True), ("My tours", True), ("Places", False)):
+        listed = [(name, zooms) for name, _point, zooms in PLACES
+                  if (name in mine if title == "My tours" else name not in mine and (len(zooms) > 1) == tours)]
+        if listed:
+            heading(title)
+        for name, zooms in listed:  # a tour of mine is listed from its first view
             deepest = math.floor(math.log10(WHOLE_SET[2] / zooms[-1][0]))
-            note = f"{len(zooms)} views, to 10^{deepest}" if tours else ""
+            note = f"{len(zooms)} view{'' if len(zooms) == 1 else 's'}" if tours else ""
+            if tours and deepest >= 1:
+                note += f", to 10^{deepest}"
             if menu_item(name, note, name == place, em_size(11)):
-                state.playing = tours  # a tour plays from its start
+                state.playing = len(zooms) > 1  # a tour plays from its start
                 state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
     if MY_VIEWS and imgui.begin_menu("My places"):  # the views added with "Add to my places"
         for view in MY_VIEWS:
@@ -1911,6 +1888,11 @@ def greedy_lines(text: str, width: float) -> list[str]:
 
 
 def wrapped_lines(text: str, width: float) -> list[str]:
+    """The text cut into lines of at most this width: at its line breaks, then each paragraph into even lines"""
+    return [line for paragraph in text.split("\n") for line in even_lines(paragraph, width)]
+
+
+def even_lines(text: str, width: float) -> list[str]:
     """The text cut into as few lines as at this width, but of even lengths: no word left alone on the last line"""
     count = len(greedy_lines(text, width))
     low, high = 0.0, width  # the narrowest width that still gives that many lines, by bisection
@@ -2143,11 +2125,10 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
 
     heading("This view")
     place = where_we_are()
-    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Add to my places"):
-        known = place not in (PLACES[0][0], "Uncharted waters")
-        state.new_view = [place if known else "", "", ""]
-        imgui.open_popup("add view")
-    add_view_popup(narrow)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Add to my places"):  # the card "Build a tour"
+        if not state.new_view[0] and place not in (PLACES[0][0], "Uncharted waters"):
+            state.new_view[0] = place
+        state.tour_card_open, state.tour_card_folded, state.advanced_open = True, False, False
     imgui.same_line()
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}  Copy its location"):
         imgui.set_clipboard_text(state.location_text())
@@ -2492,6 +2473,8 @@ def gui() -> None:
     global STATE
     if STATE is None:
         make_gpu()
+        if IN_BROWSER:  # my places, from the browser's storage: readable once the app runs
+            load_places()
         STATE = State()
     state = STATE
     available = imgui.get_content_region_avail()
@@ -2518,7 +2501,9 @@ def gui() -> None:
     advanced_panel(bar_left, bar_right, bar_top, narrow)
     subtitles(top_left, w, bar_top, narrow)
     top = top_left.y
-    if narrow:
+    if state.tour_card_open:  # "Build a tour", over the chips on a phone
+        top = tour_card(top_left, w, narrow)
+    if narrow and not state.tour_card_open:
         depth_left = depth_chip(right, top_left.y)
         top = tour_chip(top_left, depth_left - margin)
         if state.gauge_open:  # opened from the depth chip, over the picture, with the zoom in words beside it
@@ -2527,7 +2512,7 @@ def gui() -> None:
                                imgui.ImVec2(w - em_size(4.6) - 3 * margin, 0))
             imgui.text_wrapped(zoom_in_words(state.width))
             end_over_picture()
-    else:
+    elif not narrow:
         depth_gauge(right - margin, top_left.y + em_size(1.6), bottom - em_size(1.6))
     if DEBUG_LINES:  # "&gpu_debug=1": the figures of the last pictures, drawn under the panels: taps go through
         draw_list = imgui.get_window_draw_list()

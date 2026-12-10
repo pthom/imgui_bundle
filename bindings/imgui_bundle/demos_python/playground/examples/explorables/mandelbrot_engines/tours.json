@@ -1,0 +1,191 @@
+[
+ {
+  "name": "The Fibonacci bulbs",
+  "width": 0.6,
+  "iterations": 500,
+  "re": "-0.30",
+  "im": "0.60",
+  "short": "The Fibonacci bulbs",
+  "sentence": "The bulb with 3 spokes has period 3. Between two bulbs sits a bulb whose period is their sum: 2, 3, 5, 8, 13..."
+ },
+ {
+  "name": "The Fibonacci bulbs",
+  "width": 0.4,
+  "iterations": 500,
+  "re": "-0.11",
+  "im": "0.80",
+  "short": "The 1/3 bulb",
+  "sentence": "The 1/3 bulb, and its antenna with 3 spokes."
+ },
+ {
+  "name": "Needle Deep Dive",
+  "width": 3.4,
+  "iterations": 300,
+  "re": "-0.60000000",
+  "im": "0.00000000",
+  "short": "The whole",
+  "sentence": "This tour starts from the whole set, then zooms on the left end of the needle."
+ },
+ {
+  "name": "Needle Deep Dive",
+  "width": 9.371630623154783e-09,
+  "iterations": 300,
+  "re": "-1.9999858810619333",
+  "im": "-0.0000000001894534",
+  "short": "A mini Mandelbrot",
+  "sentence": "A mini Mandelbrot appears on the far left edge of the needle."
+ },
+ {
+  "name": "Needle Deep Dive",
+  "width": 2.6032307286541063e-10,
+  "iterations": 300,
+  "re": "-1.99998588119244568",
+  "im": "-0.00000000000122789",
+  "short": "An amoeba around the mini Mandelbrot",
+  "sentence": "When zooming, the mini Mandelbrot morphs into an amoeba."
+ },
+ {
+  "name": "Needle Deep Dive",
+  "width": 1.8776137166035917e-17,
+  "iterations": 2277,
+  "re": "-1.999985881240652195615686",
+  "im": "0.000000000000432227361740",
+  "short": "Neurons and dendrites",
+  "sentence": "When we keep zooming, neuron-like structures appear."
+ },
+ {
+  "name": "Needle Deep Dive",
+  "width": 3.1293561943393195e-18,
+  "iterations": 2277,
+  "re": "-1.9999858812406521929502505",
+  "im": "0.0000000000004322277392028",
+  "short": "The amoeba spikes",
+  "sentence": "Lifelike spikes around what looks like the tail of an amoeba."
+ },
+ {
+  "name": "Needle Deep Dive",
+  "width": 8.042892975399273e-31,
+  "iterations": 5122,
+  "re": "-1.99998588124065219219346279015941288390",
+  "im": "0.00000000000043222799302968800564580248",
+  "short": "The burning eye",
+  "sentence": "At 4x10^30 zoom, an eye appears."
+ },
+ {
+  "name": "Needle Deep Dive",
+  "width": 2.2341369376109095e-32,
+  "iterations": 7683,
+  "re": "-1.999985881240652192193462790159410354691",
+  "im": "0.000000000000432227993029688005649686627",
+  "short": "The pupil: a mini Mandelbrot",
+  "sentence": "Inside the pupil, the set again: the tour could start over from here."
+ },
+ {
+  "name": "The Sun King",
+  "width": 5.12860613056932e-07,
+  "iterations": 2000,
+  "re": "-0.74522928058969",
+  "im": "0.11270944083319",
+  "short": "The chameleon parade",
+  "sentence": "Chameleons appear, their tails curled into spirals."
+ },
+ {
+  "name": "The Sun King",
+  "width": 1.4246128140470333e-08,
+  "iterations": 2000,
+  "re": "-0.745229291360684",
+  "im": "0.112709494227371",
+  "short": "The chameleon's tapestry",
+  "sentence": "Fireworks in a chameleon's eye, woven like an ancient tapestry."
+ },
+ {
+  "name": "The Sun King",
+  "width": 3.053439673454718e-13,
+  "iterations": 4500,
+  "re": "-0.74522929143709509328",
+  "im": "0.11270949473803368298",
+  "short": "The golden wave",
+  "sentence": "A breaking wave, like Hokusai's Great Wave. It is a spiral again, like the one we started from."
+ },
+ {
+  "name": "The Sun King",
+  "width": 2.2724238658972766e-19,
+  "iterations": 6750,
+  "re": "-0.74522929143718330264307401",
+  "im": "0.11270949473799756675244593",
+  "short": "The cosmic waltz",
+  "sentence": "Two galaxies appear, dancing, with bright cores and interwoven spiral arms."
+ },
+ {
+  "name": "The Sun King",
+  "width": 1.9079184336612477e-24,
+  "iterations": 10125,
+  "re": "-0.7452292914371833026479430043569",
+  "im": "0.1127094947379975667489267029874",
+  "short": "The fabric of galaxies",
+  "sentence": "A whole galaxy cluster: four large glowing cores around smaller ones, and a delicate double spiral at the center. Their number doubles as we go."
+ },
+ {
+  "name": "The Sun King",
+  "width": 4.52247340694124e-27,
+  "iterations": 15187,
+  "re": "-0.7452292914371833026479430023859939",
+  "im": "0.1127094947379975667489267183438913",
+  "short": "At the heart of the galaxies",
+  "sentence": "A labyrinth of eight galaxies, hiding a miniature Mandelbrot at its heart."
+ },
+ {
+  "name": "The Sun King",
+  "width": 1.2562426130392333e-28,
+  "iterations": 15187,
+  "re": "-0.74522929143718330264794300241443713",
+  "im": "0.11270949473799756674892671834947836",
+  "short": "The king and his court",
+  "sentence": "A mini Mandelbrot crowned with golden rays, surrounded by its court of galaxies."
+ },
+ {
+  "name": "Elephant valley",
+  "width": 0.0007502998990046598,
+  "iterations": 2000,
+  "re": "0.27493485230",
+  "im": "0.00619910634",
+  "short": "Playful elephants",
+  "sentence": "Elephants walk in a line along the right side of the set, trunks curled up."
+ },
+ {
+  "name": "Elephant valley",
+  "width": 8.651031794249195e-07,
+  "iterations": 2000,
+  "re": "0.27490961665873",
+  "im": "0.00627086059034",
+  "short": "A vulture",
+  "sentence": "A vulture's head, facing right: a spiral for its eye, a hooked beak below it, and a long bare neck."
+ },
+ {
+  "name": "Elephant valley",
+  "width": 1.5510735245575236e-11,
+  "iterations": 2000,
+  "re": "0.274909745695731252",
+  "im": "0.006270935898013176",
+  "short": "A queue of blue goats",
+  "sentence": "Blue goats wait in a long queue that winds into the center of a spiral."
+ },
+ {
+  "name": "Elephant valley",
+  "width": 1.5391152149831903e-18,
+  "iterations": 2000,
+  "re": "0.2749097456961807107890920",
+  "im": "0.0062709358989466025573247",
+  "short": "The eternal staircase",
+  "sentence": "A spiral staircase seen from above: its steps wind down forever."
+ },
+ {
+  "name": "Elephant valley",
+  "width": 1.979314857118276e-22,
+  "iterations": 2000,
+  "re": "0.27490974569618071077444993133",
+  "im": "0.00627093589894660255562656416",
+  "short": "The elephants again",
+  "sentence": "The elephants come back, 10^18 times smaller, and a goat has joined them."
+ }
+]

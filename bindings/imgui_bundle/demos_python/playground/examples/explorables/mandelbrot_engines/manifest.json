@@ -23,5 +23,6 @@
   "mandel_shader.py",
   "mandel_web_workers.py",
   "mandel_webgl.py",
-  "mandel_workers.js"
+  "mandel_workers.js",
+  "tours.json"
 ]
