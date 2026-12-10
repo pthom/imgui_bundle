@@ -126,6 +126,7 @@ async function startDemoPage() {
         window.loaderDive?.showPythonLine();  // a page with a dive on its loading screen (../python_speed/)
         await installDemoFolder();
         console.log(`Bytes counted before the demo starts: ${Math.round(countedBytes)} (DEMO.firstVisitBytes, on a first visit)`);
+        await window.loaderHold?.();  // a loading screen that the visitor may hold, to read (../mandeltour/)
         updateProgress(0, 'Starting…');
         await runDemo();
         for (let i = 0; i < 3; i++) await nextFrame();  // the demo has drawn: the loading screen leaves

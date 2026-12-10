@@ -13,20 +13,26 @@
     <meta property="og:description" content="Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. One Python program, drawn by your GPU in the browser.">
     <meta property="og:url" content="https://imgui-bundle.pages.dev/mandeltour/">
     <link rel="stylesheet" href="../demo_page/demo_page.css">
+    <link rel="stylesheet" href="loader_facts.css">
 </head>
 <body>
     <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 
-    <!-- The loading screen: the title and the progress of the downloads -->
+    <!-- The loading screen: the title, a fact with its picture (loader_facts.js), and the progress of the downloads -->
     <div id="loader">
         <h1>A guided tour of the Mandelbrot set</h1>
         <p class="subtitle">Deep zooms, with a story at each view</p>
-        <!-- SLOT: the loading page's facts and pictures go here (being designed in another thread) -->
+        <div id="fact-picture"></div>
+        <div id="fact" title="Tap for the next fact"></div>
+        <div id="read-bar"></div>
+        <div id="fact-dots"></div>
         <div class="bar"><div id="bar-fill"></div></div>
         <p class="progress"><span id="percent">0%</span><span id="status">Loading Python…</span></p>
         <p class="hint">A one-time download: your browser keeps it for the next visit.</p>
     </div>
     <pre id="error" hidden></pre>
+    <!-- The facts start before Pyodide's scripts: as soon as the page opens -->
+    <script src="loader_facts.js"></script>
 
     <!-- Pyodide: the same version as the playground's (../playground/index.html) -->
     <script src="https://cdn.jsdelivr.net/pyodide/v314.0.0/full/pyodide.js" integrity="sha384-e8f9ClJwv45Ix35n3sub5Ws5+Cu3Yqmjvv6oKxm+CCAz4IPmPkqeah86B83AADWw" crossorigin="anonymous"></script>

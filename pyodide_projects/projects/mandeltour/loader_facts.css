@@ -1,0 +1,86 @@
+/* The tour's loading screen (loader_facts.js): a picture, its fact, and "Pause", in the column of
+   ../demo_page/demo_page.css */
+#loader { gap: 12px; padding: 16px 20px; }
+#loader h1 { font-size: clamp(1.3rem, 5.5vw, 2.2rem); }
+#loader .subtitle { margin-top: -6px; font-size: 0.9rem; }
+
+#fact-picture {  /* 16:10, the column's width, 560 px and 34% of the height at most */
+    position: relative;
+    width: min(560px, 100%, 54vh);
+    aspect-ratio: 16 / 10;
+    flex: none;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid #3a3b3e;
+    background: #000;
+}
+#fact-picture .layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
+#fact-picture .layer.on { opacity: 1; }
+#fact-picture img { width: 100%; height: 100%; display: block; }
+#fact-picture pre {  /* the 1980-style printout */
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    background: #f6f3e8;
+    color: #1d1d1d;
+    font: min(1.15vw, 0.62vh, 7px)/1 ui-monospace, Menlo, Consolas, monospace;
+}
+#fact-picture .count {  /* the π fact: the steps, as ε shrinks */
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #fff;
+    padding: 4px 9px;
+    border-radius: 6px;
+    font: 600 14px/1.3 ui-monospace, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+}
+#fact-picture .count small { display: block; font-weight: 400; color: #bbb; font-size: 11px; }
+
+#fact { width: min(560px, 100%); cursor: pointer; }  /* its height: the tallest fact's (loader_facts.js) */
+#fact .tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #8fb0e6; }
+#fact .head { font-weight: 650; font-size: 17px; margin: 2px 0; text-wrap: balance; }
+#fact .text { color: #d2d2d2; font-size: 15px; line-height: 1.4; }
+#fact .credit { color: #8a8a8a; font-size: 11.5px; margin-top: 6px; }
+#fact .credit a { color: #8fb0e6; }
+
+#fact-dots { display: flex; gap: 5px; justify-content: center; }
+#fact-dots i { width: 6px; height: 6px; border-radius: 50%; background: #4a4c52; }
+#fact-dots i.on { background: #cfd6e4; }
+
+#read-bar { display: flex; gap: 8px; justify-content: center; align-items: center; min-height: 30px; }
+#read-bar button {
+    font: inherit;
+    font-size: 13px;
+    color: #e6e6e6;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid #4a4c52;
+    border-radius: 999px;
+    padding: 5px 13px;
+    cursor: pointer;
+}
+#read-bar button:hover { background: rgba(255, 255, 255, 0.16); }
+#read-bar button:focus-visible { outline: 2px solid #8fb0e6; outline-offset: 2px; }
+#read-bar .arrow { padding: 5px 11px; font-size: 15px; line-height: 1; }
+#read-bar .go { background: #3d73c7; border-color: #3d73c7; font-weight: 600; }
+#read-bar .pause-glyph {  /* two bars, in the text's color: a font's U+23F8 shows as a color emoji on iOS */
+    display: inline-block;
+    width: 9px;
+    height: 10px;
+    margin-right: 7px;
+    vertical-align: -1px;
+    box-sizing: border-box;
+    border-left: 3px solid currentColor;
+    border-right: 3px solid currentColor;
+}
+
+@media (max-height: 640px) {  /* a small phone: the hint goes, the gaps shrink */
+    #loader { gap: 8px; }
+    #loader .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #fact-picture .layer { transition: none; }
+}
