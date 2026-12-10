@@ -69,7 +69,8 @@
   "width": 0.005,
   "iterations": 9000,
   "short": "Where the bulbs turn to dust",
-  "sentence": "The bulbs go on, with 34, 55, 89 spokes, smaller and smaller. They close in on one point of the heart's edge, at 0.382 of a turn (1/φ², φ being the golden ratio). At that point, no bulb at all."
+  "sentence": "The bulbs go on, with 34, 55, 89 spokes, smaller and smaller. They close in on one point of the heart's edge, at 0.382 of a turn (1/φ², φ being the golden ratio). At that point, no bulb at all.",
+  "next": "Chaos and dust"
  },
  {
   "name": "Needle Deep Dive",

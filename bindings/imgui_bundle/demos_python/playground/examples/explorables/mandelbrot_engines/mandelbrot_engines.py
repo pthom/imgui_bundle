@@ -481,6 +481,7 @@ MY_VIEWS: list[dict[str, Any]] = []  # a name, a point, a width, iterations, two
 PLACE_KIND = "place"  # a view's "kind" when saved with "Save this place": one view, not a step of a tour
 Zoom = tuple[float, int, str, str, tuple[str, str]]  # a width, iterations, a short name, what to see, its point
 PLACES: list[tuple[str, tuple[str, str], list[Zoom]]] = []  # the built-in places and mine, see load_places()
+NEXT_TOURS: dict[tuple[str, float], str] = {}  # a view (its tour, its width) that offers a next tour: its "next"
 
 
 def read_my_views() -> list[dict[str, Any]]:
@@ -540,6 +541,9 @@ def load_places() -> None:
         if len(zooms) > 1 and zooms[0][0] < WHOLE_SET[2] / 2:
             zooms.insert(0, whole)
     PLACES[:] = [(name, point, zooms) for name, (point, zooms) in places.items()]
+    NEXT_TOURS.clear()
+    NEXT_TOURS.update({(view["name"], view["width"]): view["next"] for view in (*BUILT_IN_VIEWS, *MY_VIEWS)
+                       if "next" in view})
 
 
 load_places()
@@ -2201,10 +2205,10 @@ def even_lines(text: str, width: float) -> list[str]:
     return greedy_lines(text, high)
 
 
-def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> None:
+def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> float | None:
     """Above the bar, as a film's subtitles, in one rounded panel: the view's name, and what to see there. They fade
     out when a journey starts, and in once it arrived. On a phone, the story shows three lines, then "more"
-    unfolds it."""
+    unfolds it. Returns the panel's top, once it is fully shown."""
     state = STATE
     assert state is not None
     now = imgui.get_time()
@@ -2217,7 +2221,7 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> N
     index = state.subtitled
     hidden = state.advanced_open or (narrow and state.gauge_open)  # the panel or the gauge is over them
     if hidden or index is None or index >= len(views) or alpha <= 0:
-        return
+        return None
     if alpha < 1:
         hello_imgui.set_item_is_live()  # a fade goes on by itself
     _width, _max_iter, short, story, _point = views[index]
@@ -2249,11 +2253,12 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> N
                    for i, line in enumerate(lines)]
     imgui.pop_font()
     if not titles and not lines:
-        return
+        return None
     panel = imgui.ImVec2(max(title_widths + line_widths) + 2 * pad.x,
                          len(titles) * title_line + len(lines) * story_line - gap + 2 * pad.y)
     center_x = top_left.x + w / 2
     y = bar_top - em_size(MARGIN_EM) - panel.y
+    top = y
     draw_list = imgui.get_window_draw_list()
     draw_list.add_rect_filled((center_x - panel.x / 2, y), (center_x + panel.x / 2, y + panel.y),
                               imgui.IM_COL32(15, 18, 32, int(255 * SUBTITLES_ALPHA * alpha)), em_size(0.55))
@@ -2281,6 +2286,35 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> N
             imgui.end_child()
         y += story_line
     imgui.pop_font()
+    return top if alpha >= 1 else None
+
+
+def next_tour_button(center_x: float, bottom: float, narrow: bool) -> None:
+    """Above a view's subtitles, when the view names a next tour (tours.json: "next"): a button that plays it. On a
+    phone, as tall as the bar's buttons."""
+    state = STATE
+    assert state is not None
+    views = next((zooms for name, _point, zooms in PLACES if name == state.place), [])
+    if state.stop is None or state.stop >= len(views):
+        return
+    next_name = NEXT_TOURS.get((state.place, views[state.stop][0]), "")
+    tour = next((zooms for name, _point, zooms in PLACES if name == next_name), None)
+    if tour is None:
+        return
+    label = f"Next tour: {next_name}  {icons_fontawesome_6.ICON_FA_ARROW_RIGHT}"
+    padding = imgui.get_style().frame_padding
+    if narrow:
+        padding = imgui.ImVec2(padding.x * 2, max(padding.y, (BAR_TAP_PX - imgui.get_font_size()) / 2))
+    size = imgui.calc_text_size(label) + padding * 2
+    imgui.set_cursor_screen_pos((center_x - size.x / 2, bottom - em_size(MARGIN_EM) - size.y))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, (0, 0))
+    imgui.begin_child("##next tour", size)  # a window of its own: over the picture's item, it gets the press
+    imgui.push_style_var(imgui.StyleVar_.frame_padding, padding)
+    if accent_button(label):
+        state.playing = True
+        state.go_to((*tour[0][4], tour[0][0]), tour[0][1], next_name, stop=0)
+    imgui.pop_style_var(2)
+    imgui.end_child()
 
 
 def tour_chip(top_left: imgui.ImVec2, right_end: float) -> float:
@@ -2866,7 +2900,9 @@ def gui() -> None:
     bar_left, bar_right, bar_top = player_bar(top_left, w, h, narrow)
     advanced_panel(bar_left, bar_right, bar_top, narrow)
     if not (narrow and state.tour_card_open and not state.tour_card_folded):  # on a phone, the card hides them
-        subtitles(top_left, w, bar_top, narrow)
+        subtitles_top = subtitles(top_left, w, bar_top, narrow)
+        if subtitles_top is not None:
+            next_tour_button(top_left.x + w / 2, subtitles_top, narrow)
     top = top_left.y
     if state.tour_card_open:  # "Build a tour", over the chips on a phone
         top = tour_card(top_left, w, narrow, bar_top)
