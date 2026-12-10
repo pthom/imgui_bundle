@@ -1899,8 +1899,11 @@ def gains_axis(look: RowLook, width: float) -> None:
                  max(left, left + (math.log10(tick) - low) / (high - low) * (right - left) - text_width(text, font) / 2))
              for tick, text in zip(GAIN_TICKS, texts, strict=True)]
     touch = any(lefts[k] + text_width(texts[k], font) + em_size(0.3) > lefts[k + 1] for k in range(len(texts) - 1))
+    free_from = left  # the labels shown leave the track free from there
     for k in range(0, len(texts), 2 if touch else 1):  # one in two, where they would touch
-        text_at(ImVec2(lefts[k], top_left.y), font, color, texts[k])
+        if lefts[k] >= free_from:  # the last one, kept inside the track, may still touch the one before: it goes
+            text_at(ImVec2(lefts[k], top_left.y), font, color, texts[k])
+            free_from = lefts[k] + text_width(texts[k], font) + em_size(0.3)
     imgui.dummy(ImVec2(width, font))
 
 
@@ -3643,9 +3646,10 @@ TOUR_PICTURE_EM = 16  # the tour's picture, beside the callout's paragraph (unde
 TOUR_BESIDE_EM = 32  # a callout at least this wide, in em, has the picture beside its paragraph
 ABOUT_TEXT_PX = 16.0  # About's text on a wide window: a web page's size (the page's text is about 15)
 ABOUT_ROOM, ABOUT_PAPER = "#18191c", "#26282c"  # a wide window's room, and the paper panel on it: a phone's ground
-PAPER_PADDING_EM = (2.5, 1.9)  # around About's text on the paper, in em: on its sides, above and below
+PAPER_PADDING_EM = (2.5, 1.9)  # inside About's paper panel, in em: on its sides, above and below
 PAPER_MARGIN_EM = 1.5  # above and below the paper panel, in em
 ABOUT_TOC_EM = 17  # About's table of contents, beside its text on a wide window, in em (with its edge)
+ABOUT_TITLE_FONT, ABOUT_NARROW_TITLE_FONT = 1.9, 1.35  # About's title, above its document, in em: wide, phone
 PLAY_DISC_EM = 1.75  # the radius of the play disc over the tour's picture, in em
 CALLOUT_MARGIN_EM = 1.0  # above and below "New to the Mandelbrot set?", in em
 callout_heights: dict[str, float] = {}  # the paragraph's and the picture's heights at the last frame: to center them
@@ -3676,9 +3680,11 @@ def about_page(wide: bool) -> None:
 
 
 def about_document(wide: bool) -> None:
-    """About's document: on a wide window, a paper panel, centered, with the room's margin above and below it, its
-    text PROSE_EM wide beside the table of contents; on a phone, the whole room"""
+    """About on its paper: its title (the first line of its text), large, then the document. On a wide window, the
+    paper is a panel, centered, with the room's margin above and below it, its text PROSE_EM wide beside the table of
+    contents; on a phone, it is the whole room."""
     size = ImVec2(0, 0)
+    padding = imgui.get_style().window_padding
     if wide:
         padding = ImVec2(em_size(PAPER_PADDING_EM[0]), em_size(PAPER_PADDING_EM[1]))
         width = em_size(ABOUT_TOC_EM + PROSE_EM) + 2 * padding.x
@@ -3686,17 +3692,20 @@ def about_document(wide: bool) -> None:
         size = ImVec2(min(width, imgui.get_content_region_avail().x), imgui.get_content_region_avail().y - 2 * margin)
         imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + margin)
         center_next(size.x)
-    # The paper and the text's padding: for the document's own windows only (the callout has its own)
     imgui.push_style_color(imgui.Col_.child_bg, hex_color(ABOUT_PAPER))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.6) if wide else 0.0)
-    if wide:
-        imgui.push_style_var(imgui.StyleVar_.window_padding, padding)
+    imgui.push_style_var(imgui.StyleVar_.window_padding, padding)
+    imgui.begin_child("about paper", size, imgui.ChildFlags_.always_use_window_padding)
+    imgui.pop_style_var(2)
+    imgui.pop_style_color()
+    title, _, about = section_text("About").partition("\n")
+    imgui.push_font(None, em_size(ABOUT_TITLE_FONT if wide else ABOUT_NARROW_TITLE_FONT))
+    imgui.text_wrapped(title.lstrip("# "))
+    imgui.pop_font()
+    imgui.dummy(ImVec2(0, em_size(0.25)))
     options = rich_md.DocumentOptions()
     options.toc_max_level = 3
-    rich_md.begin_document("about", size, options)
-    imgui.pop_style_var(2 if wide else 1)
-    imgui.pop_style_color()
-    about = section_text("About")
+    rich_md.begin_document("about", ImVec2(0, 0), options)
     if not IN_BROWSER:
         about = about.replace(DESKTOP_COMMAND, "")
     rich_md.render(about)
@@ -3705,6 +3714,7 @@ def about_document(wide: bool) -> None:
     imgui.dummy(ImVec2(0, em_size(CALLOUT_MARGIN_EM)))
     rich_md.render(section_text("About, the method"))
     rich_md.end_document()
+    imgui.end_child()
 
 
 def new_to_the_set_callout() -> None:
