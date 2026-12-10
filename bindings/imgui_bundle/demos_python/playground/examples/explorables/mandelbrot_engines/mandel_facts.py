@@ -2,7 +2,7 @@
 
 Each fact was checked against its sources (_plans/python_speed/mandeltour_loading__findings.md, Thu 10 Dec 2026).
 A fact's text is markdown: *italic*, and nothing else. Its view, when it has one, is a place of the tour and the
-short name of one of its views ("" for the whole set): "Go there" flies to it.
+short name of one of its views: "Go there" flies to it. The facts about the whole set have none (Pascal).
 """
 from dataclasses import dataclass
 
@@ -27,7 +27,6 @@ class Fact:
 
 GROUPS = ("The set itself", "Its history", "Benoit Mandelbrot (Warsaw 1924, Cambridge MA 2010)", "Surprises",
           "Computing")
-WHOLE_SET = ("The whole set", "")
 
 FACTS = (
     # The set itself
@@ -37,7 +36,7 @@ FACTS = (
          (Source("Munafo, pixel counting", "https://mrob.com/pub/muency/pixelcounting.html"),
           Source("Bittner, Cheong, Gates, Nguyen, Involve 10(4), 2017",
                  "https://msp.org/involve/2017/10-4/p02.xhtml")),
-         WHOLE_SET, "V1", rank=3),
+         None, "V1", rank=3),
     Fact("S2", GROUPS[0], "Its edge is as rough as a line can be.",
          "The boundary has Hausdorff dimension 2, like a surface (Shishikura, 1998). Whether it has an area of its "
          "own is still open.",
@@ -50,7 +49,7 @@ FACTS = (
                  "https://www.math.brown.edu/jk17/mconn.pdf"),
           Source("Nina Samuel, The Visibility of Islands",
                  "http://www.bgc.bard.edu/research-forum/articles/214/the-visibility-of-islands")),
-         WHOLE_SET, "V13"),
+         None, "V13"),
     Fact("S4", GROUPS[0], "A famous open problem.",
          "Is the set \"locally connected\" (MLC)? Yoccoz proved it at all points but a special kind, part of his "
          "1994 Fields Medal work. Dudko and Lyubich proved it at the Feigenbaum point in 2023.",
@@ -68,13 +67,13 @@ FACTS = (
          "Start at z = 0 and repeat z = z^2 + c. If |z| ever gets greater than 2, it escapes forever, and c is "
          "considered outside of the set. This simple rule leads to an extraordinarily complex set.",
          (Source("Wikipedia, Mandelbrot set", "https://en.wikipedia.org/wiki/Mandelbrot_set"),),
-         WHOLE_SET, "V1"),
+         None, "V1"),
     Fact("S7", GROUPS[0], "Two shapes make 91% of it.",
          "The heart (a cardioid, area 3π/8) and the big disk (area π/16). All the rest, the hairs, bulbs and "
          "copies, is the other 9%.",
          (Source("Bittner et al., 2017 (the formulas)", "https://msp.org/involve/2017/10-4/p02.xhtml"),
           Source("the ratio 1.374 / 1.507: our own check")),
-         WHOLE_SET, "V1"),
+         None, "V1"),
     # Its history
     Fact("H1", GROUPS[1], "The theory is from 1918.",
          "Pierre Fatou and Gaston Julia studied these iterations by hand. Julia's memoir won the Grand Prix of the "
@@ -101,14 +100,14 @@ FACTS = (
                  "http://www.bgc.bard.edu/research-forum/articles/214/the-visibility-of-islands"),
           Source("Mandelbrot, Annals NYAS 357, 1980",
                  "https://people.ucsc.edu/~rmont/classes/chao/2013/Orig_Papers/Mandelbrot.pdf")),
-         WHOLE_SET, "V13", rank=2),
+         None, "V13", rank=2),
     Fact("H5", GROUPS[1], "Mandelbrot thought it was in pieces.",
          "His 1980 paper calls the specks \"islands\". Douady and Hubbard proved them connected, and Douady proposed "
          "the name \"Mandelbrot set\".",
          (Source("Mandelbrot, 1980", "https://people.ucsc.edu/~rmont/classes/chao/2013/Orig_Papers/Mandelbrot.pdf"),
           Source("Nina Samuel, The Visibility of Islands",
                  "http://www.bgc.bard.edu/research-forum/articles/214/the-visibility-of-islands")),
-         WHOLE_SET, "V13"),
+         None, "V13"),
     Fact("H6", GROUPS[1], "\"The most complicated object in mathematics.\"",
          "John Hubbard said it. A. K. Dewdney quoted him in *Scientific American* in August 1985, with a program to "
          "draw the set at home.",
@@ -209,3 +208,27 @@ FACTS = (
          (Source("Munafo, deepest zooms, 2023", "https://mrob.com/pub/muency/deepest.html"),),
          ("A deep zoom around i", "The end of the road"), "V9"),
 )
+
+
+@dataclass(frozen=True)
+class Picture:
+    file: str  # beside this file: a JPEG, or a text drawn as a printout
+    credit: str
+
+
+# The facts' pictures, by the findings' ids: renders of the tour's views, and free pictures, credited
+PICTURES = {
+    "V1": Picture("fact_whole.jpg", "Picture: our tour, the whole set"),
+    "V2": Picture("fact_neck.jpg", "Picture: our tour, the neck at c = -0.75"),
+    "V3": Picture("fact_fibonacci.jpg", "Picture: our tour, bulbs along the heart's edge"),
+    "V5": Picture("fact_feigenbaum.jpg", "Picture: our tour, the Feigenbaum point"),
+    "V6": Picture("fact_king.jpg", "Picture: our tour, The Sun King, zoom 10^28"),
+    "V8": Picture("fact_doubles_end.jpg", "Picture: our tour, around i, zoom 3×10^13"),
+    "V9": Picture("fact_end_of_road.jpg", "Picture: our tour, around i, zoom 10^287"),
+    "V10": Picture("fact_seahorse.jpg", "Picture: our tour, Seahorse valley, zoom 10^9"),
+    "V12": Picture("fact_fabric.jpg", "Picture: our tour, The Sun King, zoom 10^24"),
+    "V13": Picture("fact_printout.txt", "Picture: a 1980-style printout of the set, drawn by our tour's rule"),
+    "P1": Picture("fact_mandelbrot_photo.jpg", "Photo: Steve Jurvetson, CC BY 2.0"),
+    "P3": Picture("fact_brooks_matelski.jpg",
+                  "A recreation of the 1978 printout, public domain (Elphaba, Wikimedia Commons)"),
+}

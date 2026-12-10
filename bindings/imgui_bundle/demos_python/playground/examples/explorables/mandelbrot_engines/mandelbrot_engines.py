@@ -98,7 +98,7 @@ from typing import Any, Callable, Iterator
 import numpy as np
 from imgui_bundle import (em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, imgui_touch, immapp, immvision,
                           rich_md)
-from mandel_facts import FACTS, GROUPS
+from mandel_facts import FACTS, GROUPS, PICTURES
 
 START_TRIP = "The Sun King"  # the tour that plays when the page opens ("": none)
 THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ engines (in a browser: one)
@@ -977,6 +977,9 @@ SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
 HELP_EM = 26  # the help card's width, in em
 FACTS_EM = 44  # the facts page's column, at most, in em: about 90 characters
+FACT_PICTURE_EM = 13  # a fact's picture beside its text, in em. On a narrow column: above it, as wide as the card.
+FACT_PICTURE_BESIDE_EM = 32  # the column's width from which the pictures go beside the texts, in em
+FACT_PICTURE_RATIO = 0.625  # a fact's picture is at most this high, for its width: a portrait gets narrower
 PICKER_HINT_SECONDS = 6.0  # at the end of the first tour, "Pick another tour here" shows this long, or until a tap
 PICKER_HINT_PREF = "tour_picker_hint_done"  # a lasting pref: the hint was shown, or the visitor found the picker
 POPUP_CLOSE_FRAMES = 5  # a press on a popup's button within this many frames after the popup was open closed it
@@ -2314,8 +2317,10 @@ def go_to_view(place: str, short: str) -> None:
 def source_link(label: str, url: str) -> None:
     """A source as a link that wraps, opened in a new tab by a tap or a click: in a browser the touch layer opens it
     from the tap's own handler (a browser opens no tab from Dear ImGui's frame loop)"""
-    if not url:
+    if not url:  # a reference with no link
+        imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
         imgui.text_wrapped(label)
+        imgui.pop_style_color()
         return
     imgui.push_style_color(imgui.Col_.text, rich_md.link_color())
     imgui.text_wrapped(label)
@@ -2326,6 +2331,46 @@ def source_link(label: str, url: str) -> None:
     if not imgui_touch.set_rect_opens_url(top_left, bottom_right, url) and \
             imgui.is_mouse_hovering_rect(top_left, bottom_right) and imgui.is_mouse_released(0):
         webbrowser.open(url)  # on the desktop
+
+
+FACT_TEXTURES: dict[str, hello_imgui.ImageAndSize] = {}  # the facts' pictures, by file: loaded once
+
+
+def printout(text: str, width: float) -> None:
+    """A 1980-style printout: the text in a monospace font on paper, scaled to this width"""
+    lines = text.strip("\n").splitlines()
+    code = rich_md.get_code_font()
+    imgui.push_font(code.font, code.size)
+    size = code.size * width / max(imgui.calc_text_size(max(lines, key=len)).x, 1.0)
+    imgui.pop_font()
+    imgui.push_font(code.font, size)
+    line_height = imgui.get_font_size()  # as drawn, with the DPI's scale
+    top_left, draw_list = imgui.get_cursor_screen_pos(), imgui.get_window_draw_list()
+    draw_list.add_rect_filled(top_left, (top_left.x + width, top_left.y + len(lines) * line_height),
+                              imgui.IM_COL32(246, 243, 232, 255))
+    for k, line in enumerate(lines):
+        draw_list.add_text((top_left.x, top_left.y + k * line_height), imgui.IM_COL32(30, 30, 30, 255), line)
+    imgui.pop_font()
+    imgui.dummy((width, len(lines) * line_height))
+
+
+def fact_picture(picture_id: str, width: float) -> None:
+    """A fact's picture, this wide, and its credit under it"""
+    picture = PICTURES[picture_id]
+    if picture.file.endswith(".txt"):
+        printout((HERE / picture.file).read_text(), width)
+    else:
+        if picture.file not in FACT_TEXTURES:
+            FACT_TEXTURES[picture.file] = hello_imgui.image_and_size_from_encoded_data(
+                (HERE / picture.file).read_bytes(), picture.file)
+        image = FACT_TEXTURES[picture.file]
+        height = min(width * image.size.y / max(image.size.x, 1.0), width * FACT_PICTURE_RATIO)  # a portrait: lower
+        imgui.image(imgui.ImTextureRef(image.texture_id), (height * image.size.x / max(image.size.y, 1.0), height))
+    imgui.push_font(None, imgui.get_style().font_size_base * 0.75)
+    imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + width)
+    imgui.text_disabled(picture.credit)
+    imgui.pop_text_wrap_pos()
+    imgui.pop_font()
 
 
 def facts_page() -> None:
@@ -2359,6 +2404,18 @@ def facts_page() -> None:
             imgui.push_style_color(imgui.Col_.child_bg, imgui.get_style_color_vec4(imgui.Col_.frame_bg))
             imgui.begin_child(f"##fact {fact.id}", (0, 0), card)
             imgui.pop_style_color()
+            beside = fact.picture in PICTURES and column >= em_size(FACT_PICTURE_BESIDE_EM)
+            if fact.picture in PICTURES and not beside:  # above the text, as wide as the card
+                fact_picture(fact.picture, imgui.get_content_region_avail().x)
+            shift = em_size(FACT_PICTURE_EM) + imgui.get_style().item_spacing.x * 2 if beside else 0.0
+            if beside:  # at the left, and the text beside it
+                top = imgui.get_cursor_pos()
+                imgui.begin_group()
+                fact_picture(fact.picture, em_size(FACT_PICTURE_EM))
+                imgui.end_group()
+                picture_bottom = imgui.get_item_rect_max().y
+                imgui.set_cursor_pos(top)
+                imgui.indent(shift)
             imgui.push_font(bold, base)
             imgui.text_wrapped(fact.title)
             imgui.pop_font()
@@ -2371,6 +2428,11 @@ def facts_page() -> None:
             if fact.view is not None and imgui.button(f"Go there##{fact.id}"):
                 state.facts_open = False
                 go_to_view(*fact.view)
+            if beside:
+                imgui.unindent(shift)
+                below_picture = picture_bottom - imgui.get_cursor_screen_pos().y
+                if below_picture > 0:
+                    imgui.dummy((0, below_picture))
             imgui.end_child()
             imgui.dummy((0, em_size(0.2)))
     imgui.end_child()
