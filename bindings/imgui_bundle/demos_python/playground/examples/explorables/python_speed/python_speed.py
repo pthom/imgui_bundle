@@ -1585,7 +1585,7 @@ def place_button(k: int, top_left: ImVec2, size: ImVec2) -> None:
                              imgui.get_color_u32(hex_color(ACCENT_SOFT)), pill.y / 2)
     icon_top, label_top = pill_top + (pill.y - icon_font) / 2, pill_top + pill.y + gap
     for text, font_size, top in ((icon, icon_font, icon_top), (name, label_font, label_top)):
-        imgui.push_font(None, font_size)
+        push_font_at(None, font_size)
         width = imgui.calc_text_size(text).x
         draw.add_text(imgui.get_font(), font_size, ImVec2(top_left.x + (size.x - width) / 2, top), ink, text)
         imgui.pop_font()
@@ -1647,7 +1647,7 @@ def title(compact: bool) -> None:
     on_one_line = fit(TITLE) >= NARROW_TITLE_FONT
     lines = [TITLE] if on_one_line else TITLE_LINES
     largest = (TITLE_FONT if on_one_line else NARROW_TITLE_FONT) * (COMPACT_TITLE_SHARE if compact else 1.0)
-    imgui.push_font(None, imgui.get_font_size() * min([largest] + [fit(line) for line in lines]))
+    push_font_at(None, imgui.get_font_size() * min([largest] + [fit(line) for line in lines]))
     for line in lines:
         imgui.text(line)
     imgui.pop_font()
@@ -1745,15 +1745,23 @@ def row_look(width: float, height: float, compact: bool) -> RowLook:
         row_height = (height - in_view * gap) / (in_view + 0.5)
     picture_width = min((row_height - 2 * pad) * WIDTH / HEIGHT, ROW_PICTURE_SHARE * width)
     font = min(em_size(ROW_GAIN_FONT), 0.45 * row_height)
-    imgui.push_font(None, font)
+    push_font_at(None, font)
     gain_width = imgui.calc_text_size(f"{ROUGHLY}{count_text(88_800)}x").x
     imgui.pop_font()
     return RowLook(row_height, picture_width, font, gain_width, gap, compact)
 
 
+def push_font_at(font: imgui.ImFont | None, size: float) -> None:
+    """Pushes a font (None: the current one) that draws at `size`, a size as imgui.get_font_size() and em_size() give
+    it. imgui.push_font() scales the size it takes by the style's font scales (main, and the screen's DPI: 1.5 on a
+    Windows screen at 150%), which these sizes already hold."""
+    style = imgui.get_style()
+    imgui.push_font(font, size / (style.font_scale_main * style.font_scale_dpi))
+
+
 def text_width(text: str, font_size: float) -> float:
     """A text's width in a font size"""
-    imgui.push_font(None, font_size)
+    push_font_at(None, font_size)
     width = imgui.calc_text_size(text).x
     imgui.pop_font()
     return width
@@ -1761,14 +1769,14 @@ def text_width(text: str, font_size: float) -> float:
 
 def text_at(top_left: ImVec2, font_size: float, color: int, text: str) -> None:
     """A text drawn in a font size, out of the layout"""
-    imgui.push_font(None, font_size)
+    push_font_at(None, font_size)
     imgui.get_window_draw_list().add_text(imgui.get_font(), font_size, top_left, color, text)
     imgui.pop_font()
 
 
 def fitting_in_font(text: str, width: float, font_size: float) -> str:
     """fitting(), in a font size"""
-    imgui.push_font(None, font_size)
+    push_font_at(None, font_size)
     fitted = fitting(text, width)
     imgui.pop_font()
     return fitted
@@ -1899,14 +1907,14 @@ def rows_header(width: float, compact: bool) -> None:
     ways = {5: "Six", 6: "Seven"}.get(len(STEPS) - 1, str(len(STEPS)))
     section = "What's this, on a phone" if compact else "What's this"
     what, call = section_text(section).replace("WAYS", ways).strip().split("\n\n")
-    imgui.push_font(None, em_size(0.85))
+    push_font_at(None, em_size(0.85))
     imgui.text_wrapped(" ".join(what.split()))  # the source's lines, wrapped again at the header's width
     imgui.pop_font()
     # The call: at the text's size, in the bold font (the arrow is in the regular one, with the icons)
     imgui.text(icons_fontawesome_6.ICON_FA_ARROW_DOWN)
     imgui.same_line()
     bold = rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True))
-    imgui.push_font(bold.font, em_size(1.0))
+    push_font_at(bold.font, em_size(1.0))
     imgui.text_wrapped(call)
     imgui.pop_font()
     # The whole box is the button: in its own window, which takes the pointer over the parent's items
@@ -2102,7 +2110,7 @@ def render_points(markdown: str) -> None:
         if k > 0:
             imgui.dummy(ImVec2(0, em_size(0.5)))
         if label:
-            imgui.push_font(None, em_size(0.8))
+            push_font_at(None, em_size(0.8))
             dimmed_text(label)
             imgui.pop_font()
         rich_md.render(text)
@@ -2183,7 +2191,7 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
     # The title, wrapped where it is long, left of the × on a wide window
     title_top = imgui.get_cursor_pos()
     cross_x = imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height()
-    imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
+    push_font_at(None, imgui.get_font_size() * PAGE_NAME_FONT)
     imgui.push_text_wrap_pos(cross_x - imgui.get_style().item_spacing.x if wide else 0.0)
     imgui.text_wrapped(title_text)
     imgui.pop_text_wrap_pos()
@@ -2205,7 +2213,7 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
         if i is not None:
             lack = step_lack(STEPS[i])
             speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
-            imgui.push_font(None, em_size(1.6))
+            push_font_at(None, em_size(1.6))
             imgui.text(lack.in_short if lack else speedup)
             imgui.pop_font()
             under = lack.reason if lack else speed
@@ -2578,7 +2586,7 @@ def code_header() -> None:
     chips_width = sum(imgui.calc_text_size(label).x + 2 * style.frame_padding.x for label, _ in chips)
     chips_width += style.item_spacing.x * (len(chips) - 1)
     line_top = imgui.get_cursor_screen_pos()
-    imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
+    push_font_at(None, imgui.get_font_size() * PAGE_NAME_FONT)
     imgui.text("The demo's code")
     imgui.pop_font()
     title_right, after_title = imgui.get_item_rect_max().x, imgui.get_cursor_screen_pos()
@@ -2590,7 +2598,7 @@ def code_header() -> None:
     chips_bottom = top + imgui.get_frame_height() + style.item_spacing.y
     imgui.set_cursor_screen_pos(ImVec2(after_title.x, max(after_title.y, chips_bottom)))
     if not IN_BROWSER:
-        imgui.push_font(None, em_size(0.8))
+        push_font_at(None, em_size(0.8))
         dimmed_text(str(HERE))
         imgui.pop_font()
     imgui.push_text_wrap_pos(0.0)
@@ -2837,7 +2845,7 @@ def chips(str_id: str, labels: list[str], current: int) -> int:
 
 def sheet_label(text: str) -> None:
     """A group's name in the filters' sheet: small, dimmed"""
-    imgui.push_font(None, em_size(0.75))
+    push_font_at(None, em_size(0.75))
     imgui.text_disabled(text.upper())
     imgui.pop_font()
 
@@ -2912,7 +2920,7 @@ def filters_sheet(runs: list[speed_runs.Run], wide: bool, chip_corner: ImVec2) -
 
 def plot_height_over_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> float:
     """The plot's height over the table: RUNS_PLOT_EM, and with few runs, the room the table leaves, up to twice that"""
-    imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
+    push_font_at(None, imgui.get_font_size() * RUNS_TABLE_FONT)
     table = (len(runs) + (own is not None) + 2) * table_row_height()  # its runs, and about two rows for its titles
     imgui.pop_font()
     texts = 4 * imgui.get_text_line_height_with_spacing()  # the lines under the plot
@@ -2954,7 +2962,7 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: fl
     machine's run is a line in the accent color, and the run picked in the table a line in orange."""
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select
     is_tight = imgui.get_content_region_avail().x < em_size(RUNS_PLOT_TIGHT_EM)  # even their short names touch
-    imgui.push_font(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
+    push_font_at(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
     # The steps' names in full where the widest one fits its slot, with a space on each side
     slot = (imgui.get_content_region_avail().x - em_size(PLOT_LEFT_AXIS_EM)) / len(speed_runs.SPEEDS)
     has_room = max(imgui.calc_text_size(name).x for name in ("Python", "Threads", "NumPy")) + em_size(1.2) <= slot
@@ -3107,7 +3115,7 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
 def under_line(text: str, x: float, row: float, side: int) -> None:
     """A small dimmed text under a line of You are here, at x: starting there (side 1), ending there (-1), or
     centered (0)"""
-    imgui.push_font(None, em_size(0.8))
+    push_font_at(None, em_size(0.8))
     implot.push_style_color(implot.Col_.inlay_text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
     offset = ImVec2(side * imgui.calc_text_size(text).x / 2, 0.75 * imgui.get_text_line_height())
     implot.plot_text(text, x, row, offset)
@@ -3417,7 +3425,7 @@ def runs_view(wide: bool) -> None:
             dimmed_text("Each dot is a shared run. Yours is the blue line" +
                         (", and the run picked in the table the orange one." if LOOK.picked_id else "."))
     if LOOK.view == TABLE_VIEW or with_table:
-        imgui.push_font(None, imgui.get_font_size() * RUNS_TABLE_FONT)
+        push_font_at(None, imgui.get_font_size() * RUNS_TABLE_FONT)
         runs_two_lines(own, shown)
         imgui.pop_font()
     filters_sheet(others, wide, chip_corner)
@@ -3569,7 +3577,7 @@ def step_header(i: int) -> None:
     imgui.begin_group()
     lack = step_lack(step)
     speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
-    imgui.push_font(None, em_size(SPEEDUP_FONT))
+    push_font_at(None, em_size(SPEEDUP_FONT))
     imgui.text(lack.in_short if lack else speedup)
     imgui.pop_font()
     imgui.push_text_wrap_pos(0.0)
@@ -3674,7 +3682,7 @@ def reading_bar(name: str, wide: bool) -> None:
                 NAV.go(BENCHMARK_PLACE)
             imgui_kit.flow_next()
             beside_button = (height - imgui.get_font_size() * PAGE_NAME_FONT) / 2
-            imgui.push_font(None, imgui.get_font_size() * PAGE_NAME_FONT)
+            push_font_at(None, imgui.get_font_size() * PAGE_NAME_FONT)
             imgui.set_cursor_pos_y(imgui.get_cursor_pos_y() + beside_button)
             imgui.text(name)
             imgui.pop_font()
@@ -3689,7 +3697,7 @@ TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines"
 TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines_about.jpg"
 TOUR_PICTURE_EM = 16  # the tour's picture, beside the callout's paragraph (under it, in a narrow callout: its width)
 TOUR_BESIDE_EM = 32  # a callout at least this wide, in em, has the picture beside its paragraph
-ABOUT_TEXT_PX = 16.0  # About's text on a wide window: a web page's size (the page's text is about 15)
+ABOUT_TEXT_PX = 16.0  # About's text on a wide window: a web page's size (the page's text is about 15), times the DPI's scale
 ABOUT_ROOM, ABOUT_PAPER = "#18191c", "#26282c"  # a wide window's room, and the paper panel on it: a phone's ground
 PAPER_PADDING_EM = (2.5, 1.9)  # inside About's paper panel, in em: on its sides, above and below
 PAPER_MARGIN_EM = 1.5  # above and below the paper panel, in em
@@ -3718,7 +3726,7 @@ def about_page(wide: bool) -> None:
     # A larger font scale sizes About's text, its fonts and its em: the pop computes the page's size again
     style = imgui.get_style()
     unscaled = style.font_scale_main
-    style.font_scale_main = unscaled * ABOUT_TEXT_PX / imgui.get_font_size()
+    style.font_scale_main = unscaled * ABOUT_TEXT_PX * style.font_scale_dpi / imgui.get_font_size()
     imgui.push_font(None, 0.0)
     try:
         about_document(wide)
@@ -3769,10 +3777,10 @@ def about_title(title: str, wide: bool) -> None:
     bold = rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font
     spaced_capitals(ABOUT_EYEBROW, em_size(0.75 if wide else 0.8), hex_color(ABOUT_EYEBROW_COLOR), bold)
     imgui.dummy(ImVec2(0, em_size(0.05)))
-    imgui.push_font(bold, em_size(ABOUT_TITLE_FONT if wide else ABOUT_NARROW_TITLE_FONT))
+    push_font_at(bold, em_size(ABOUT_TITLE_FONT if wide else ABOUT_NARROW_TITLE_FONT))
     imgui.text_wrapped(title)
     imgui.pop_font()
-    imgui.push_font(None, em_size(1.0 if wide else 0.93))
+    push_font_at(None, em_size(1.0 if wide else 0.93))
     dimmed_text(f"{SUBTITLE}, in your browser" if IN_BROWSER else SUBTITLE)
     imgui.pop_font()
     rule_top_left = imgui.get_cursor_screen_pos() + ImVec2(0, em_size(0.4))
@@ -3784,7 +3792,7 @@ def about_title(title: str, wide: bool) -> None:
 
 def spaced_capitals(text: str, font_size: float, color: ImVec4, font: imgui.ImFont) -> None:
     """A short text in capitals, its letters set apart (Dear ImGui has no letter spacing: one letter at a time)"""
-    imgui.push_font(font, font_size)
+    push_font_at(font, font_size)
     start = imgui.get_cursor_screen_pos()
     x, ink = start.x, imgui.get_color_u32(color)
     for letter in text.upper():
