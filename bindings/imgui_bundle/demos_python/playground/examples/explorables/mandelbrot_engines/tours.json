@@ -187,5 +187,68 @@
   "im": "0.00627093589894660255562656416",
   "short": "The elephants again",
   "sentence": "The elephants come back, 10^18 times smaller, and a goat has joined them."
+ },
+ {
+  "name": "A trail of mini Mandelbrots",
+  "re": "-0.60000000",
+  "im": "0.00000000",
+  "width": 3.4,
+  "iterations": 300,
+  "short": "The full set",
+  "sentence": "We start from the full Mandelbrot set, before zooming deep on the needle (far left)."
+ },
+ {
+  "name": "A trail of mini Mandelbrots",
+  "re": "-1.941676859",
+  "im": "-0.000483370",
+  "width": 0.02804875555961835,
+  "iterations": 300,
+  "short": "A first encounter",
+  "sentence": "Our first stop at a mini Mandelbrot (zoom=100)."
+ },
+ {
+  "name": "A trail of mini Mandelbrots",
+  "re": "-1.94276176825752003",
+  "im": "-0.00000000001154857",
+  "width": 2.653165687874648e-10,
+  "iterations": 1012,
+  "short": "A mini Mandelbrot in a sunflower",
+  "sentence": "Our second mini Mandelbrot sits inside a nice sunflower."
+ },
+ {
+  "name": "A trail of mini Mandelbrots",
+  "re": "-1.94276176827465113695635024",
+  "im": "-0.00000000000000000002213787",
+  "width": 8.042185132521645e-19,
+  "iterations": 3415,
+  "short": "The compass rose",
+  "sentence": "Our third mini Mandelbrot sits inside a compass."
+ },
+ {
+  "name": "A trail of mini Mandelbrots",
+  "re": "-1.94276176827465113698310035131571",
+  "im": "-0.00000000000000000000000001376367",
+  "width": 5.162072626330378e-25,
+  "iterations": 7683,
+  "short": "A ghostly figure",
+  "sentence": "We shift our aim a little, and reach a ghostly character.\nWill we find another mini Mandelbrot inside?"
+ },
+ {
+  "name": "A trail of mini Mandelbrots",
+  "re": "-1.94276176827465113698310033270339002",
+  "im": "-0.00000000000000000000000000000880894",
+  "width": 3.658041496311184e-28,
+  "iterations": 11524,
+  "short": "A spider's web",
+  "sentence": "Continuing our dive, we find a web, surrounded by four spiders."
+ },
+ {
+  "name": "A trail of mini Mandelbrots",
+  "re": "-1.9427617682746511369831003326768332102",
+  "im": "-0.0000000000000000000000000000000195731",
+  "width": 4.0333538588453776e-30,
+  "iterations": 16000,
+  "short": "Spidermandel",
+  "sentence": "Our fourth and last mini Mandelbrot sits at the very center of the web.\nThe four spiders have now become eight."
  }
 ]
