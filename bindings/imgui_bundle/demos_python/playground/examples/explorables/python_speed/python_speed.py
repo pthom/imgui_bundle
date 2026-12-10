@@ -727,11 +727,10 @@ reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes th
 * A drawing call only queues the work, and returns at once. So the strategy reads one pixel back, which waits until the
   GPU is done. The time includes that wait.
 * The wait has a cost of its own, and one small picture leaves most of a GPU idle. So the strategy draws many
-  pictures side by side into one large texture, up to 64, then waits once, and divides.
+  pictures side by side into one large texture, up to 64, then waits once, and divides. In one call: each picture is
+  a copy (an instance) of the same rectangle, which the vertex shader places in its tile. In a browser, each call
+  from Python crosses Pyodide's bridge to JavaScript: 64 pictures in 64 calls cost the 4090 a seventh of its speed.
   Side by side, not one over the other: some GPUs skip a picture that the next one covers.
-* The batch is one call: each picture is a copy (an instance) of the same rectangle, which the vertex shader places
-  in its tile. In a browser, each call from Python crosses Pyodide's bridge to JavaScript: 64 pictures in 64 calls
-  cost the 4090 a seventh of its speed.
 * A browser's clock may tick every millisecond only, and a fast card draws 64 pictures in about two of them. So a time
   is taken over a tenth of a second of such batches (`GPU_TIMING_SECONDS`).
 * A graphics card that was idle speeds up under load, after a second or so: its first pictures can take twice as
@@ -744,26 +743,25 @@ iterations they take most of the time, and two GPUs look alike. Try it with the 
 limit, the GPU's speed drops.
 
 ##### **How close to the card's ceiling?**
-An iteration has two parts: the step (`z = z^2 + c`), and the test of the escape. Tested at each iteration, the
-test costs more than the step: a square root, comparisons and a branch.
+An iteration has two parts: the step (`z = z^2 + c`) and the test of the escape. Tested at each iteration, the test
+costs more than the step: a square root, comparisons and a branch.
 
 So the shader tests the escape once every 32 iterations only. A pixel that escaped within a block goes back to the
 block's start, and finishes one iteration at a time: its count stays exact. Until the block ends, an escaped z keeps
 growing, up to infinity or NaN: the test compares the bits of `|z|^2`, which catches both.
 
-The step is also written so that each multiplication fuses with its addition into one instruction: four
-instructions per step instead of six. The rounding changes, so a few pixels on the set's edge change, as they do
-between two GPUs.
+The step is grouped so that each multiplication and its addition fuse into one instruction: four per step instead of
+six. The rounding changes, so a few pixels on the boundary change, as between two GPUs. It is as accurate as before.
 
-An RTX 4090 went from 1.75 T to 5.5 T iterations per second on the desktop, and from 1.3 T to 4.9 T in Chrome. An
-Apple M4 Max went from 0.39 T to 1.16 T.
+An RTX 4090 went from 1.75 T to 5.5 T iterations per second on the desktop, and from 1.3 T to 4.9 T in Chrome. An Apple
+M4 Max went from 0.39 T to 1.16 T.
 
 In theory, the 4090 could reach about 11 T iterations per second: 16 384 cores, each running one of the step's four
 instructions per clock tick. The shader reaches half of it.
 
-Part of the gap comes from how a GPU works. It runs pixels in groups of 32, in lockstep, and a pixel that escaped
-early waits, idle, for the last one of its group. Here, that leaves about 13% of the cores idle (our estimate, from
-each pixel's number of iterations).
+Part of the gap comes from how a GPU works. It runs pixels in groups of 32, in lockstep, and a pixel that escaped early
+waits, idle, for the last one of its group. Here, that leaves about 13% of the cores idle (our estimate, from each
+pixel's number of iterations).
 
 A profiler would probably point to other optimizations. But they would likely make the shader harder to read, less
 interesting as a lesson, and specific to one vendor.
