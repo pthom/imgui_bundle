@@ -6,6 +6,7 @@ The shader computes each pixel's count and its color, into a texture that ImGui 
   orbit, which Python computes with many digits. float32 holds tiny numbers down to 1e-38: about a zoom of 10^30.
 A small picture of counts (the probe), read back at each frame, tells where the palette starts.
 """
+import time
 from typing import Any
 
 import numpy as np
@@ -14,6 +15,8 @@ from js import Float32Array, Uint8Array, document  # type: ignore
 
 MAX_STOPS = 6  # the stops of a palette, at most
 REF_WIDTH = 4096  # the reference orbit is a texture of this width: Z(m) at (m % REF_WIDTH, m / REF_WIDTH)
+SPEED_PROBE = 64  # the GPU's speed is measured on a picture of this many pixels squared
+SPEED_SECONDS = 0.03  # its iterations double until it takes this long: long enough for a browser's clock
 NEVER = 16777215  # a probe's pixel that never escaped (24 bits, all set)
 
 VERTEX_SHADER = """#version 300 es
@@ -139,6 +142,7 @@ class GpuPicture:
         self.locations: dict[str, Any] = {}  # the uniforms, by name
         self.ref_texture = gl.createTexture()
         self.ref_count = 0
+        self.iterations_per_second = self.measured_speed()
 
     def uniform(self, name: str) -> Any:
         if name not in self.locations:
@@ -157,6 +161,19 @@ class GpuPicture:
         for parameter in (gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER):
             gl.texParameteri(gl.TEXTURE_2D, parameter, gl.NEAREST)
         gl.bindTexture(gl.TEXTURE_2D, None)
+
+    def measured_speed(self) -> float:
+        """The GPU's speed, in iterations per second of the perturbation: a small picture that never escapes (its
+        reference orbit is all zeros, and each pixel a tiny dc), so that each pixel costs all its iterations. The
+        iterations double until the picture takes SPEED_SECONDS."""
+        self.set_reference(np.zeros((REF_WIDTH, 2)))
+        max_iter, elapsed = 256, 0.0
+        while elapsed < SPEED_SECONDS and max_iter < 1 << 24:
+            max_iter *= 2
+            start = time.perf_counter()
+            self.probe_counts(SPEED_PROBE, SPEED_PROBE, (0.0, 0.0), 1e-20, max_iter, True)
+            elapsed = time.perf_counter() - start
+        return SPEED_PROBE * SPEED_PROBE * max_iter / elapsed
 
     def draw(self, target: Target, width: int, height: int, center: tuple[float, float], pixel: float,
              max_iter: int, perturbation: bool, lowest: float = 0.0,
