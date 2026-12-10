@@ -42,7 +42,7 @@ r"""::md Manual
 * **Split**: a second strategy draws the right part of the picture. Drag the divider; each side has its own menu at
   its top.
 * **The settings**: the iterations, and the colors.
-* **Add to my places** opens "Build a tour": a tour's name (a new one, or one of yours), then, view after view, a
+* **Build a tour**: a tour's name (a new one, or one of yours), then, view after view, a
   name and what to see there. Your tours are in the places menu, under "My tours". They are saved beside the demo
   on the desktop, and in the browser on the web.
 * **Copy its location**: this view as a line of text, that "Paste a location" travels to.
@@ -1611,7 +1611,7 @@ def places_menu(popup: str, place: str) -> None:
             if menu_item(name, note, name == place, em_size(11)):
                 state.playing = len(zooms) > 1  # a tour plays from its start
                 state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
-    if MY_VIEWS and imgui.begin_menu("My places"):  # the views added with "Add to my places"
+    if MY_VIEWS and imgui.begin_menu("My places"):  # the views added with "Build a tour"
         for view in MY_VIEWS:
             if imgui.selectable(f"{view['name']}: {view['short']}##{view['width']}", False,
                                 imgui.SelectableFlags_.no_auto_close_popups)[0]:
@@ -2125,7 +2125,7 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
 
     heading("This view")
     place = where_we_are()
-    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Add to my places"):  # the card "Build a tour"
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOKMARK}  Build a tour"):
         if not state.new_view[0] and place not in (PLACES[0][0], "Uncharted waters"):
             state.new_view[0] = place
         state.tour_card_open, state.tour_card_folded, state.advanced_open = True, False, False
