@@ -429,6 +429,7 @@ pyodide_setup_recipe_clone:
 #   imgui-bundle.pages.dev/                      landing page (links)
 #   imgui-bundle.pages.dev/playground/           pyodide playground
 #   imgui-bundle.pages.dev/python_speed/         a demo on its own page (with ../demo_page/, their shell)
+#   imgui-bundle.pages.dev/mandeltour/           the Mandelbrot tour on its own page (same shell)
 #   imgui-bundle.pages.dev/min_pyodide_app/      minimal pyodide sample
 #   imgui-bundle.pages.dev/local_wheels/         shared wheel (referenced as ../local_wheels/)
 #   imgui-bundle.pages.dev/explorer/             ibex
@@ -514,11 +515,13 @@ cf_stage:
     # projects/local_wheels/ ships both the wheel (gitignored) and a tracked
     # index.html landing page served at imgui-bundle.pages.dev/local_wheels/.
     rsync -a pyodide_projects/projects/local_wheels/ {{_CF_STAGING}}/local_wheels/
-    # The demos with a page of their own (python_speed/), and their shell (demo_page/). They load the playground's
-    # loader, the wheel of local_wheels/ and the demo's files from the playground: they hold no copy of them.
-    rm -rf {{_CF_STAGING}}/demo_page {{_CF_STAGING}}/python_speed
+    # The demos with a page of their own (python_speed/, mandeltour/), and their shell (demo_page/). They load the
+    # playground's loader, the wheel of local_wheels/ and the demo's files from the playground: they hold no copy
+    # of them.
+    rm -rf {{_CF_STAGING}}/demo_page {{_CF_STAGING}}/python_speed {{_CF_STAGING}}/mandeltour
     rsync -a pyodide_projects/projects/demo_page/ {{_CF_STAGING}}/demo_page/
     rsync -a pyodide_projects/projects/python_speed/ {{_CF_STAGING}}/python_speed/
+    rsync -a pyodide_projects/projects/mandeltour/ {{_CF_STAGING}}/mandeltour/
     #
     # 4. Copy imgui bundle explorer (ibex)
     # ------------------------------------------------------------
