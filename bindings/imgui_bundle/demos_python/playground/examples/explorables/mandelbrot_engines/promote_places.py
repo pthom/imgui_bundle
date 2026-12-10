@@ -5,7 +5,8 @@ The author builds a tour on the desktop with "Build a tour" (the tour writes my_
     python promote_places.py "My new tour"   # only this one (a name of my places)
 tours.json is tracked by git: the promoted tours ship with the tour.
 
-A tour of the page edited with "Edit an existing tour" replaces its views in tours.json. Some tours also have zooms in
+A tour already in tours.json (edited with "Edit an existing tour") is replaced where it is, and keeps its author when
+the new views name none. Some tours also have zooms in
 mandelbrot_engines.py (BUILT_IN_PLACES): a zoom whose texts were edited is replaced at load time, but a zoom that was
 moved or removed comes back, and is to be removed there by hand.
 """
@@ -25,13 +26,22 @@ def main() -> None:
     if not promoted:
         print(f"No view of {names} in {MY_PLACES_FILE.name}: nothing to promote.")
         return
-    tours = [view for view in json.loads(TOURS_FILE.read_text(encoding="utf-8")) if view["name"] not in names]
-    TOURS_FILE.write_text(json.dumps(tours + promoted, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    tours = json.loads(TOURS_FILE.read_text(encoding="utf-8"))
+    for name in dict.fromkeys(view["name"] for view in promoted):
+        views = [view for view in promoted if view["name"] == name]
+        old = [i for i, view in enumerate(tours) if view["name"] == name]
+        count = f"{len(views)} view{'' if len(views) == 1 else 's'}"
+        if not old:
+            tours += views
+            print(f"{name}: {count} moved to {TOURS_FILE.name}")
+            continue
+        author = next((tours[i]["author"] for i in old if tours[i].get("author")), "")
+        views = [{**view, "author": view.get("author") or author} if author else view for view in views]
+        tours = tours[:old[0]] + views + [view for view in tours[old[0]:] if view["name"] != name]
+        print(f"{name}: already in {TOURS_FILE.name}, its {len(old)} views replaced, in place, by {count}")
+    TOURS_FILE.write_text(json.dumps(tours, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     kept = [view for view in mine if view["name"] not in names]
     MY_PLACES_FILE.write_text(json.dumps(kept, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    for name in dict.fromkeys(view["name"] for view in promoted):
-        count = sum(view["name"] == name for view in promoted)
-        print(f"{name}: {count} view{'' if count == 1 else 's'} moved to {TOURS_FILE.name}")
 
 
 if __name__ == "__main__":
