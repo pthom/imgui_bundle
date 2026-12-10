@@ -26,6 +26,11 @@ out vec4 color;
 
 const int BLOCK = 32;  // the escape is checked once per BLOCK iterations: the check costs more than an iteration
 
+// z^2 + c
+vec2 next_z(vec2 z, vec2 c) {
+    return vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+}
+
 void main() {
     // The texture's first row is the top of the picture
     vec2 c = vec2(u_left + (gl_FragCoord.x - 0.5) * u_pixel_size, u_top - (gl_FragCoord.y - 0.5) * u_pixel_size);
@@ -37,7 +42,7 @@ void main() {
     while (n + BLOCK <= u_max_iter) {
         vec2 z_before = z;
         for (int i = 0; i < BLOCK; i++) {
-            z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+            z = next_z(z, c);
         }
         // After an escape, z keeps growing, up to inf or NaN. As bits, both are above r2's, and |z|^2 >= 0 orders
         // as its bits do. A float comparison could miss the NaN: a compiler may rewrite it.
@@ -49,7 +54,7 @@ void main() {
     }
     // One iteration at a time: the exact iteration of the escape, and the last ones before the limit
     while (n < u_max_iter && dot(z, z) <= r2) {
-        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        z = next_z(z, c);
         n++;
     }
     if (n >= u_max_iter) {  // the set itself, in black
