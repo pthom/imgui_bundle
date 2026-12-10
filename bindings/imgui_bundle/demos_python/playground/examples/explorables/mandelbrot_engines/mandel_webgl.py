@@ -14,10 +14,11 @@ from js import Float32Array, Function, Uint8Array, document, window  # type: ign
 
 MAX_STOPS = 6  # the stops of a palette, at most
 REF_WIDTH = 4096  # the reference orbit is a texture of this width: Z(m) at (m % REF_WIDTH, m / REF_WIDTH)
-# The iterations of one draw, at most. A phone's GPU watchdog kills the page after a few seconds of one draw. Not
-# measured with a clock: Safari's can read wrong in Pyodide. A phone draws the Sun King's deepest view (1.4e9).
-PHONE_DRAW_ITERATIONS = 2e9  # a touch screen: a phone or a tablet
-DESKTOP_DRAW_ITERATIONS = 1e10  # a mouse: about a second on a laptop's GPU
+# The iterations of a pixel, at most, for the GPU. A phone's GPU loses the page on one pixel's long loop, not on a
+# draw's total work: an iPhone lost it at 37 616 iterations on the few black pixels of a mini Mandelbrot, and drew
+# 60 000 where every pixel escapes. Above this, the CPU draws.
+PHONE_MAX_ITER = 16000  # a touch screen: a phone or a tablet (the tours go up to 15 187)
+DESKTOP_MAX_ITER = 100000  # a mouse: against a weak GPU's watchdog (Windows stops a GPU busy for 2 s)
 NEVER = 16777215  # a probe's pixel that never escaped (24 bits, all set)
 
 VERTEX_SHADER = """#version 300 es
@@ -159,12 +160,12 @@ class GpuPicture:
         self.ref_texture = gl.createTexture()
         self.ref_count = 0
         touch = window.matchMedia("(pointer: coarse)").matches
-        self.iterations_per_draw = PHONE_DRAW_ITERATIONS if touch else DESKTOP_DRAW_ITERATIONS
+        self.max_iter = PHONE_MAX_ITER if touch else DESKTOP_MAX_ITER  # the GPU draws up to these iterations
         LOG_LOSS(gl.canvas)
 
     def device_text(self) -> str:
         """The device, as the browser sees it: for a debug"""
-        return f"{DESCRIBE_DEVICE(self.gl)} budget={self.iterations_per_draw:.0e}"
+        return f"{DESCRIBE_DEVICE(self.gl)} gpu_max_iter={self.max_iter}"
 
     def uniform(self, name: str) -> Any:
         if name not in self.locations:
