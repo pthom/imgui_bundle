@@ -1267,13 +1267,13 @@ Fly to famous values of c, and zoom into both pictures: near each point, the two
 
 ### A guided tour of the Mandelbrot set, down to 10^30
 
-Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28.
+Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28.
 
 :::{dropdown} More
-The Sun King plays when the page opens: zoom and drag to explore on your own, or pick another trip. In a browser, the GPU draws the tour at 60 frames per second. Four engines on the CPU compute the same pictures: Python, numpy, C++, and a C++ deep zoom down to 10^300. Tick "Engines" to compare them, and read how each one works beside its code.
+The Sun King plays when the page opens: zoom and drag to explore on your own, or pick another tour. In a browser, the GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures: Python, NumPy, C++, and a C++ deep zoom down to 10^300. Open "Advanced" to compare them, and read how each one works beside its code.
 :::
 
-*Uses: ImmVision, ImGuiKit, ImGuiTouch*
+*Uses: ImmVision, ImGuiKit, ImGuiTouch, browser APIs*
 
 {span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
 

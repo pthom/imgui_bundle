@@ -1175,12 +1175,13 @@
           "filename": "explorables/mandelbrot_engines/mandelbrot_engines.py",
           "stem": "mandelbrot_engines",
           "where": "both",
-          "text": "Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the\npage opens: zoom and drag to explore on your own, or pick another trip.\nIn a browser, the GPU draws the tour at 60 frames per second. Four engines on the CPU compute the same pictures:\nPython, numpy, C++, and a C++ deep zoom down to 10^300. Tick \"Engines\" to compare them, and read how each one works\nbeside its code.",
-          "summary": "Trips deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28.",
+          "text": "Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the\npage opens: zoom and drag to explore on your own, or pick another tour.\nIn a browser, the GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures:\nPython, NumPy, C++, and a C++ deep zoom down to 10^300. Open \"Advanced\" to compare them, and read how each one works\nbeside its code.",
+          "summary": "Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28.",
           "uses": [
             "ImmVision",
             "ImGuiKit",
-            "ImGuiTouch"
+            "ImGuiTouch",
+            "browser APIs"
           ],
           "python_file": "bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py",
           "cpp_file": null,
