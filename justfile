@@ -521,7 +521,8 @@ cf_stage:
     rm -rf {{_CF_STAGING}}/demo_page {{_CF_STAGING}}/python_speed {{_CF_STAGING}}/mandeltour
     rsync -a pyodide_projects/projects/demo_page/ {{_CF_STAGING}}/demo_page/
     rsync -a pyodide_projects/projects/python_speed/ {{_CF_STAGING}}/python_speed/
-    rsync -a pyodide_projects/projects/mandeltour/ {{_CF_STAGING}}/mandeltour/
+    python pyodide_projects/projects/mandeltour/make_facts_json.py  # the loader's facts, from the tour's table
+    rsync -a --exclude='make_facts_json.py' pyodide_projects/projects/mandeltour/ {{_CF_STAGING}}/mandeltour/
     #
     # 4. Copy imgui bundle explorer (ibex)
     # ------------------------------------------------------------

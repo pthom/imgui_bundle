@@ -1,70 +1,32 @@
 // The tour's loading screen: a fact about the Mandelbrot set, with a picture, while Python loads.
-// The facts and their sources: _plans/python_speed/mandeltour_loading__findings.md (the top 10, in its ranking).
-// The pictures of our own views are renders of the tour (pics/), the photos are free ones, credited under each fact.
+// The facts, their sources and the pictures' credits come from the tour's own table (mandel_facts.py, beside
+// mandelbrot_engines.py), through facts.json (make_facts_json.py): the app's Facts page shows the same ones.
+// The loader shows the ranked facts (the top 10), with its own sharper copies of the pictures (pics/, WebP).
 //
 // A load starts on a random fact, not the last visit's. Each fact stays as long as it takes to read, then the next
 // comes. A tap on the fact skips it. "Pause" holds it, with arrows for the others: when Python is ready
 // meanwhile, the loader stays, and its button becomes "Start the tour" (window.loaderHold, called by
 // ../demo_page/demo_page.js before the tour starts).
 
-const TS = ' ';  // a thin space, in large figures
+const TS = ' ';  // a thin space, in large figures
 const WORDS_PER_SECOND = 4.5;  // a fact stays this long to read, MIN_FACT_MS at least
 const MIN_FACT_MS = 3000;
-const LAST_FACT_KEY = 'mandeltour_last_fact';  // localStorage: the fact a visit started with
+const LAST_FACT_KEY = 'mandeltour_last_fact';  // localStorage: the id of the fact a visit started with
 const HOLD_LABEL = 'Pause';  // the button that holds the fact, and the loader (after a pause glyph, drawn in CSS)
+const TOUR_FILES = '../playground/examples/explorables/mandelbrot_engines';  // the app's pictures: the fallback
 
-const PICTURES = {
-    whole: {src: 'pics/whole.webp', credit: 'Picture: our tour, the whole set'},
-    neck: {src: 'pics/neck.webp', credit: 'Picture: our tour, the neck at c = -0.75', counts: true},
-    king: {src: 'pics/king.webp', credit: 'Picture: our tour, The Sun King, zoom 10^28'},
-    doublesEnd: {src: 'pics/doubles_end.webp', credit: 'Picture: our tour, around i, zoom 3×10^13'},
-    seahorse: {src: 'pics/seahorse.webp', credit: 'Picture: our tour, Seahorse valley, zoom 10^9'},
-    fibonacci: {src: 'pics/fibonacci.webp', credit: 'Picture: our tour, bulbs along the heart\'s edge'},
-    fabric: {src: 'pics/fabric.webp', credit: 'Picture: our tour, The Sun King, zoom 10^24'},
-    printout: {printout: 'pics/printout.txt', credit: 'Picture: a 1980-style printout of the set, drawn by our tour\'s rule'},
-    brooksMatelski: {src: 'pics/brooks_matelski.webp', fit: 'contain', background: '#fff',
-                     credit: 'A recreation of the 1978 printout, public domain (Elphaba, Wikimedia Commons)'},
-    mandelbrotPhoto: {src: 'pics/mandelbrot_photo.webp', position: '50% 22%', credit: 'Photo: Steve Jurvetson, CC BY 2.0'},
+// How the loader frames a picture, beyond its file and credit (keyed by the table's picture ids)
+const PICTURE_LOOKS = {
+    V2: {counts: true},  // the π fact: the steps, counted as ε shrinks
+    P1: {position: '50% 22%'},  // a portrait: the face
+    P3: {fit: 'contain', background: '#fff'},  // a printout: all of it
 };
-
-// The top 10 of the findings, in their ranking
-const FACTS = [
-    {tag: 'Surprise', picture: 'neck', head: 'π is hidden in the neck.',
-     text: `At c = -0.75 + ε·i, the number of steps before z escapes gives a good approximation of π. For ε = 0.00001, we have 314${TS}160 steps. As ε gets smaller, we get more digits of π!`,
-     source: 'Klebanoff, Fractals 9(4), 2001', url: 'https://doi.org/10.1142/S0218348X01000828'},
-    {tag: 'History', picture: 'printout', head: '"Do not clean off the dust specks, they are real."',
-     text: 'Mandelbrot\'s first prints, in 1980, were full of specks. Staff kept cleaning them, so he posted that note.',
-     source: 'Nina Samuel, The Visibility of Islands',
-     url: 'http://www.bgc.bard.edu/research-forum/articles/214/the-visibility-of-islands'},
-    {tag: 'The set', picture: 'whole', head: 'Nobody knows its area.',
-     text: 'Counting pixels gives 1.50659. As of 10 December 2026, the best proven upper bound is 1.68.',
-     source: 'Bittner et al., Involve, 2017', url: 'https://msp.org/involve/2017/10-4/p02.xhtml'},
-    {tag: 'The set', picture: 'king', head: 'Copies of itself, everywhere.',
-     text: 'Next to every point of its edge, there is a tiny copy of the whole set (often called a mini Mandelbrot). The Sun King tour ends in one.',
-     source: 'McMullen, The Mandelbrot set is universal',
-     url: 'https://people.math.harvard.edu/~ctm/papers/home/text/papers/muniv/muniv.pdf'},
-    {tag: 'Computing', picture: 'doublesEnd', head: 'Ordinary numbers run out at a zoom of 10^13.',
-     text: 'A double holds about 16 digits. Deeper, a standard algorithm renders blocky pictures, since neighboring pixels point to the same complex value.',
-     source: 'IEEE 754 double precision', url: 'https://en.wikipedia.org/wiki/Double-precision_floating-point_format'},
-    {tag: 'History', picture: 'brooksMatelski', head: 'The first picture was made of asterisks.',
-     text: 'Robert Brooks and Peter Matelski printed it in 1978. Who saw the set first is still disputed.',
-     source: 'Munafo, Mu-Ency', url: 'https://mrob.com/pub/muency/brooksandmatelski.html'},
-    {tag: 'The set', picture: 'seahorse', head: 'Its edge is as rough as a line can be.',
-     text: 'The boundary has dimension 2, like a surface (Shishikura, 1998). Whether it has an area of its own is still open.',
-     source: 'Shishikura, Annals of Mathematics, 1998', url: 'https://annals.math.princeton.edu/articles/12909'},
-    {tag: 'Mandelbrot', picture: 'mandelbrotPhoto', head: 'He invented the word "fractal".',
-     text: 'Benoit Mandelbrot coined it in 1975, from the Latin fractus, "broken".',
-     source: 'IBM, fractal geometry', url: 'https://www.ibm.com/history/fractal-geometry'},
-    {tag: 'Surprise', picture: 'fibonacci', head: 'The bulbs count like Fibonacci.',
-     text: 'The bulb with 3 spokes has period 3. Between two bulbs sits one whose period is their sum: 2, 3, 5, 8, 13...',
-     source: 'Devaney, Amer. Math. Monthly, 1999', url: 'https://portal.mardi4nfdi.de/wiki/Item:Q2757360'},
-    {tag: 'History', picture: 'fabric', head: '"The most complicated object in mathematics."',
-     text: 'John Hubbard said it. A. K. Dewdney quoted him in Scientific American in 1985, with a program to draw it at home.',
-     source: 'Dewdney, Scientific American, August 1985',
-     url: 'https://www.scientificamerican.com/article/computer-recreations-1985-08/'},
-];
-// The π fact's picture counts the steps as ε shrinks
+// The tag above a fact: its group, in short
+const SHORT_GROUPS = {'The set itself': 'The set', 'Its history': 'History', 'Surprises': 'Surprise'};
 const NECK_COUNTS = [['0.01', '315'], ['0.001', `3${TS}143`], ['0.0001', `31${TS}417`], ['0.00001', `314${TS}160`]];
+
+let FACTS = [];  // facts.json's ranked facts, one per rank (B1 and B8 share a rank: one of them, at random)
+let PICTURES = {};  // facts.json's pictures: {file, credit}, by id
 
 const facts = {
     current: 0,
@@ -78,24 +40,31 @@ const facts = {
 };
 
 function readMs(fact) {
-    return Math.max(MIN_FACT_MS, (fact.head + ' ' + fact.text).split(/\s+/).length / WORDS_PER_SECOND * 1000);
+    return Math.max(MIN_FACT_MS, (fact.title + ' ' + fact.text).split(/\s+/).length / WORDS_PER_SECOND * 1000);
 }
 
 function escapeHtml(text) {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function pictureLayer(picture) {
+function loaderCopy(file) {
+    // The loader's copy of the app's picture: fact_whole.jpg is pics/whole.webp
+    return `pics/${file.replace(/^fact_/, '').replace(/\.jpg$/, '.webp')}`;
+}
+
+function pictureLayer(pictureId) {
+    const picture = {...PICTURES[pictureId], ...PICTURE_LOOKS[pictureId]};
     const layer = document.createElement('div');
     layer.className = 'layer';
-    if (picture.printout) {
+    if (picture.file.endsWith('.txt')) {
         const pre = document.createElement('pre');
         pre.textContent = facts.printout;
         layer.appendChild(pre);
         return layer;
     }
     const img = document.createElement('img');
-    img.src = picture.src;
+    img.src = loaderCopy(picture.file);
+    img.onerror = () => { img.onerror = null; img.src = `${TOUR_FILES}/${picture.file}`; };  // no copy: the app's
     img.alt = '';
     img.style.objectFit = picture.fit || 'cover';
     img.style.objectPosition = picture.position || '50% 50%';
@@ -115,10 +84,15 @@ function pictureLayer(picture) {
 }
 
 function factHtml(fact) {
-    return `<div class="tag">${fact.tag}</div><div class="head">${escapeHtml(fact.head)}</div>` +
-           `<div class="text">${escapeHtml(fact.text)}</div>` +
-           `<div class="credit">${escapeHtml(PICTURES[fact.picture].credit)}. Source: ` +
-           `<a href="${fact.url}" target="_blank" rel="noopener">${escapeHtml(fact.source)}</a></div>`;
+    // The title and the text are HTML already (make_facts_json.py). The first source with a link: the app lists all
+    const tag = SHORT_GROUPS[fact.group] ?? (fact.group.startsWith('Benoit Mandelbrot') ? 'Mandelbrot' : fact.group);
+    const source = fact.sources.find(s => s.url) ?? fact.sources[0];
+    const credit = PICTURES[fact.picture] ? `${escapeHtml(PICTURES[fact.picture].credit)}. ` : '';
+    const link = !source ? '' : source.url
+        ? `Source: <a href="${source.url}" target="_blank" rel="noopener">${escapeHtml(source.label)}</a>`
+        : `Source: ${escapeHtml(source.label)}`;
+    return `<div class="tag">${escapeHtml(tag)}</div><div class="head">${fact.title}</div>` +
+           `<div class="text">${fact.text}</div><div class="credit">${credit}${link}</div>`;
 }
 
 function keepFactHeight() {
@@ -137,19 +111,21 @@ function keepFactHeight() {
 
 function preload(index) {
     const picture = PICTURES[FACTS[index % FACTS.length].picture];
-    if (picture.src) new Image().src = picture.src;
+    if (picture && !picture.file.endsWith('.txt')) new Image().src = loaderCopy(picture.file);
 }
 
 function showFact(index) {
-    if (!document.getElementById('loader')) return stopFacts();  // the tour started
+    if (!document.getElementById('loader') || !FACTS.length) return stopFacts();  // the tour started, or no facts
     facts.current = (index + FACTS.length) % FACTS.length;
     const fact = FACTS[facts.current];
-    const picture = PICTURES[fact.picture];
     const frame = document.getElementById('fact-picture');
-    const layer = pictureLayer(picture);
+    const layer = pictureLayer(fact.picture);
     frame.appendChild(layer);
     requestAnimationFrame(() => requestAnimationFrame(() => {
-        frame.querySelectorAll('.layer.on').forEach(old => { old.classList.remove('on'); setTimeout(() => old.remove(), 600); });
+        frame.querySelectorAll('.layer.on').forEach(old => {
+            old.classList.remove('on');
+            setTimeout(() => old.remove(), 600);
+        });
         layer.classList.add('on');
     }));
     document.getElementById('fact').innerHTML = factHtml(fact);
@@ -169,7 +145,8 @@ function showReadBar() {
     const bar = document.getElementById('read-bar');
     if (facts.starting) { bar.innerHTML = ''; return; }
     if (!facts.held) {
-        bar.innerHTML = `<button data-action="hold"><span class="pause-glyph" aria-hidden="true"></span>${HOLD_LABEL}</button>`;
+        const glyph = '<span class="pause-glyph" aria-hidden="true"></span>';
+        bar.innerHTML = `<button data-action="hold">${glyph}${HOLD_LABEL}</button>`;
         return;
     }
     const middle = facts.pythonReady ? '<button class="go" data-action="start">Start the tour</button>'
@@ -208,13 +185,18 @@ window.loaderHold = () => new Promise(resolve => {
 });
 
 function firstFact() {
-    let last = -1;
-    try { last = Number(localStorage.getItem(LAST_FACT_KEY) ?? -1); } catch (error) { /* no storage: any fact */ }
-    const known = last >= 0 && last < FACTS.length;
-    let first = Math.floor(Math.random() * (FACTS.length - (known ? 1 : 0)));
-    if (known && first >= last) first++;  // any fact but the last visit's
-    try { localStorage.setItem(LAST_FACT_KEY, String(first)); } catch (error) { /* no storage */ }
+    let lastId = '';
+    try { lastId = localStorage.getItem(LAST_FACT_KEY) ?? ''; } catch (error) { /* no storage: any fact */ }
+    const choices = FACTS.map((_, k) => k).filter(k => FACTS[k].id !== lastId);  // any fact but the last visit's
+    const first = choices[Math.floor(Math.random() * choices.length)];
+    try { localStorage.setItem(LAST_FACT_KEY, FACTS[first].id); } catch (error) { /* no storage */ }
     return first;
+}
+
+function onePerRank(facts) {
+    const byRank = new Map();
+    for (const fact of facts) byRank.set(fact.rank, [...(byRank.get(fact.rank) ?? []), fact]);
+    return [...byRank.values()].map(same => same[Math.floor(Math.random() * same.length)]);
 }
 
 async function startFacts() {
@@ -222,10 +204,21 @@ async function startFacts() {
     document.getElementById('fact').addEventListener('click', event => {
         if (!event.target.closest('a')) showFact(facts.current + 1);  // a tap skips the fact, not on its source link
     });
-    try {  // 1.6 KB: fetched before the first fact, whichever it is
-        facts.printout = (await (await fetch(PICTURES.printout.printout)).text()).replace(/^\s*\n+|\n+\s*$/g, '');
-    } catch (error) { facts.printout = ''; }
     showReadBar();
+    try {
+        const table = await (await fetch('facts.json')).json();
+        FACTS = onePerRank(table.facts);
+        PICTURES = table.pictures;
+    } catch (error) {  // no facts: the loader shows its title and its progress only
+        console.error('The facts did not load:', error);
+        for (const id of ['fact-picture', 'read-bar']) document.getElementById(id).hidden = true;
+        return;
+    }
+    const printout = Object.values(PICTURES).find(picture => picture.file.endsWith('.txt'));
+    try {  // 1.6 KB: fetched before the first fact, whichever it is
+        const text = printout ? await (await fetch(loaderCopy(printout.file))).text() : '';
+        facts.printout = text.replace(/^\s*\n+|\n+\s*$/g, '');  // the blank lines around it
+    } catch (error) { facts.printout = ''; }
     keepFactHeight();
     window.addEventListener('resize', keepFactHeight);
     showFact(firstFact());

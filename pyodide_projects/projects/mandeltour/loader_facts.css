@@ -3,6 +3,7 @@
 #loader { gap: 12px; padding: 16px 20px; }
 #loader h1 { font-size: clamp(1.3rem, 5.5vw, 2.2rem); }
 #loader .subtitle { margin-top: -6px; font-size: 0.9rem; }
+#loader [hidden] { display: none; }  /* without facts (loader_facts.js): their parts go */
 
 #fact-picture {  /* 16:10, the column's width, 560 px and 34% of the height at most */
     position: relative;
@@ -77,9 +78,11 @@
     border-right: 3px solid currentColor;
 }
 
-@media (max-height: 640px) {  /* a small phone: the hint goes, the gaps shrink */
-    #loader { gap: 8px; }
+#loader .bar, #loader .progress { flex: none; }  /* a tall fact never squeezes the progress out */
+@media (max-height: 640px) {  /* a small phone: the hint goes, the gaps and the picture shrink */
+    #loader { gap: 6px; }
     #loader .hint { display: none; }
+    #fact-picture { width: min(100%, 44vh); }
 }
 @media (prefers-reduced-motion: reduce) {
     #fact-picture .layer { transition: none; }
