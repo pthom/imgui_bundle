@@ -304,5 +304,50 @@
   "iterations": 16000,
   "short": "Spidermandel",
   "sentence": "Our fourth and last mini Mandelbrot sits at the very center of the web.\nThe four spiders have now become eight."
+ },
+ {
+  "name": "Chaos and dust",
+  "re": "-0.6",
+  "im": "0",
+  "width": 3.4,
+  "iterations": 300,
+  "short": "Full Mandelbrot set",
+  "sentence": "We start from the full Mandelbrot set."
+ },
+ {
+  "name": "Chaos and dust",
+  "re": "-0.3910817065",
+  "im": "0.5869815470",
+  "width": 0.0019586098498854993,
+  "iterations": 45562,
+  "short": "A busy neighborhood",
+  "sentence": "Here the edge of the main body breaks into dust, near the golden-ratio point where the Fibonacci bulbs end."
+ },
+ {
+  "name": "Chaos and dust",
+  "re": "-0.39108397912",
+  "im": "0.58710034563",
+  "width": 0.0002874231917553758,
+  "iterations": 16000,
+  "short": "Mandel cities",
+  "sentence": "Cities appear, with oceans (blue) and magma (gold) between them."
+ },
+ {
+  "name": "Chaos and dust",
+  "re": "-0.39112024912275",
+  "im": "0.58716585175476",
+  "width": 1.0812960242935534e-05,
+  "iterations": 16000,
+  "short": "The forbidden city",
+  "sentence": "A mini Mandelbrot sits inside a citadel."
+ },
+ {
+  "name": "Chaos and dust",
+  "re": "-0.39112007992241",
+  "im": "0.58716677378512",
+  "width": 1.042836768479448e-07,
+  "iterations": 16000,
+  "short": "Dust everywhere",
+  "sentence": "Dust as far as the eye can see. Here the orbits circle for a very long time before escaping: each pixel needs thousands of iterations, and our tour stops."
  }
 ]
