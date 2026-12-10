@@ -50,6 +50,7 @@ class GpuPicture:
             raise RuntimeError(gl.getProgramInfoLog(self.program))
         gl.useProgram(self.program)
         gl.uniform1f(self.uniform("u_escape_radius"), escape_radius)
+        gl.uniform2f(self.uniform("u_picture_size"), width, height)
         for i, (stop, rgb) in enumerate(palette):
             gl.uniform1f(self.uniform(f"u_stops[{i}]"), stop)
             gl.uniform3f(self.uniform(f"u_colors[{i}]"), *rgb)
@@ -83,27 +84,26 @@ class GpuPicture:
 
     def draw(self, left: float, top: float, pixel_size: float, max_iter: int) -> None:
         """Computes the picture into the texture that ImGui shows, and waits until the GPU is done"""
-        self.draw_pictures(self.framebuffer, 1, left, top, pixel_size, max_iter)
+        self.draw_pictures(self.framebuffer, 1, 1, left, top, pixel_size, max_iter)
 
-    def draw_pictures(self, framebuffer: object, pictures: int, left: float, top: float, pixel_size: float,
-                      max_iter: int) -> None:
-        """Computes the same picture `pictures` times, side by side in the framebuffer's texture, then waits once
-        until the GPU is done"""
+    def draw_pictures(self, framebuffer: object, tiles: int, pictures: int, left: float, top: float,
+                      pixel_size: float, max_iter: int) -> None:
+        """Computes the same picture `pictures` times, side by side in the framebuffer's texture (`tiles` per row),
+        then waits once until the GPU is done"""
         gl = self.gl
         gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
         gl.disable(gl.SCISSOR_TEST)
         gl.disable(gl.BLEND)
+        gl.viewport(0, 0, tiles * self.width, tiles * self.height)
         gl.useProgram(self.program)
+        gl.uniform1f(self.uniform("u_left"), left)
+        gl.uniform1f(self.uniform("u_top"), top)
         gl.uniform1f(self.uniform("u_pixel_size"), pixel_size)
         gl.uniform1i(self.uniform("u_max_iter"), max_iter)
+        gl.uniform1i(self.uniform("u_tiles"), tiles)
+        gl.uniform2f(self.uniform("u_texture_size"), tiles * self.width, tiles * self.height)
         gl.bindVertexArray(self.vertex_array)
-        for k in range(pictures):
-            x, y = (k % self.tiles) * self.width, (k // self.tiles) * self.height  # its corner in the texture
-            gl.viewport(x, y, self.width, self.height)
-            # The shader places a pixel from its place in the texture: the plane's corner moves back as much
-            gl.uniform1f(self.uniform("u_left"), left - x * pixel_size)
-            gl.uniform1f(self.uniform("u_top"), top + y * pixel_size)
-            gl.drawArrays(gl.TRIANGLES, 0, 3)
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, pictures)  # a rectangle per picture: one call for them all
         # WebGL only queues the drawings. Reading a pixel back waits for them: the time then counts the computation
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, self.pixel)
         gl.bindVertexArray(None)
@@ -120,7 +120,7 @@ class GpuPicture:
         start, drawn = time.perf_counter(), 0
         while True:
             batch_start = time.perf_counter()
-            self.draw_pictures(self.timing_framebuffer, self.pictures, left, top, pixel_size, max_iter)
+            self.draw_pictures(self.timing_framebuffer, self.tiles, self.pictures, left, top, pixel_size, max_iter)
             drawn += self.pictures
             now = time.perf_counter()
             if now - batch_start < BATCH_SECONDS:
