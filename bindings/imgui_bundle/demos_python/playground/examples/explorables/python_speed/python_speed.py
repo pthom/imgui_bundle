@@ -3492,7 +3492,9 @@ def code_block(code: str, language: str) -> None:
     height = thumb_height()
     _, _, stepper_width = stepper_parts(height)
     imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x - stepper_width)
+    imgui.push_id(code)  # a page holds several codes, each with its stepper
     code_size_stepper(height)
+    imgui.pop_id()
     highlight = SNIPPET_LANGUAGES.get(language, immapp.snippets.SnippetLanguage.plain_text)
     data = immapp.snippets.SnippetData(code, highlight, show_cursor_position=False, max_height_in_lines=0)
     # The snippet pushes the code's font itself: a smaller font scale shrinks it, its buttons with it. Our own
