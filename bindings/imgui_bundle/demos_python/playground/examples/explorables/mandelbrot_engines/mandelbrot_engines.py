@@ -762,6 +762,8 @@ class State:
         self.advanced_size = imgui.ImVec2(em_size(24), em_size(14))  # its size, measured at the last frame
         self.help_resumes = False  # the help card paused the tour: it plays again when the card closes
         self.facts_open = False  # the facts page, over the whole window
+        self.picker_hint_at: float | None = None  # when the hint for the tour picker showed
+        self.picker_rect = (imgui.ImVec2(0, 0), imgui.ImVec2(0, 0))  # the tour picker, at the last frame
         self.facts_resume = False  # it paused the tour: the tour plays again when the page closes
         self.popup_seen_at: dict[str, float] = {}  # for each popup, the last time it was open
         self.press_closed_popup: dict[str, bool] = {}  # for each popup: the press on its button closed it
@@ -975,6 +977,8 @@ SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
 HELP_EM = 26  # the help card's width, in em
 FACTS_EM = 44  # the facts page's column, at most, in em: about 90 characters
+PICKER_HINT_SECONDS = 6.0  # at the end of the first tour, "Pick another tour here" shows this long, or until a tap
+PICKER_HINT_PREF = "tour_picker_hint_done"  # a lasting pref: the hint was shown, or the visitor found the picker
 POPUP_CLOSE_FRAMES = 5  # a press on a popup's button within this many frames after the popup was open closed it
 
 
@@ -1066,6 +1070,9 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             before = state.stop
             state.step(1)
             state.playing = state.stop != before  # the last view: the trip is over
+            if not state.playing and not picker_known():  # the end of the first tour: where the others are
+                state.picker_hint_at = imgui.get_time()
+                remember_picker_known()
         state.playing = state.playing and state.stop is not None
 
     # The strategy: Automatic follows the depth (the GPU while float32 holds, then the fastest CPU engine that is
@@ -1612,6 +1619,8 @@ def places_menu(popup: str, place: str) -> None:
     assert state is not None
     if not begin_popup(popup):
         return
+    if not picker_known():  # the visitor found the picker: no hint for it
+        remember_picker_known()
     for title, tours in (("Tours", True), ("Places", False)):
         heading(title)
         for name, _point, zooms in PLACES:
@@ -1830,6 +1839,7 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
         imgui.same_line()
         on_row()
         menu_button(place, "places")
+        state.picker_rect = (imgui.get_item_rect_min(), imgui.get_item_rect_max())
         places_menu("places", place)
     if imgui.get_time() - state.paste_failed_at < 3:
         imgui.set_tooltip("The clipboard holds no location (a text with re=, im= and width=).")
@@ -2005,6 +2015,7 @@ def tour_chip(top_left: imgui.ImVec2, right_end: float) -> float:
         shown = shown[:-2].rstrip() + "…"
     begin_over_picture("##tour chip", imgui.ImVec2(top_left.x + margin, top_left.y + margin))
     menu_button(shown, "places", upwards=False)
+    state.picker_rect = (imgui.get_item_rect_min(), imgui.get_item_rect_max())
     places_menu("places", place)
     if step:
         imgui.same_line()
@@ -2366,6 +2377,55 @@ def facts_page() -> None:
     imgui.end_child()
 
 
+def picker_known() -> bool:
+    """Whether the hint for the tour picker was shown, or the visitor opened the picker: on this machine (a file
+    beside the app's settings), or in this browser (its local storage)"""
+    try:
+        return hello_imgui.load_lasting_pref(PICKER_HINT_PREF) == "1"
+    except Exception:  # noqa: BLE001  # no settings to read (an app with no ini): the hint shows
+        return False
+
+
+def remember_picker_known() -> None:
+    try:
+        hello_imgui.save_lasting_pref(PICKER_HINT_PREF, "1")
+    except Exception:  # noqa: BLE001  # nowhere to keep it: the hint may show again at the next visit
+        pass
+
+
+def picker_hint(narrow: bool) -> None:
+    """At the end of the first tour: "Pick another tour here", in a bubble that points at the tour picker (under the
+    chip on a phone, above the bar's picker on a desktop). Until a tap, or PICKER_HINT_SECONDS."""
+    state = STATE
+    assert state is not None
+    if state.picker_hint_at is None:
+        return
+    shown_for = imgui.get_time() - state.picker_hint_at
+    if shown_for > PICKER_HINT_SECONDS or (shown_for > 0.2 and imgui.is_mouse_clicked(0)):
+        state.picker_hint_at = None
+        return
+    hello_imgui.set_item_is_live()  # it goes away by itself
+    alpha = min(shown_for / 0.3, 1.0, (PICKER_HINT_SECONDS - shown_for) / 0.3)  # fades in and out
+    text, pad, tip = "Pick another tour here", em_size(0.6), em_size(0.5)
+    size = imgui.calc_text_size(text) + imgui.ImVec2(2 * pad, 2 * pad)
+    low, high = state.picker_rect
+    viewport = imgui.get_main_viewport()
+    x = min(max((low.x + high.x - size.x) / 2, viewport.pos.x + em_size(MARGIN_EM)),
+            viewport.pos.x + viewport.size.x - em_size(MARGIN_EM) - size.x)
+    tip_x = (low.x + high.x) / 2
+    y = high.y + tip if narrow else low.y - tip - size.y  # under the chip, or above the bar
+    draw_list = imgui.get_foreground_draw_list()
+    fill, ink = imgui.get_color_u32(imgui.ImVec4(ACCENT.x, ACCENT.y, ACCENT.z, alpha)), \
+        imgui.IM_COL32(255, 255, 255, int(255 * alpha))
+    draw_list.add_rect_filled((x, y), (x + size.x, y + size.y), fill, em_size(0.4))
+    if narrow:  # the tip points up at the chip
+        draw_list.add_triangle_filled((tip_x, y - tip), (tip_x - tip, y), (tip_x + tip, y), fill)
+    else:  # down at the bar's picker
+        draw_list.add_triangle_filled((tip_x - tip, y + size.y), (tip_x + tip, y + size.y), (tip_x, y + size.y + tip),
+                                      fill)
+    draw_list.add_text((x + pad, y + pad), ink, text)
+
+
 def gui() -> None:
     global STATE
     if STATE is None:
@@ -2420,6 +2480,7 @@ def gui() -> None:
             draw_list.add_text((top_left.x + 2 * margin, y + margin), imgui.IM_COL32(255, 255, 255, 255), part)
             y += size
         imgui.pop_font()
+    picker_hint(narrow)
     if state.other is not None and len(state.shrinks) > 1:
         split_pickers(top_left, w, top + margin, right - (0 if narrow else em_size(GAUGE_EM)) - margin, narrow)
 
