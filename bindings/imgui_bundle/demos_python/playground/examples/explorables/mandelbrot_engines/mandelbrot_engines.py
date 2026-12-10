@@ -2,7 +2,7 @@
 
 Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
 page opens: zoom and drag to explore on your own, or pick another tour.
-In a browser, the GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures:
+The GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures:
 Python, NumPy, C++, and a C++ deep zoom down to 10^300. Open "Advanced" to compare them, and read how each one works
 beside its code.
 
@@ -104,7 +104,7 @@ MOVING_BUDGET = 0.04  # seconds for a picture while the view moves. An engine th
 STILL_BUDGET = 0.3  # in its budget computes one out of 4, 16 or 64. This one: once the view stopped
 BAND_ROWS = 4  # the C++ engines compute the picture in bands of this many rows
 USE_WEB_WORKERS = True  # in a browser, "All the pixels" of the C++ engines on all the cores
-USE_GPU = True  # in a browser, during the tour: the GPU draws the picture at each frame (see mandel_webgl.py)
+USE_GPU = True  # the GPU draws the picture at each frame: WebGL in a browser, OpenGL on the desktop (see below)
 GPU_PLAIN_PIXEL = 1e-7  # the GPU's plain loop for pixels larger than this (float32's limit), perturbation below
 GPU_DEEPEST_PIXEL = 1e-36  # and the CPU engines below this (float32's smallest numbers, about 1e-38)
 GPU_PROBE = 48  # the width of the GPU's small picture of counts, read back: where the palette starts
@@ -133,9 +133,9 @@ def whole(steps: Steps) -> Counts:
 
 r"""::md GPU
 ### The tour on the GPU
-In a browser, the GPU draws the tour: a WebGL shader computes all the pixels at once, at each step of a glide
-(`mandel_webgl.py`).
-* WebGL computes in float32, which holds about 7 digits. For pixels larger than about 1e-7, the shader runs the
+The GPU draws the tour: a shader computes all the pixels at once, at each step of a glide (`mandel_shader.py`).
+In a browser WebGL runs it (`mandel_webgl.py`), on the desktop OpenGL (`mandel_opengl.py`).
+* The shader computes in float32, which holds about 7 digits. For pixels larger than about 1e-7, the shader runs the
   plain loop.
 * Deeper, it runs the perturbation, as the C++ strategy below: Python computes the reference orbit once per glide,
   and the shader iterates each pixel's small difference from it. A float32 holds tiny numbers down to 1e-38: the
@@ -609,15 +609,26 @@ def debug(line: str) -> None:
     DEBUG_LINES[:] = [*DEBUG_LINES[-3:], line]
 
 
-GPU: Any = None  # in a browser: the shader of the tour (see mandel_webgl.py)
-if IN_BROWSER and USE_GPU:
+GPU: Any = None  # the shader of the tour: see mandel_shader.py, and make_gpu()
+
+
+def make_gpu() -> None:
+    """The GPU's picture, made at the first frame: on the desktop, the app's OpenGL context exists only once the app
+    runs. Where it fails (no PyOpenGL, a driver older than the shader...), the CPU engines draw."""
+    global GPU
+    if not USE_GPU:
+        return
     try:
-        from mandel_webgl import GpuPicture
-        GPU = GpuPicture()
+        if IN_BROWSER:
+            from mandel_webgl import GpuPicture
+            GPU = GpuPicture()
+        else:
+            from mandel_opengl import GpuPicture as OpenGlPicture
+            GPU = OpenGlPicture()
         debug("load: " + GPU.device_text())
     except Exception as error:  # noqa: BLE001  # then the CPU engines only
-        print("WebGL is not available:", error)
-        debug(f"load: no WebGL ({error})")
+        print("The GPU is not available:", error)
+        debug(f"load: no GPU ({error})")
 
 
 # ======================================================================================================================
@@ -729,7 +740,7 @@ class State:
         self.shown_tab: Engine | None = None  # the tab open at the last frame
         self.automatic = True  # the strategy follows the depth: the GPU while it holds, then C++, then perturbation
         self.automatic_before_split = True  # Split picks the strategies by hand: closing it gives Automatic back
-        self.picked_gpu = False  # picked by hand: the GPU draws the picture (in a browser)
+        self.picked_gpu = False  # picked by hand: the GPU draws the picture
         self.on_gpu = False  # the GPU drew the last picture
         self.journey_at = -1e9  # when the last journey to a view started: the subtitle fades out
         self.subtitled: int | None = None  # the view whose subtitle shows (or fades out)
@@ -1411,7 +1422,7 @@ def strategy_label() -> str:
 
 def strategy_menu(popup: str, narrow: bool) -> None:
     """The strategies: Automatic first, then the engines of the CPU, each with how deep it stays exact, then the
-    GPU (in a browser). On a phone, shorter notes."""
+    GPU. On a phone, shorter notes."""
     state = STATE
     assert state is not None
     if not begin_popup(popup):
@@ -2228,7 +2239,7 @@ def explanations() -> None:
     if imgui.collapsing_header("How to use this page"):
         rich_md.render_this_file("Manual")
     if GPU is not None and imgui.collapsing_header("The tour on the GPU"):
-        from mandel_webgl import FRAGMENT_SHADER
+        from mandel_shader import FRAGMENT_SHADER
         rich_md.render_this_file("GPU")
         rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
     rich_md.render_this_file("View")
@@ -2260,6 +2271,7 @@ def explanations() -> None:
 def gui() -> None:
     global STATE
     if STATE is None:
+        make_gpu()
         STATE = State()
     state = STATE
     available = imgui.get_content_region_avail()
