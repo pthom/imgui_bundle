@@ -1167,12 +1167,13 @@ GESTURE_PAUSE = 0.5  # seconds without a move of the view: the next wheel or dra
 PAN_SECONDS = 0.9  # a journey between two views of the same width: a slide (or a pause, when they are the same)
 PLAY_SECONDS = 5.0  # playing a tour: the time to look at each view, once its picture is complete (more for a long text)
 PLAY_WHOLE_SECONDS = 1.5  # and at the whole set, where a trip starts
-READING_CHARS_PER_SECOND = 15.0  # a text shown while a tour plays stays this long: the usual pace of subtitles
+READING_CHARS_PER_SECOND = 20.0  # a text shown while a tour plays stays this long: a brisk pace of subtitles
+READING_MOST_SECONDS = 10.0  # and never longer: a long text can be paused, or read on the next views
 
 
 def reading_seconds(text: str) -> float:
     """The time to read a text, while a tour plays"""
-    return 1.5 + len(text) / READING_CHARS_PER_SECOND
+    return min(1.0 + len(text) / READING_CHARS_PER_SECOND, READING_MOST_SECONDS)
 
 
 def view_seconds(place: str, stop: int | None, width: float) -> float:
