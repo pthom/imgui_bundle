@@ -1542,8 +1542,9 @@ def depth_text(width: float) -> str:
 #                             The panels over the picture, and the explanations beside it
 # ======================================================================================================================
 # The page's one theme, the speed page's: Dear ImGui Bundle's dark theme (Darcula, darker), with these colors
-THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#27292d",
-                "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
+THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#34373d",
+                "frame_bg_hovered": "#3a3e45", "frame_bg_active": "#3a3e45", "text": "#e8e9eb",
+                "text_disabled": "#a3a8b0"}
 ACCENT = imgui.ImVec4(0.247, 0.478, 0.839, 1.0)  # the tour's progress, the depth on the gauge
 LIGHT_ACCENT = imgui.ImVec4(0.553, 0.702, 0.941, 1.0)  # the share family's glyphs
 GOLD = imgui.ImVec4(0.949, 0.784, 0.420, 1.0)  # a tour's credit: "A tour by ..."
@@ -1554,6 +1555,17 @@ def hex_color(color: str) -> imgui.ImVec4:
     """A color written "#rrggbb", opaque"""
     red, green, blue = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
     return imgui.ImVec4(red, green, blue, 1.0)
+
+
+FIELD_BORDER, FIELD_BORDER_HOVERED = hex_color("#4d525b"), hex_color("#6a7080")  # a text field's border
+
+
+def field_border() -> None:
+    """After a text field: its 1 px border, lighter when hovered, in the accent while typing. Over the picture, a field
+    then reads as a field at a glance."""
+    color = ACCENT if imgui.is_item_active() else FIELD_BORDER_HOVERED if imgui.is_item_hovered() else FIELD_BORDER
+    imgui.get_window_draw_list().add_rect(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
+                                          imgui.get_color_u32(color), imgui.get_style().frame_rounding)
 
 
 def tuned_theme() -> None:
@@ -1926,6 +1938,7 @@ def author_field(name: str) -> None:
     imgui.text_disabled("Your name, as the author")
     imgui.set_next_item_width(imgui.get_content_region_avail().x)
     changed, state.author = imgui.input_text_with_hint("##author", "Credited as: A tour by …", state.author)
+    field_border()
     if changed:
         hello_imgui.save_lasting_pref(AUTHOR_PREF, state.author)
     tour = my_tour(name)
@@ -1938,6 +1951,7 @@ def author_field(name: str) -> None:
     lines = imgui.get_text_line_height() * TOUR_CARD_LINES + imgui.get_style().frame_padding.y * 2
     _, tour["description"] = imgui.input_text_multiline("##description", tour.get("description", ""),
                                                         (imgui.get_content_region_avail().x, lines))
+    field_border()
     if imgui.is_item_deactivated_after_edit():
         tour["description"] = tour["description"].strip()
         save_steps()
@@ -1949,6 +1963,7 @@ def rename_row(name: str) -> None:
     assert state is not None
     imgui.set_next_item_width(imgui.get_content_region_avail().x)
     _, state.rename_text = imgui.input_text_with_hint("##rename", f"A new name for \"{name}\"", state.rename_text)
+    field_border()
     new = state.rename_text.strip()
     taken = any(title == new for title, _point, _zooms in PLACES)
     imgui.begin_disabled(not new or taken)
@@ -2047,6 +2062,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.set_keyboard_focus_here()
         state.focus_tour_name = False
     _, state.new_view[0] = imgui.input_text_with_hint("##tour", "Name of the new tour", state.new_view[0])
+    field_border()
     imgui.same_line(0, 1)
     if imgui.arrow_button("##pick a tour", imgui.Dir.down):
         imgui.open_popup("pick a tour")
@@ -2132,9 +2148,11 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     imgui.text_disabled("Title")
     imgui.set_next_item_width(field)
     _, state.new_view[1] = imgui.input_text_with_hint("##step title", "e.g. The second minibrot", state.new_view[1])
+    field_border()
     imgui.text_disabled("What to see there")
     lines = imgui.get_text_line_height() * TOUR_CARD_LINES + style.frame_padding.y * 2
     _, state.new_view[2] = imgui.input_text_multiline("##what to see", state.new_view[2], (field, lines))
+    field_border()
     title, text = state.new_view[1].strip(), state.new_view[2].strip()
     if k is None:
         imgui.begin_disabled(not name or taken)
@@ -2776,11 +2794,13 @@ def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
     imgui.text_disabled("Credited as")
     imgui.set_next_item_width(field)
     changed, state.author = imgui.input_text_with_hint("##credited as", ANONYMOUS, state.author)
+    field_border()
     if changed:
         hello_imgui.save_lasting_pref(AUTHOR_PREF, state.author)
     imgui.text_disabled("A word for Pascal (optional)")
     lines = imgui.get_text_line_height() * 2 + imgui.get_style().frame_padding.y * 2
     _, state.proposal_word = imgui.input_text_multiline("##word", state.proposal_word, (field, lines))
+    field_border()
     tour = {**TOUR_INFO[name], "author": state.author.strip()}
     steps = tour["views"]
     link = link_to(TOUR_PARAM, tour_as_text(tour), drop=(VIEW_PARAM,))
@@ -2986,8 +3006,10 @@ def place_card(left: float, panel_top: float, panel_width: float, narrow: bool) 
     field = imgui.get_content_region_avail().x
     imgui.set_next_item_width(field)
     _, state.new_place[0] = imgui.input_text_with_hint("##place name", "Name, e.g. A blue spiral", state.new_place[0])
+    field_border()
     imgui.set_next_item_width(field)
     _, state.new_place[1] = imgui.input_text_with_hint("##place note", "A note (optional)", state.new_place[1])
+    field_border()
     name = state.new_place[0].strip()
     taken = any(title == name for title, _point, _zooms in PLACES)  # a place or a tour of that name
     imgui.begin_disabled(not name or taken)
