@@ -2335,6 +2335,7 @@ def view_picture(view: dict[str, Any], size: tuple[int, int]) -> bytes | None:
             return None
         return png_bytes(colors(whole(strategy(cpu_view)), view["iterations"], palette))
     perturbation = pixel < GPU_PLAIN_PIXEL
+    # Never past the GPU's cap: on a phone (16 000), one pixel's long loop kills the GPU, whatever the picture's size
     max_iter = min(view["iterations"], GPU.max_iter)
     center = (float(view["re"]), float(view["im"]))
     if perturbation:  # the view's own reference orbit, at its center
