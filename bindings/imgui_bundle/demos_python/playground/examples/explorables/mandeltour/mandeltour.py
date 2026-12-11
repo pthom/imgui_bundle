@@ -839,6 +839,7 @@ class State:
         self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
         self.tour_shared_at = -1e9  # when "Share this tour" was pressed
         self.propose_tour = ""  # the tour that "Propose this tour…" shows in its dialog ("": closed)
+        self.tour_to_delete = ""  # in the card's menu of tours: the tour of mine whose deletion waits for a yes
         self.proposal_word = ""  # the dialog's "A word for Pascal"
         self.picture_done = ""  # the proposal's picture: "shared", "saved", or the file's path on the desktop
         self.end_card_closed: tuple[str, float] | None = None  # the arrival (tour, time) whose end card was closed
@@ -1916,7 +1917,7 @@ CARD_HELPS = {  # the helps of "Build a tour", opened with their ?
              "A tap on a step goes back to it. The next Add goes after it.",
              f"{icons_fontawesome_6.ICON_FA_PEN} edits a step, {icons_fontawesome_6.ICON_FA_TRASH} removes it. Your "
              "tours are in the places menu, under My tours."],
-    "tour": ["A new tour starts empty. The menu lists your tours.",
+    "tour": [f"A new tour starts empty. The menu lists your tours: {icons_fontawesome_6.ICON_FA_TRASH} deletes one.",
              "Edit an existing tour (advanced): a tour of the page becomes one of your tours at its first change. "
              "The page's own tour stays as it is."],
     "step": ["The title shows above the subtitles, and \"What to see there\" becomes the subtitle: two short lines "
@@ -2097,6 +2098,26 @@ def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
     link_note(state.tour_shared_at, "Link copied: whoever opens it plays your tour", "The copy failed")
 
 
+def confirm_tour_deletion(title: str) -> None:
+    """In the card's menu of tours, in place of a tour of mine: Delete it, or Cancel. A tour of the page that I
+    edited is not deleted: my changes are, and the page's tour comes back."""
+    state = STATE
+    assert state is not None
+    of_the_page = any(tour["name"] == title for tour in TOURS_DATA["tours"])
+    imgui.text(f"Drop your changes to \"{title}\"?" if of_the_page else f"Delete \"{title}\"?")
+    imgui.text_disabled("The page's tour comes back." if of_the_page else "This cannot be undone.")
+    if accent_button("Drop them" if of_the_page else "Delete"):
+        MY_DATA["tours"] = [tour for tour in MY_DATA["tours"] if tour["name"] != title]
+        save_steps()
+        if state.new_view[0].strip() == title and not of_the_page:  # the card: a new tour
+            state.new_view = ["", "", ""]
+        state.tour_to_delete = ""
+    imgui.same_line()
+    if imgui.button("Cancel"):
+        state.tour_to_delete = ""
+    imgui.separator()
+
+
 def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> float:
     """"Build a tour", docked at the top left (a phone: at the top, folded to one line while the view moves): the
     tour's name and its steps, then the form of a step, whose Add adds this view. Each ? opens a help in the card.
@@ -2195,9 +2216,17 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         mine = my_tours()
         if mine:
             heading("My tours")
+        names_width = max((imgui.calc_text_size(title).x for title in mine), default=0.0)  # the trash buttons after
         for title in mine:
-            if imgui.selectable(title, title == name)[0]:
+            if title == state.tour_to_delete:
+                confirm_tour_deletion(title)
+                continue
+            if imgui.selectable(f"{title}##mine", title == name, 0, (names_width, 0))[0]:
                 state.new_view[0] = title
+            imgui.same_line()
+            if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_TRASH}##delete {title}"):
+                state.tour_to_delete = title
+            imgui.set_item_tooltip("Delete this tour")
         page_tours = [title for title in TOUR_INFO if title not in mine]
         if page_tours and imgui.begin_menu("Edit an existing tour (advanced)"):
             for title in page_tours:
@@ -2205,6 +2234,8 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
                     state.new_view[0] = title
             imgui.end_menu()
         imgui.end_popup()
+    else:
+        state.tour_to_delete = ""
     if imgui.get_time() - state.rename_refused_at < COPIED_SECONDS:
         imgui.text_disabled("A tour by this name exists")
     if not state.renaming and state.new_view[0].strip() != name:  # typed, picked or renamed: the steps of that tour
