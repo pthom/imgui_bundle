@@ -135,7 +135,8 @@
                 "explorables/mandeltour"
             ],
             "bundle_exclude": [
-                "explorables/mandeltour/promote_places.py"
+                "explorables/mandeltour/promote_places.py",
+                "explorables/mandeltour/promote_issue.py"
             ]
         },
         {

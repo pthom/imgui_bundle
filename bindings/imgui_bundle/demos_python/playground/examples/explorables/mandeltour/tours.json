@@ -441,6 +441,77 @@
      "text": "Dust as far as the eye can see. Here the orbits circle for a very long time before escaping: each pixel needs thousands of iterations, and our tour stops."
     }
    ]
+  },
+  {
+   "name": "The heart of the oceans",
+   "author": "Pascal Thomet",
+   "description": "",
+   "views": [
+    {
+     "re": "-0.6",
+     "im": "0",
+     "width": 3.4,
+     "iterations": 300,
+     "title": "Full Mandelbrot set",
+     "text": "We start from the full Mandelbrot set."
+    },
+    {
+     "re": "0.2508931695",
+     "im": "-0.0000118235",
+     "width": 0.002447300045778468,
+     "iterations": 1012,
+     "title": "Entering the cusp",
+     "text": "As we zoom into the main cardoid cusp, it becomes more and more spiky"
+    },
+    {
+     "re": "0.2501055489359",
+     "im": "0.0000018589656",
+     "width": 2.251627500635419e-06,
+     "iterations": 11524,
+     "title": "The edge of the cusp",
+     "text": "As we approach the edge of the cusp, we see that its border is filled with smaller and smaller cardoids."
+    },
+    {
+     "re": "0.25010589915463",
+     "im": "0.00000173443003",
+     "width": 1.2771261018953446e-07,
+     "iterations": 58339,
+     "title": "Escape from the Maelstrom",
+     "text": "A school of fish flees a whirlpool."
+    },
+    {
+     "re": "0.25010591376773857",
+     "im": "0.00000173435208072",
+     "width": 6.623624157126907e-10,
+     "iterations": 58339,
+     "title": "The Octopus Garden",
+     "text": "Deep inside the eye of a fish lies a miniature Mandelbrot set, surrounded by dancing octopuses."
+    },
+    {
+     "re": "0.250105913713357978",
+     "im": "0.000001734483421140",
+     "width": 4.8128578290419364e-11,
+     "iterations": 58339,
+     "title": "Descent into the abyme",
+     "text": "In the eye of an octopus, we discover another whirlpool, from which another school of fish seems to escape."
+    },
+    {
+     "re": "0.2501059137058666872",
+     "im": "0.0000017344838419462",
+     "width": 1.6671287544822786e-12,
+     "iterations": 87508,
+     "title": "Guardians of Infinity",
+     "text": "Hordes of octopuses guard their precious treasure: a miniature Mandelbrot set."
+    },
+    {
+     "re": "0.25010591370581438180",
+     "im": "0.00000173448385573212",
+     "width": 3.3962585878569144e-13,
+     "iterations": 87508,
+     "title": "The Heart of the Oceans",
+     "text": "At the heart of the ocean lies a miniature Mandelbrot set, surrounded by a constellation of luminous sea creatures."
+    }
+   ]
   }
  ],
  "places": [
