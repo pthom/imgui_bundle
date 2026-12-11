@@ -811,6 +811,18 @@ def colors(counts: Counts, max_iter: int, palette: Stops, lowest: float | None =
 #                                           The GUI
 # ======================================================================================================================
 @dataclass
+class TitleCard:
+    """A tour's title card while it shows: see title_card()"""
+    tour: str
+    shown_at: float  # when it started to slide in
+    seconds: float  # how long it stays
+    left: float  # its seconds left: they stop while "more" shows the whole description
+    unfolded: bool = False  # "more" was tapped
+    leaving_at: float | None = None  # when it started to lift out
+    height: float = 0.0  # its content's height, at the last frame: the tap that closes it covers it
+
+
+@dataclass
 class AllPixels:
     """All the pixels of one strategy's picture, computed a little at each frame: the page stays alive, shows the
     progress, fills the picture in, and can cancel"""
@@ -894,7 +906,9 @@ class State:
         self.arrived_at = 0.0  # when the journey to it ended, or its picture got sharp: the time to look at it starts
         self.landed_at = 0.0  # when the journey to it ended: its subtitle fades in
         self.playing = False  # the views of the place, one after the other
-        self.intro = False  # a tour's start: its subtitles show the tour's name and description, before its first view's
+        self.title_card: TitleCard | None = None  # a tour's start: its name and description, at the top
+        self.tour_details_open: bool | None = None  # on a phone, "The tour" in the card: as the author left it (None: the
+        # default, folded once the tour has a name and a step)
         self.fade: tuple[np.ndarray, float] | None = None  # a fade from this picture, since this time
         self.center_re, self.center_im, self.width = Decimal(0), Decimal(0), float(WHOLE_SET[2])
         self.place = ""
@@ -1036,7 +1050,7 @@ class State:
     def go_to(self, place: tuple[str, str, float], max_iter: int, name: str = "", animate: bool = True,
               stop: int | None = None) -> None:
         """To a view (its center and its width). Animated: one zoom towards it, or out then in when it is far."""
-        self.intro, self.palette_blend = False, None
+        self.palette_blend = None
         getcontext().prec = digits_for(min(place[2], self.width) / 2000)
         target_re, target_im, target_width = Decimal(place[0]), Decimal(place[1]), place[2]
         self.max_iter = max_iter
@@ -1111,19 +1125,20 @@ class State:
             self.start_tour(self.place)
 
     def start_tour(self, name: str, animate: bool = True) -> None:
-        """A tour from its first view, its name and description shown first. It plays when it has several views."""
+        """A tour from its first view, with its title card at the top. It plays when it has several views."""
         views = next((zooms for title, _point, zooms in PLACES if title == name), [])
         if not views:
             return
         width, max_iter, _short, _story, point = views[0]
         self.playing = len(views) > 1
         self.go_to((*point, width), max_iter, name, animate=animate, stop=0)
-        self.intro = self.playing and bool(tour_description(name))
+        if self.playing:
+            self.show_title_card(name)
 
-    def end_intro(self) -> None:
-        """From the tour's name and description to its first view's subtitle, whose time to look starts"""
-        self.intro = False
-        self.arrived_at = self.landed_at = imgui.get_time()
+    def show_title_card(self, name: str) -> None:
+        """A tour's title card (see title_card()), for its reading time"""
+        seconds = title_card_seconds(tour_description(name))
+        self.title_card = TitleCard(name, imgui.get_time(), seconds, seconds)
 
     def pause(self) -> None:
         """Stops the tour, and its journey where it is, as a video"""
@@ -1132,11 +1147,8 @@ class State:
             self.dive, self.stop = None, None
 
     def next_view(self, views: list[Zoom]) -> None:
-        """To the next view. During a journey: at once to the view it goes to. At a tour's start: its first view's
-        subtitle."""
-        if self.intro and self.dive is None:
-            self.end_intro()
-        elif self.dive and self.stop is not None:
+        """To the next view. During a journey: at once to the view it goes to."""
+        if self.dive and self.stop is not None:
             width, max_iter, _short, _story, point = views[self.stop]
             self.go_to((*point, width), max_iter, self.place, animate=False, stop=self.stop)
         else:
@@ -1212,7 +1224,19 @@ SUBTITLES_EM = 54  # the subtitles' panel: at most this wide, in em
 SUBTITLES_ALPHA = 0.74  # its ground: this opaque
 TITLE_FONT, STORY_FONT = 1.28, 1.14  # a view's name and its story, in multiples of the text's size
 TITLE_FONT_PHONE, STORY_FONT_PHONE = 1.07, 1.0  # and on a phone
-CREDIT_FONT = 0.85  # "A tour by ...", above a tour's first title: this much of the story's font
+CREDIT_FONT = 0.85  # "a tour by ..." in a tour's title card: this much of the story's font
+FOOT_FONT_PHONE = 0.8  # the footer of "Build a tour" on a phone: its buttons' text, smaller, to fit one row
+TITLE_CARD_EM = 35  # a tour's title card, on a wide picture: this wide, in em
+TITLE_CARD_MOVE = 0.45  # it slides in and lifts out in this many seconds
+TITLE_CARD_LINES, TITLE_CARD_LINES_PHONE = 3, 4  # its description: this many lines, then "more"
+TITLE_CARD_WORD_SECONDS = 0.3  # it stays 2 s plus this for each word of the description, 4 to 12 s
+
+
+def title_card_seconds(description: str) -> float:
+    """How long a tour's title card stays: the time to read its description (3 s with none)"""
+    if not description:
+        return 3.0
+    return min(max(2.0 + TITLE_CARD_WORD_SECONDS * len(description.split()), 4.0), 12.0)
 SUBTITLE_LINES = 3  # on a phone, a view's story shows this many lines, then "more"
 SUBTITLE_FADE_OUT = 0.3  # seconds: a subtitle fades out when a journey starts
 SUBTITLE_FADE_IN = 0.5  # and the next one fades in once it arrived
@@ -1326,9 +1350,6 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         complete = state.all_pixels is None and state.shrinks and max(state.shrinks) == 1
         if not complete:
             state.arrived_at = imgui.get_time()  # the time to look starts once the picture is sharp
-        elif state.intro:  # the tour's name and description, then its first view's subtitle
-            if imgui.get_time() - state.arrived_at > max(PLAY_SECONDS, reading_seconds(tour_description(state.place))):
-                state.end_intro()
         elif imgui.get_time() - state.arrived_at > view_seconds(state.place, state.stop, state.width):
             before = state.stop
             state.step(1)
@@ -1645,7 +1666,7 @@ THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d4
                 "text_disabled": "#a3a8b0"}
 ACCENT = imgui.ImVec4(0.247, 0.478, 0.839, 1.0)  # the tour's progress, the depth on the gauge
 LIGHT_ACCENT = imgui.ImVec4(0.553, 0.702, 0.941, 1.0)  # the share family's glyphs
-GOLD = imgui.ImVec4(0.949, 0.784, 0.420, 1.0)  # a tour's credit: "A tour by ..."
+GOLD = imgui.ImVec4(0.949, 0.784, 0.420, 1.0)  # a tour's credit in its title card: "a tour by ..."
 PANEL_ALPHA = 0.82  # the panels over the picture: their ground, this opaque
 
 
@@ -2151,9 +2172,9 @@ def card_drags() -> None:
         card_rect_remember()
 
 
-def iterations_meter() -> None:
+def iterations_meter(narrow: bool) -> None:
     """In "Build a tour": the iterations the step keeps, on a meter whose mark is a phone's GPU cap (16 000). The
-    accent, amber from 80% of it, red beyond, with what it means for a phone."""
+    accent, amber from 80% of it, red beyond, with what it means for a phone (on a phone, only near the cap)."""
     state = STATE
     assert state is not None
     count, cap = state.max_iter, PHONE_MAX_ITER
@@ -2176,12 +2197,23 @@ def iterations_meter() -> None:
     mark = low.x + width * cap / full
     draw_list.add_line((mark, y - thick * 1.5), (mark, y + thick * 1.5), imgui.get_color_u32(imgui.Col_.text, 0.7), 2)
     if count < 0.8 * cap:
-        imgui.text_disabled(f"A phone's GPU draws up to {count_text(cap)}.")
+        if not narrow:  # on a phone, the room goes to "Add this view"
+            imgui.text_disabled(f"A phone's GPU draws up to {count_text(cap)}.")
     else:
         imgui.push_style_color(imgui.Col_.text, color)
         imgui.text_wrapped(f"Close to a phone's GPU limit, {count_text(cap)}." if count <= cap else
                            f"Over a phone's {count_text(cap)}: it draws this view on its CPU, slowly.")
         imgui.pop_style_color()
+
+
+def scroll_fade(low: imgui.ImVec2, high: imgui.ImVec2, scrollbar: float) -> None:
+    """Over the bottom of a scrolling area, left of its scrollbar: a fade to the card's ground, a cue that more is
+    below"""
+    ground = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+    clear, solid = (imgui.get_color_u32(imgui.ImVec4(ground.x, ground.y, ground.z, alpha)) for alpha in (0.0, 0.98))
+    top = max(high.y - em_size(2.1), low.y)
+    imgui.get_window_draw_list().add_rect_filled_multi_color((low.x, top), (high.x - scrollbar, high.y),
+                                                             clear, clear, solid, solid)
 
 
 def card_end(top_left: imgui.ImVec2, offset: imgui.ImVec2, narrow: bool) -> float:
@@ -2195,10 +2227,13 @@ def card_end(top_left: imgui.ImVec2, offset: imgui.ImVec2, narrow: bool) -> floa
 
 def tour_card_foot(name: str, steps: list[dict[str, Any]], narrow: bool) -> None:
     """The footer of "Build a tour", always in view: Play from step 1, Share and Propose (greyed before a tour of mine
-    has two steps: one view is a place), then Delete apart on the right, and on a phone the handle that folds the
-    card"""
+    has two steps: one view is a place), then Delete apart on the right. On a phone: one row of smaller buttons."""
     state = STATE
     assert state is not None
+    if narrow:  # one row: smaller buttons
+        imgui.push_font(None, imgui.get_style().font_size_base * FOOT_FONT_PHONE)
+        imgui.push_style_var(imgui.StyleVar_.frame_padding, (em_size(0.28), imgui.get_style().frame_padding.y))
+        imgui.push_style_var(imgui.StyleVar_.item_spacing, (em_size(0.2), imgui.get_style().item_spacing.y))
     style = imgui.get_style()
     playable = len(steps) > 1
     imgui.begin_disabled(not playable)
@@ -2213,9 +2248,8 @@ def tour_card_foot(name: str, steps: list[dict[str, Any]], narrow: bool) -> None
     same_line_if_fits(f"{PROPOSE_GLYPH}  Propose…")
     if family_button(PROPOSE_GLYPH, "Propose…", ready):
         state.propose_tour = name
-    handle = imgui.get_frame_height() * 1.4 if narrow else 0.0  # the fold handle's width, a thumb's reach
-    right = imgui.get_window_width() - style.window_padding.x - (handle + style.item_spacing.x if narrow else 0)
-    delete = f"{icons_fontawesome_6.ICON_FA_TRASH}  Delete…"
+    right = imgui.get_window_width() - style.window_padding.x
+    delete = icons_fontawesome_6.ICON_FA_TRASH if narrow else f"{icons_fontawesome_6.ICON_FA_TRASH}  Delete…"
     if name in my_tours():
         imgui.same_line()
         delete_width = imgui.calc_text_size(delete).x + 2 * style.frame_padding.x
@@ -2226,7 +2260,7 @@ def tour_card_foot(name: str, steps: list[dict[str, Any]], narrow: bool) -> None
             imgui.same_line(right - delete_width)
         imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
         imgui.push_style_color(imgui.Col_.text, DANGER)
-        if imgui.button(delete):
+        if imgui.button(f"{delete}###delete tour"):
             imgui.open_popup("delete tour")
         imgui.pop_style_color(2)
         low = imgui.get_item_rect_min()
@@ -2234,9 +2268,8 @@ def tour_card_foot(name: str, steps: list[dict[str, Any]], narrow: bool) -> None
                                   (1.0, 1.0))
         confirm_tour_deletion(name, len(steps))
     if narrow:
-        imgui.same_line(imgui.get_window_width() - style.window_padding.x - handle)
-        if imgui.button(f"{icons_fontawesome_6.ICON_FA_CHEVRON_UP}##fold", (handle, 0)):
-            state.tour_card_folded = True
+        imgui.pop_style_var(2)
+        imgui.pop_font()
     link_note(state.tour_shared_at, "Link copied: whoever opens it plays your tour", "The copy failed")
 
 
@@ -2265,6 +2298,71 @@ def confirm_tour_deletion(name: str, steps: int) -> None:
         imgui.close_current_popup()
     imgui.pop_style_color(4)
     imgui.end_popup()
+
+
+def tour_name_field(name: str, field: float, close: float) -> None:
+    """In "Build a tour": the tour's name, and the menu of tours (a new one, mine, the page's to edit). Typing in it
+    renames a tour of mine, when the typing ends; a name taken is refused."""
+    state = STATE
+    assert state is not None
+    imgui.text_disabled("Name")
+    imgui.set_next_item_width(field - close - 1)
+    if state.focus_tour_name:
+        imgui.set_keyboard_focus_here()
+        state.focus_tour_name = False
+    tour_of_mine = my_tour(name)
+    hint = "The tour's name" if tour_of_mine is not None else "Name of the new tour"
+    _, state.new_view[0] = imgui.input_text_with_hint("##tour", hint, state.new_view[0])
+    field_border()
+    state.renaming = tour_of_mine is not None and imgui.is_item_active()
+    if tour_of_mine is not None and imgui.is_item_deactivated():
+        new = state.new_view[0].strip()
+        if new != name and new and not any(title == new for title, _point, _zooms in PLACES):
+            tour_of_mine["name"] = new
+            save_steps()
+        elif new != name:  # empty, or taken: the old name stays
+            state.new_view[0] = name
+            state.rename_refused_at = imgui.get_time() if new else state.rename_refused_at
+    imgui.same_line(0, 1)
+    if imgui.arrow_button("##pick a tour", imgui.Dir.down):
+        imgui.open_popup("pick a tour")
+    if begin_popup("pick a tour"):
+        if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PLUS}  New tour", False)[0]:
+            state.new_view = ["", "", ""]
+        mine = my_tours()
+        if mine:
+            heading("My tours")
+        for title in mine:
+            if imgui.selectable(title, title == name)[0]:
+                state.new_view[0] = title
+        page_tours = [title for title in TOUR_INFO if title not in mine]
+        if page_tours and imgui.begin_menu("Edit an existing tour (advanced)"):
+            for title in page_tours:
+                if imgui.selectable(title, False)[0]:
+                    state.new_view[0] = title
+            imgui.end_menu()
+        imgui.end_popup()
+    if imgui.get_time() - state.rename_refused_at < COPIED_SECONDS:
+        imgui.text_disabled("A tour by this name exists")
+
+
+def tour_details_line(name: str, opened: bool) -> bool:
+    """On a phone, "The tour" in "Build a tour" folded to one line: "▸ The tour · its name · by its author", and its ?.
+    Returns whether it was tapped (it opens, or folds)."""
+    state = STATE
+    assert state is not None
+    tour = my_tour(name)
+    author = str(tour.get("author", "")) if tour is not None else state.author.strip()
+    caret = icons_fontawesome_6.ICON_FA_CARET_DOWN if opened else icons_fontawesome_6.ICON_FA_CARET_RIGHT
+    label = f"{caret}  The tour · {name}" + (f" · by {author}" if author else "")
+    room = imgui.get_content_region_avail().x - imgui.get_frame_height() - imgui.get_style().item_spacing.x
+    while imgui.calc_text_size(label).x > room - imgui.get_style().frame_padding.x and len(label) > 4:
+        label = label[:-2].rstrip() + "…"
+    imgui.align_text_to_frame_padding()
+    tapped = imgui.selectable(f"{label}###tour details", False, 0, (room, imgui.get_frame_height()))[0]
+    imgui.same_line()
+    help_toggle("tour")
+    return tapped
 
 
 def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> float:
@@ -2339,55 +2437,34 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     card_most = bar_top - top_left.y - offset.y - margin - 2 * style.window_padding.y
     body_most = card_most - (imgui.get_cursor_pos_y() - style.window_padding.y) - state.card_foot_height
     imgui.set_next_window_size_constraints((0, 0), (imgui.FLT_MAX, max(body_most, em_size(4))))
+    # A thin scrollbar, always visible when the sections scroll, and a fade at their bottom while more is below
+    imgui.push_style_var(imgui.StyleVar_.scrollbar_size, em_size(0.4))
+    imgui.push_style_color(imgui.Col_.scrollbar_bg, imgui.ImVec4(0, 0, 0, 0))
+    imgui.push_style_color(imgui.Col_.scrollbar_grab, imgui.ImVec4(1, 1, 1, 0.35))
     imgui.begin_child("##card body", (0, 0), imgui.ChildFlags_.auto_resize_y)
+    imgui.pop_style_color(2)
+    imgui.pop_style_var()
     card_help("card")
 
-    card_section("The tour", "tour")
-    imgui.text_disabled("Name")
+    details_open = not narrow or not name or not steps or bool(state.tour_details_open)  # a new tour needs its name
+    if narrow:
+        imgui.separator()
+        if tour_details_line(name, details_open):
+            state.tour_details_open = details_open = not details_open
+        card_help("tour")
+    else:
+        card_section("The tour", "tour")
     field = imgui.get_content_region_avail().x
-    imgui.set_next_item_width(field - close - 1)
-    if state.focus_tour_name:
-        imgui.set_keyboard_focus_here()
-        state.focus_tour_name = False
-    tour_of_mine = my_tour(name)  # its name field renames it, when the typing ends
-    hint = "The tour's name" if tour_of_mine is not None else "Name of the new tour"
-    _, state.new_view[0] = imgui.input_text_with_hint("##tour", hint, state.new_view[0])
-    field_border()
-    state.renaming = tour_of_mine is not None and imgui.is_item_active()
-    if tour_of_mine is not None and imgui.is_item_deactivated():
-        new = state.new_view[0].strip()
-        if new != name and new and not any(title == new for title, _point, _zooms in PLACES):
-            tour_of_mine["name"] = new
-            save_steps()
-        elif new != name:  # empty, or taken: the old name stays
-            state.new_view[0] = name
-            state.rename_refused_at = imgui.get_time() if new else state.rename_refused_at
-    imgui.same_line(0, 1)
-    if imgui.arrow_button("##pick a tour", imgui.Dir.down):
-        imgui.open_popup("pick a tour")
-    if begin_popup("pick a tour"):
-        if imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PLUS}  New tour", False)[0]:
-            state.new_view = ["", "", ""]
-        mine = my_tours()
-        if mine:
-            heading("My tours")
-        for title in mine:
-            if imgui.selectable(title, title == name)[0]:
-                state.new_view[0] = title
-        page_tours = [title for title in TOUR_INFO if title not in mine]
-        if page_tours and imgui.begin_menu("Edit an existing tour (advanced)"):
-            for title in page_tours:
-                if imgui.selectable(title, False)[0]:
-                    state.new_view[0] = title
-            imgui.end_menu()
-        imgui.end_popup()
-    if imgui.get_time() - state.rename_refused_at < COPIED_SECONDS:
-        imgui.text_disabled("A tour by this name exists")
+    if details_open:
+        tour_name_field(name, field, close)
+    else:
+        state.renaming = False
     if not state.renaming and state.new_view[0].strip() != name:  # typed, picked or renamed: the steps of that tour
         name = state.new_view[0].strip()
         steps = tour_steps(name)
         state.card_tour, state.selected_step, state.edited_step = name, None, None
-    author_field(name)
+    if details_open:
+        author_field(name)
     # A name of a place of one view is taken: a tour of that name would replace the place
     taken = name not in my_tours() and any(title == name and len(zooms) == 1 for title, _point, zooms in PLACES)
 
@@ -2437,7 +2514,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     card_section("This view", "step", f"zoom {depth_text(state.width)}")  # the view that Add would add
     if k is not None:
         imgui.text_colored(WARNING, f"Editing step {k + 1}")
-    iterations_meter()
+    iterations_meter(narrow)
     imgui.text_disabled("Title")
     imgui.set_next_item_width(field)
     _, state.new_view[1] = imgui.input_text_with_hint("##step title", "e.g. The second minibrot", state.new_view[1])
@@ -2476,7 +2553,11 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.text_wrapped(f"\"{name}\" is a place of the page: give the tour another name.")
     imgui.text_wrapped(my_places_where())
     imgui.pop_style_color()
+    more_below = imgui.get_scroll_y() < imgui.get_scroll_max_y() - 1
+    scrollbar = style.scrollbar_size if imgui.get_scroll_max_y() > 0 else 0.0
     imgui.end_child()
+    if more_below:
+        scroll_fade(imgui.get_item_rect_min(), imgui.get_item_rect_max(), scrollbar)
     foot_top = imgui.get_cursor_pos_y()
     imgui.separator()
     tour_card_foot(name, steps, narrow)
@@ -3005,6 +3086,8 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
         menu_button(place, "places")
         state.picker_rect = (imgui.get_item_rect_min(), imgui.get_item_rect_max())
         places_menu("places", place)
+        if has_title_card(place):
+            title_card_button(place)
 
     # At the right end: the zoom, the help, the explanations, Advanced. What does not fit is left out, or shorter.
     zoom = f"zoom {depth_text(state.width)}"
@@ -3104,13 +3187,6 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     if alpha < 1:
         hello_imgui.set_item_is_live()  # a fade goes on by itself
     _width, _max_iter, short, story, _point = views[index]
-    description = tour_description(state.place)
-    intro = state.intro and index == 0
-    if intro:  # a tour's start: its name and description, then its first view's subtitle
-        short, story = state.place, description
-    credit = f"A tour by {tour_author(state.place)}" if index == 0 and len(views) > 1 and (intro or not description) \
-        else ""
-    unfold_key = -1 if intro else index  # "more" unfolds this text
     base = imgui.get_style().font_size_base
     title_size, story_size = base * (TITLE_FONT_PHONE if narrow else TITLE_FONT), \
         base * (STORY_FONT_PHONE if narrow else STORY_FONT)
@@ -3125,14 +3201,10 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     title_widths = [imgui.calc_text_size(title).x for title in titles]
     title_line = imgui.get_font_size() * 1.15 + gap
     imgui.pop_font()
-    imgui.push_font(None, story_size * CREDIT_FONT)
-    credit_width = imgui.calc_text_size(credit).x if credit else 0.0
-    credit_line = imgui.get_font_size() * 1.15 + gap if credit else 0.0
-    imgui.pop_font()
     imgui.push_font(None, story_size)
     story_line = imgui.get_font_size() * 1.15 + gap
     lines = wrapped_lines(story, width)
-    folded = narrow and len(lines) > SUBTITLE_LINES and state.subtitle_unfolded != unfold_key
+    folded = narrow and len(lines) > SUBTITLE_LINES and state.subtitle_unfolded != index
     more = "  more"
     if folded:
         lines = lines[:SUBTITLE_LINES]
@@ -3144,8 +3216,8 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     imgui.pop_font()
     if not titles and not lines:
         return None
-    panel = imgui.ImVec2(max(title_widths + line_widths + [credit_width]) + 2 * pad.x,
-                         credit_line + len(titles) * title_line + len(lines) * story_line - gap + 2 * pad.y)
+    panel = imgui.ImVec2(max(title_widths + line_widths) + 2 * pad.x,
+                         len(titles) * title_line + len(lines) * story_line - gap + 2 * pad.y)
     center_x = top_left.x + w / 2
     y = bar_top - em_size(MARGIN_EM) - panel.y
     top = y
@@ -3153,12 +3225,6 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     draw_list.add_rect_filled((center_x - panel.x / 2, y), (center_x + panel.x / 2, y + panel.y),
                               imgui.IM_COL32(15, 18, 32, int(255 * SUBTITLES_ALPHA * alpha)), em_size(0.55))
     y += pad.y
-    if credit:
-        imgui.push_font(None, story_size * CREDIT_FONT)
-        draw_list.add_text((center_x - credit_width / 2, y),
-                           imgui.get_color_u32(imgui.ImVec4(GOLD.x, GOLD.y, GOLD.z, alpha)), credit)
-        imgui.pop_font()
-        y += credit_line
     imgui.push_font(bold, title_size)
     for title, title_width in zip(titles, title_widths, strict=True):
         draw_list.add_text((center_x - title_width / 2, y), imgui.IM_COL32(255, 255, 255, int(255 * alpha)), title)
@@ -3177,12 +3243,122 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
             imgui.begin_child("##more", more_size)
             imgui.pop_style_var()
             if imgui.invisible_button("##more", more_size):
-                state.subtitle_unfolded = unfold_key
+                state.subtitle_unfolded = index
             draw_list.add_text(at, imgui.get_color_u32(ACCENT), more)
             imgui.end_child()
         y += story_line
     imgui.pop_font()
     return top if alpha >= 1 else None
+
+
+def title_card(top_left: imgui.ImVec2, w: int, top: float, narrow: bool) -> None:
+    """At a tour's start, at the top center: its name, its author in gold, its description, beside its first view's
+    subtitle (the tour does not wait). It stays its reading time, a thin line at its bottom counting down, then
+    lifts out. A tap closes it. A long description shows 3 lines (4 on a phone), then "more" unfolds it and stops
+    the time. ⓘ beside the tour's name shows it again."""
+    state = STATE
+    assert state is not None
+    card = state.title_card
+    if card is None:
+        return
+    if card.tour != state.place:  # another place since
+        state.title_card = None
+        return
+    now = imgui.get_time()
+    if card.leaving_at is None and not card.unfolded:
+        card.left -= imgui.get_io().delta_time
+        if card.left <= 0:
+            card.leaving_at = now
+    shown = min((now - card.shown_at) / TITLE_CARD_MOVE, 1.0)
+    gone = 0.0 if card.leaving_at is None else (now - card.leaving_at) / TITLE_CARD_MOVE
+    if gone >= 1:
+        state.title_card = None
+        return
+    hello_imgui.set_item_is_live()  # its countdown and its slides go on by themselves
+    margin = em_size(MARGIN_EM)
+    width = w - 2 * margin if narrow else min(em_size(TITLE_CARD_EM), w - 2 * margin)
+    slide = em_size(0.9) * ((1 - shown) + gone)
+    imgui.set_cursor_screen_pos(imgui.ImVec2(top_left.x + (w - width) / 2, top + margin - slide))
+    imgui.push_style_var(imgui.StyleVar_.alpha, shown * (1 - gone))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.75))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, (em_size(1.1), em_size(0.7)))
+    imgui.push_style_color(imgui.Col_.child_bg, imgui.ImVec4(15 / 255, 18 / 255, 32 / 255, 0.84))  # the subtitles'
+    imgui.push_style_color(imgui.Col_.border, imgui.ImVec4(1, 1, 1, 0.08))
+    imgui.begin_child("##title card", (width, 0), imgui.ChildFlags_.borders | imgui.ChildFlags_.auto_resize_y)
+    imgui.pop_style_color(2)
+    inner = imgui.get_content_region_avail().x
+    start = imgui.get_cursor_pos()
+    if card.height > 0:  # a tap anywhere closes it ("more" comes after, and takes its own taps)
+        imgui.set_next_item_allow_overlap()
+        if imgui.invisible_button("##close title card", (inner, card.height)) and card.leaving_at is None:
+            card.leaving_at = now
+        imgui.set_cursor_pos(start)
+    base = imgui.get_style().font_size_base
+    story_size = base * (STORY_FONT_PHONE if narrow else STORY_FONT)
+    bold = rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font
+
+    def centered(text: str, color: imgui.ImVec4) -> None:
+        imgui.set_cursor_pos_x(start.x + (inner - imgui.calc_text_size(text).x) / 2)
+        imgui.text_colored(color, text)
+    imgui.push_font(bold, base * (TITLE_FONT_PHONE if narrow else TITLE_FONT) * 1.15)
+    for line in wrapped_lines(card.tour, inner):
+        centered(line, imgui.ImVec4(1, 1, 1, 1))
+    imgui.pop_font()
+    imgui.push_font(None, story_size * CREDIT_FONT)
+    centered(f"a tour by {tour_author(card.tour)}", GOLD)
+    imgui.pop_font()
+    imgui.push_font(None, story_size)
+    lines = wrapped_lines(tour_description(card.tour), inner)
+    most = TITLE_CARD_LINES_PHONE if narrow else TITLE_CARD_LINES
+    folded = len(lines) > most and not card.unfolded
+    more = "  more"
+    if folded:
+        lines = lines[:most]
+        while lines[-1] and imgui.calc_text_size(lines[-1] + "…" + more).x > inner:
+            lines[-1] = lines[-1].rsplit(" ", 1)[0] if " " in lines[-1] else lines[-1][:-1]
+        lines[-1] += "…"
+    ink = imgui.ImVec4(0.875, 0.89, 0.918, 1.0)
+    for i, line in enumerate(lines):
+        if not (folded and i == len(lines) - 1):
+            centered(line, ink)
+            continue
+        imgui.set_cursor_pos_x(start.x + (inner - imgui.calc_text_size(line + more).x) / 2)
+        imgui.text_colored(ink, line)
+        imgui.same_line(0, 0)
+        imgui.push_style_color(imgui.Col_.text, ACCENT)
+        if imgui.selectable(more, False, 0, imgui.calc_text_size(more))[0]:
+            card.unfolded = True
+        imgui.pop_style_color()
+    imgui.pop_font()
+    imgui.dummy((inner, em_size(0.35)))
+    clock = imgui.get_cursor_screen_pos()  # its time left, a thin line that runs down
+    imgui.dummy((inner, em_size(0.15)))
+    draw_list = imgui.get_window_draw_list()
+    draw_list.add_rect_filled(clock, (clock.x + inner * max(card.left, 0) / card.seconds, clock.y + em_size(0.12)),
+                              imgui.IM_COL32(255, 255, 255, 115), em_size(0.06))
+    card.height = imgui.get_cursor_pos_y() - start.y
+    imgui.end_child()
+    imgui.pop_style_var(3)
+
+
+def title_card_button(place: str) -> None:
+    """ⓘ, after the tour's name in the bar (on a phone, in its chip): its title card again"""
+    state = STATE
+    assert state is not None
+    imgui.same_line(0, em_size(0.2))
+    imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
+    imgui.push_style_color(imgui.Col_.text, LIGHT_ACCENT)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_CIRCLE_INFO}##about the tour"):
+        state.show_title_card(place)
+    imgui.pop_style_color(2)
+    imgui.set_item_tooltip("About this tour")
+
+
+def has_title_card(place: str) -> bool:
+    """A tour we are in, which ⓘ can introduce again"""
+    state = STATE
+    assert state is not None
+    return place == state.place and place in TOUR_INFO
 
 
 def end_card(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> bool:
@@ -3436,8 +3612,10 @@ def tour_chip(top_left: imgui.ImVec2, right_end: float) -> float:
     margin, style = em_size(MARGIN_EM), imgui.get_style()
     place, tour = where_we_are(), tour_now()
     step = f"{state.stop + 1}/{len(tour[1])}" if tour is not None and state.stop is not None else ""
+    info = has_title_card(place)
     around_name = imgui.calc_text_size(f"  {icons_fontawesome_6.ICON_FA_CARET_DOWN}").x + 2 * style.frame_padding.x \
-        + 2 * style.window_padding.x + (imgui.calc_text_size(step).x + style.item_spacing.x if step else 0)
+        + 2 * style.window_padding.x + (imgui.calc_text_size(step).x + style.item_spacing.x if step else 0) \
+        + (imgui.get_frame_height() + em_size(0.2) if info else 0)
     room = right_end - (top_left.x + margin) - around_name
     shown = place
     while imgui.calc_text_size(shown).x > room and len(shown) > 1:
@@ -3446,6 +3624,8 @@ def tour_chip(top_left: imgui.ImVec2, right_end: float) -> float:
     menu_button(shown, "places", upwards=False)
     state.picker_rect = (imgui.get_item_rect_min(), imgui.get_item_rect_max())
     places_menu("places", place)
+    if info:
+        title_card_button(place)
     if step:
         imgui.same_line()
         imgui.align_text_to_frame_padding()
@@ -4021,6 +4201,8 @@ def gui() -> None:
             end_over_picture()
     elif not narrow:
         depth_gauge(right - margin, top_left.y + em_size(1.6), bottom - em_size(1.6))
+    if not (narrow and state.tour_card_open and not state.tour_card_folded):  # the card is over the top
+        title_card(top_left, w, top, narrow)
     if DEBUG_LINES:  # "&gpu_debug=1": the figures of the last pictures, drawn under the panels: taps go through
         draw_list = imgui.get_window_draw_list()
         imgui.push_font(None, imgui.get_style().font_size_base * 0.75)
