@@ -878,6 +878,7 @@ class State:
         self.arrived_at = 0.0  # when the journey to it ended, or its picture got sharp: the time to look at it starts
         self.landed_at = 0.0  # when the journey to it ended: its subtitle fades in
         self.playing = False  # the views of the place, one after the other
+        self.intro = False  # a tour's start: its subtitles show the tour's name and description, before its first view's
         self.fade: tuple[np.ndarray, float] | None = None  # a fade from this picture, since this time
         self.center_re, self.center_im, self.width = Decimal(0), Decimal(0), float(WHOLE_SET[2])
         self.place = ""
@@ -922,8 +923,7 @@ class State:
         if IN_BROWSER and self.go_to_link(view_in_address()):  # a link to a view: the page opens on it, paused
             trip = None
         if trip:  # the page opens on a trip, which plays from its first view
-            self.playing = True
-            self.go_to((*trip[0][4], trip[0][0]), trip[0][1], opening, animate=False, stop=0)
+            self.start_tour(opening, animate=False)
 
     def tour_strategy(self) -> "Strategy":
         """The fastest strategy that draws this view right: C++ in double precision, the perturbation deeper"""
@@ -1020,6 +1020,7 @@ class State:
     def go_to(self, place: tuple[str, str, float], max_iter: int, name: str = "", animate: bool = True,
               stop: int | None = None) -> None:
         """To a view (its center and its width). Animated: one zoom towards it, or out then in when it is far."""
+        self.intro = False
         getcontext().prec = digits_for(min(place[2], self.width) / 2000)
         target_re, target_im, target_width = Decimal(place[0]), Decimal(place[1]), place[2]
         self.max_iter = max_iter
@@ -1076,8 +1077,22 @@ class State:
         if self.stop is None:
             self.step(1)
         if at_end or self.stop is None:
-            width, max_iter, _short, _story, point = views[0]
-            self.go_to((*point, width), max_iter, self.place, stop=0)
+            self.start_tour(self.place)
+
+    def start_tour(self, name: str, animate: bool = True) -> None:
+        """A tour from its first view, its name and description shown first. It plays when it has several views."""
+        views = next((zooms for title, _point, zooms in PLACES if title == name), [])
+        if not views:
+            return
+        width, max_iter, _short, _story, point = views[0]
+        self.playing = len(views) > 1
+        self.go_to((*point, width), max_iter, name, animate=animate, stop=0)
+        self.intro = self.playing and bool(tour_description(name))
+
+    def end_intro(self) -> None:
+        """From the tour's name and description to its first view's subtitle, whose time to look starts"""
+        self.intro = False
+        self.arrived_at = self.landed_at = imgui.get_time()
 
     def pause(self) -> None:
         """Stops the tour, and its journey where it is, as a video"""
@@ -1086,8 +1101,11 @@ class State:
             self.dive, self.stop = None, None
 
     def next_view(self, views: list[Zoom]) -> None:
-        """To the next view. During a journey: at once to the view it goes to."""
-        if self.dive and self.stop is not None:
+        """To the next view. During a journey: at once to the view it goes to. At a tour's start: its first view's
+        subtitle."""
+        if self.intro and self.dive is None:
+            self.end_intro()
+        elif self.dive and self.stop is not None:
             width, max_iter, _short, _story, point = views[self.stop]
             self.go_to((*point, width), max_iter, self.place, animate=False, stop=self.stop)
         else:
@@ -1110,6 +1128,17 @@ GESTURE_PAUSE = 0.5  # seconds without a move of the view: the next wheel or dra
 PAN_SECONDS = 0.9  # a journey between two views of the same width: a slide (or a pause, when they are the same)
 PLAY_SECONDS = 5.0  # playing a place's views: the time to look at each, once its picture is complete
 PLAY_WHOLE_SECONDS = 1.5  # and at the whole set, where a trip starts
+READING_CHARS_PER_SECOND = 15.0  # a text shown while a tour plays stays this long: the usual pace of subtitles
+
+
+def reading_seconds(text: str) -> float:
+    """The time to read a text, while a tour plays"""
+    return 1.5 + len(text) / READING_CHARS_PER_SECOND
+
+
+def tour_description(name: str) -> str:
+    """A tour's description, from its entry (tours.json, or my tours): empty for a place"""
+    return str(TOUR_INFO.get(name, {}).get("description", ""))
 FADE_DECADES = 2.0  # a journey that would zoom out by more decades fades instead
 FADE_SECONDS = 0.7
 DOUBLE_CLICK_ZOOM = 6.0  # a double click zooms in by this factor, around the clicked point
@@ -1255,6 +1284,9 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         complete = state.all_pixels is None and state.shrinks and max(state.shrinks) == 1
         if not complete:
             state.arrived_at = imgui.get_time()  # the time to look starts once the picture is sharp
+        elif state.intro:  # the tour's name and description, then its first view's subtitle
+            if imgui.get_time() - state.arrived_at > max(PLAY_SECONDS, reading_seconds(tour_description(state.place))):
+                state.end_intro()
         elif imgui.get_time() - state.arrived_at > (PLAY_WHOLE_SECONDS if state.width >= WHOLE_SET[2]
                                                      else PLAY_SECONDS):
             before = state.stop
@@ -2046,10 +2078,8 @@ def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
     playable = len(steps) > 1
     imgui.begin_disabled(not playable)
     if accent_button(f"{icons_fontawesome_6.ICON_FA_PLAY}  Play from step 1"):  # as a visitor sees it
-        zooms = next((zooms for title, _point, zooms in PLACES if title == name), [])
-        if zooms:
-            state.playing, state.tour_card_folded = True, True
-            state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
+        state.tour_card_folded = True
+        state.start_tour(name)
     imgui.end_disabled()
     ready = name in my_tours() and playable
     same_line_if_fits(f"{SHARE_GLYPH}  Share this tour")
@@ -2465,8 +2495,7 @@ def places_menu(popup: str, place: str) -> None:
             else:
                 picked = menu_item(name, note, name == place, em_size(11))
             if picked:
-                state.playing = len(zooms) > 1  # a tour plays from its start
-                state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
+                state.start_tour(name)
     if my_places and imgui.begin_menu("My places"):  # the views saved with "Save this place"
         for view in my_places:
             if imgui.selectable(f"{view['name']}##place", view["name"] == place,
@@ -2775,7 +2804,13 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     if alpha < 1:
         hello_imgui.set_item_is_live()  # a fade goes on by itself
     _width, _max_iter, short, story, _point = views[index]
-    credit = f"A tour by {tour_author(state.place)}" if index == 0 and len(views) > 1 else ""
+    description = tour_description(state.place)
+    intro = state.intro and index == 0
+    if intro:  # a tour's start: its name and description, then its first view's subtitle
+        short, story = state.place, description
+    credit = f"A tour by {tour_author(state.place)}" if index == 0 and len(views) > 1 and (intro or not description) \
+        else ""
+    unfold_key = -1 if intro else index  # "more" unfolds this text
     base = imgui.get_style().font_size_base
     title_size, story_size = base * (TITLE_FONT_PHONE if narrow else TITLE_FONT), \
         base * (STORY_FONT_PHONE if narrow else STORY_FONT)
@@ -2797,7 +2832,7 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
     imgui.push_font(None, story_size)
     story_line = imgui.get_font_size() * 1.15 + gap
     lines = wrapped_lines(story, width)
-    folded = narrow and len(lines) > SUBTITLE_LINES and state.subtitle_unfolded != index
+    folded = narrow and len(lines) > SUBTITLE_LINES and state.subtitle_unfolded != unfold_key
     more = "  more"
     if folded:
         lines = lines[:SUBTITLE_LINES]
@@ -2842,7 +2877,7 @@ def subtitles(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> f
             imgui.begin_child("##more", more_size)
             imgui.pop_style_var()
             if imgui.invisible_button("##more", more_size):
-                state.subtitle_unfolded = index
+                state.subtitle_unfolded = unfold_key
             draw_list.add_text(at, imgui.get_color_u32(ACCENT), more)
             imgui.end_child()
         y += story_line
@@ -2883,8 +2918,7 @@ def end_card(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> bo
     imgui.spacing()
     push_thumb_padding(narrow)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_ROTATE_RIGHT}  Replay"):
-        state.playing = True
-        state.go_to((*views[0][4], views[0][0]), views[0][1], tour, stop=0)
+        state.start_tour(tour)
     same_line_if_fits(f"{SHARE_GLYPH}  Share this tour")
     if family_button(SHARE_GLYPH, "Share this tour"):
         state.tour_shared_at = share_or_copy(tour_link(tour), tour)
@@ -2896,8 +2930,7 @@ def end_card(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> bo
         label = f"Next tour: {next_name}  {icons_fontawesome_6.ICON_FA_CARET_RIGHT}"
         same_line_if_fits(label)
         if accent_button(label):
-            state.playing = True
-            state.go_to((*next_views[0][4], next_views[0][0]), next_views[0][1], next_name, stop=0)
+            state.start_tour(next_name)
     imgui.pop_style_var()
     link_note(state.tour_shared_at, "Link copied: whoever opens it plays this tour", "The copy failed")
     state.end_card_size = end_over_picture()
