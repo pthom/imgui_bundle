@@ -10,7 +10,7 @@ first line differs, which names the version of GLSL. Both compute in float32:
 WEBGL_HEADER = "#version 300 es\n"  # WebGL2
 OPENGL_HEADER = "#version 330 core\n"  # OpenGL 3.3, as the desktop demos of Dear ImGui Bundle
 
-MAX_STOPS = 6  # the stops of a palette, at most
+MAX_STOPS = 12  # the stops of a palette, at most: a blend of two has those of both
 REF_WIDTH = 4096  # the reference orbit is a texture of this width: Z(m) at (m % REF_WIDTH, m / REF_WIDTH)
 # The iterations of a pixel, at most, for the GPU. A phone's GPU loses the page on one pixel's long loop, not on a
 # draw's total work: an iPhone lost it at 37 616 iterations on the few black pixels of a mini Mandelbrot, and drew
@@ -38,8 +38,8 @@ uniform int u_ref_count;
 uniform bool u_counts;  // the output: the smooth count on 24 bits (the probe), instead of a color
 uniform float u_lowest;  // the palette starts at this count
 uniform int u_stop_count;
-uniform float u_stops[6];
-uniform vec3 u_colors[6];
+uniform float u_stops[12];
+uniform vec3 u_colors[12];
 out vec4 color;
 
 vec2 ref(int m) { return texelFetch(u_ref, ivec2(m % 4096, m / 4096), 0).xy; }

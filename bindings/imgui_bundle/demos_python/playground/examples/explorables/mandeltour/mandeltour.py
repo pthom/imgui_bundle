@@ -760,7 +760,8 @@ def make_gpu() -> None:
 #                                           From counts to colors
 # ======================================================================================================================
 # The palettes: cyclic gradients (the last color is the first), as (position, color) stops
-PALETTES: dict[str, list[tuple[float, tuple[int, int, int]]]] = {
+Stops = list[tuple[float, tuple[int, int, int]]]
+PALETTES: dict[str, Stops] = {
     "Night and gold": [(0.0, (0, 7, 100)), (0.16, (32, 107, 203)), (0.42, (237, 255, 255)), (0.64, (255, 170, 0)),
                        (0.86, (0, 2, 0)), (1.0, (0, 7, 100))],
     "Fire": [(0.0, (10, 0, 0)), (0.25, (150, 10, 0)), (0.5, (255, 110, 0)), (0.7, (255, 225, 90)),
@@ -773,11 +774,18 @@ PALETTES: dict[str, list[tuple[float, tuple[int, int, int]]]] = {
 }
 
 
-def palette_colors(name: str, t: np.ndarray) -> np.ndarray:
-    """The colors of the palette at t (0 to 1), as an array of RGB values"""
-    stops = PALETTES[name]
+def palette_colors(stops: Stops, t: np.ndarray) -> np.ndarray:
+    """The colors of a palette at t (0 to 1), as an array of RGB values"""
     return np.stack([np.interp(t, [at for at, _ in stops], [color[k] for _, color in stops]) for k in range(3)],
                     axis=-1)
+
+
+def blended_palette(start: Stops, end: Stops, part: float) -> Stops:
+    """Between two palettes (part: 0 is the first, 1 the second): at each stop of either, the mix of their colors"""
+    at = sorted({stop for stop, _ in start} | {stop for stop, _ in end})
+    first, second = palette_colors(start, np.array(at)), palette_colors(end, np.array(at))
+    mixed = np.rint(first + (second - first) * part).astype(int)
+    return [(stop, (int(r), int(g), int(b))) for stop, (r, g, b) in zip(at, mixed, strict=True)]
 
 
 def smooth_counts(counts: Counts) -> np.ndarray:
@@ -786,7 +794,7 @@ def smooth_counts(counts: Counts) -> np.ndarray:
     return count + 1 - np.log2(np.log2(np.maximum(size2, 4.0)) / 2)
 
 
-def colors(counts: Counts, max_iter: int, palette: str, lowest: float | None = None) -> np.ndarray:
+def colors(counts: Counts, max_iter: int, palette: Stops, lowest: float | None = None) -> np.ndarray:
     """An RGB picture. The palette starts at the lowest count of the picture (or at `lowest`, for a picture
     that is not complete yet): a deep zoom, where all counts are high, keeps its contrast."""
     count = counts[0]
@@ -829,6 +837,8 @@ class State:
         self.split = 0.5  # the place of the divider, 0 to 1
         self.dragging_split = False
         self.palette = next(iter(PALETTES))
+        # A journey to a view of another palette: the palette it leaves, and when the blend starts and ends
+        self.palette_blend: tuple[str, float, float] | None = None
         self.painted: tuple[Any, ...] | None = None  # what the image shows: the computation, and its palette
         self.computed: tuple[str, Decimal, Decimal, float, int, int, int] | None = None  # what the image shows
         self.where: tuple[Decimal, Decimal, float, int, int] | None = None  # the view at the last frame
@@ -1022,7 +1032,7 @@ class State:
     def go_to(self, place: tuple[str, str, float], max_iter: int, name: str = "", animate: bool = True,
               stop: int | None = None) -> None:
         """To a view (its center and its width). Animated: one zoom towards it, or out then in when it is far."""
-        self.intro = False
+        self.intro, self.palette_blend = False, None
         getcontext().prec = digits_for(min(place[2], self.width) / 2000)
         target_re, target_im, target_width = Decimal(place[0]), Decimal(place[1]), place[2]
         self.max_iter = max_iter
@@ -1049,6 +1059,21 @@ class State:
             self.center_re, self.center_im, self.width = leg_end
             self.dive.pop(0)
         self.leg_start = imgui.get_time()
+        palette = VIEW_PALETTES.get((name, stop)) if stop is not None else None
+        if palette in PALETTES and palette != self.palette:  # the palettes blend while the view travels
+            seconds = sum(leg_seconds(start[2], end[2], self.playing) for start, end in self.dive)
+            self.palette_blend = (self.palette, self.leg_start, self.leg_start + seconds)
+            self.palette = str(palette)
+
+    def palette_stops(self) -> Stops:
+        """The palette now: during a journey to a view of another palette, a blend of the two"""
+        if self.palette_blend is not None:
+            leaving, start, end = self.palette_blend
+            part = (imgui.get_time() - start) / max(end - start, 1e-6)
+            if part < 1:
+                return blended_palette(PALETTES[leaving], PALETTES[self.palette], max(part, 0.0))
+            self.palette_blend = None
+        return PALETTES[self.palette]
 
     def arrive(self) -> None:
         """The journey to a view has ended: the time to look at it starts, and a tour's view takes its palette"""
@@ -1122,6 +1147,14 @@ class State:
 STATE: State | None = None
 JOURNEY_SECONDS, JOURNEY_POWER = 1.45, 0.46  # the time of a journey: JOURNEY_SECONDS * decades ** JOURNEY_POWER
 CLICK_SPEED = 2.0  # a journey asked with a click is this many times faster than one of a trip that plays
+
+
+def leg_seconds(start_width: float, end_width: float, playing: bool) -> float:
+    """The time of a journey's leg. It grows with the gap between its zooms, but less than in proportion: 2 s for 2
+    decades, 7 s for 30. A journey asked with a click goes faster than one of a trip that plays."""
+    decades = abs(math.log10(start_width / end_width))
+    seconds = JOURNEY_SECONDS * decades ** JOURNEY_POWER if decades > 0.004 else PAN_SECONDS
+    return max(0.4, seconds / (1 if playing else CLICK_SPEED))
 
 
 ALL_BLACK_LIMIT = 50000  # the automatic iterations stop here when no pixel escapes
@@ -1264,12 +1297,7 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
     if state.dive:
         (re0, im0, w0), (re1, im1, w1) = state.dive[0]
         elapsed = imgui.get_time() - state.leg_start
-        decades = abs(math.log10(w0 / w1))  # the gap between the two zooms
-        # The time of a leg grows with its gap, but less than in proportion: 2 s for 2 decades, 7 s for 30.
-        # A journey asked with a click goes faster than one of a trip that plays.
-        seconds = JOURNEY_SECONDS * decades ** JOURNEY_POWER if decades > 0.004 else PAN_SECONDS
-        seconds = max(0.4, seconds / (1 if state.playing else CLICK_SPEED))
-        time_part = min(1.0, elapsed / seconds)
+        time_part = min(1.0, elapsed / leg_seconds(w0, w1, state.playing))
         progress = time_part * time_part * (3 - 2 * time_part)  # slow at both ends
         state.width = w0 * (w1 / w0) ** progress
         # In the picture, the point the view zooms towards drifts to the center while the zoom goes on: its
@@ -1381,11 +1409,12 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         state.late = float(np.percentile(escaped, 90)) if escaped.size else math.inf
 
     # Color the counts, when they or the palette changed: one picture per strategy
-    painted = (state.computed, tuple(state.shrinks), state.palette)
+    palette = state.palette_stops()
+    painted = (state.computed, tuple(state.shrinks), tuple(palette))
     if painted != state.painted and state.counts and state.computed is not None:
         state.sides, state.lowest = [], []
         for counts in state.counts:  # each with its own colors: a strategy that is wrong does not spoil the other
-            image = colors(counts, state.computed[-1], state.palette)
+            image = colors(counts, state.computed[-1], palette)
             rows, columns = np.arange(h) * image.shape[0] // h, np.arange(w) * image.shape[1] // w
             state.sides.append(image[rows][:, columns])  # stretched to the size of the picture
             state.lowest.append(float(smooth_counts(counts).min()))
@@ -1447,7 +1476,7 @@ def gpu_picture(top_left: imgui.ImVec2, w: int, h: int) -> None:
         state.all_pixels.steps.close()
         state.all_pixels = None
     moving = bool(state.dive) or imgui.get_time() - state.moved_at < STILL_SECONDS
-    drawn = (state.where, state.max_iter, state.palette, moving)
+    drawn = (state.where, state.max_iter, tuple(state.palette_stops()), moving)
     if drawn != state.gpu_drawn:
         gpu_draw(w, h, moving)
         state.gpu_drawn = drawn
@@ -1514,7 +1543,7 @@ def gpu_draw(w: int, h: int, moving: bool) -> None:
     debug(f"gpu {strategy_label()} {w}x{h} drawn={w // scale}x{h // scale} max_iter={state.max_iter} "
           f"probe {'kept' if kept else 'new'}")
     GPU.draw(GPU.picture, w // scale, h // scale, center, pixel * scale, state.max_iter, perturbation, probe.lowest,
-             PALETTES[state.palette])
+             state.palette_stops())
 
 
 def all_pixels_slice(job: AllPixels, w: int, h: int) -> None:
@@ -1540,7 +1569,7 @@ def all_pixels_slice(job: AllPixels, w: int, h: int) -> None:
         state.each_seconds[job.side] = time.perf_counter() - job.start_time
         state.all_pixels = None
     elif time.perf_counter() - job.painted_at > REPAINT_SECONDS and job.side < len(state.sides):
-        image = colors(counts, state.computed[-1], state.palette, state.lowest[job.side])
+        image = colors(counts, state.computed[-1], state.palette_stops(), state.lowest[job.side])
         rows, columns = np.arange(h) * image.shape[0] // h, np.arange(w) * image.shape[1] // w
         filled = ready[rows]  # the rows of the picture whose pixels are ready
         state.sides[job.side][filled] = image[rows[filled]][:, columns]
@@ -1798,10 +1827,10 @@ def palette_swatches() -> None:
     draw_list, size, steps = imgui.get_window_draw_list(), imgui.ImVec2(width, em_size(1.3)), 48
     for name in PALETTES:
         if imgui.invisible_button(f"##palette {name}", size):
-            state.palette = name
+            state.palette, state.palette_blend = name, None
         imgui.set_item_tooltip(name)
         low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
-        for i, (r, g, b) in enumerate(palette_colors(name, (np.arange(steps) + 0.5) / steps)):
+        for i, (r, g, b) in enumerate(palette_colors(PALETTES[name], (np.arange(steps) + 0.5) / steps)):
             x0, x1 = low.x + size.x * i / steps, low.x + size.x * (i + 1) / steps
             draw_list.add_rect_filled((x0, low.y), (x1 + 1, high.y), imgui.IM_COL32(int(r), int(g), int(b), 255))
         if name == state.palette:  # the chosen one: a frame
@@ -2413,7 +2442,7 @@ def view_picture(view: dict[str, Any], size: tuple[int, int]) -> bytes | None:
         strategy = perturbation_strategy if pixel < WHOLE_SET[2] / 10.0 ** DOUBLE_ENDS / w else cpp_strategy
         if KERNELS is None:
             return None
-        return png_bytes(colors(whole(strategy(cpu_view)), view["iterations"], palette))
+        return png_bytes(colors(whole(strategy(cpu_view)), view["iterations"], PALETTES[palette]))
     perturbation = pixel < GPU_PLAIN_PIXEL
     # Never past the GPU's cap: on a phone (16 000), one pixel's long loop kills the GPU, whatever the picture's size
     max_iter = min(view["iterations"], GPU.max_iter)
