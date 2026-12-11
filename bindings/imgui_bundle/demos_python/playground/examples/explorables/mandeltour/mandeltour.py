@@ -1664,9 +1664,9 @@ def depth_text(width: float) -> str:
 # ======================================================================================================================
 # The page's one theme, the speed page's: Dear ImGui Bundle's dark theme (Darcula, darker), with these colors
 # The controls (buttons, sliders, fields, checkboxes) sit on translucent panels, over bright pictures and dark ones:
-# opaque grounds, darker than a panel over a bright picture, and a light 1 px border that reads over a dark one. The
-# frames are the darkest, the buttons a step lighter.
-THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#6b717d", "frame_bg": "#141518",
+# opaque grounds, darker than a panel over a bright picture, and a soft 1 px border (white at 16%) that reads over a
+# dark one. The frames are the darkest, the buttons a step lighter.
+THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#ffffff29", "frame_bg": "#141518",
                 "frame_bg_hovered": "#1c1e22", "frame_bg_active": "#22252a", "button": "#25282e",
                 "button_hovered": "#333740", "button_active": "#3d424b", "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
 PANEL_BORDER = "#3a3d43"  # a panel's own border, darker than its controls'
@@ -1677,15 +1677,15 @@ PANEL_ALPHA = 0.82  # the panels over the picture: their ground, this opaque
 
 
 def hex_color(color: str) -> imgui.ImVec4:
-    """A color written "#rrggbb", opaque"""
-    red, green, blue = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
-    return imgui.ImVec4(red, green, blue, 1.0)
+    """A color written #rrggbb (opaque) or #rrggbbaa"""
+    red, green, blue, alpha = (int(color[k:k + 2], 16) / 255 if len(color) > k else 1.0 for k in (1, 3, 5, 7))
+    return imgui.ImVec4(red, green, blue, alpha)
 
 
-FIELD_BORDER, FIELD_BORDER_HOVERED = hex_color("#6b717d"), hex_color("#a3a8b0")  # a control's border (the theme's)
+FIELD_BORDER, FIELD_BORDER_HOVERED = hex_color("#ffffff29"), hex_color("#ffffff4d")  # a control's border (the theme's)
 STEPS_WELL = imgui.ImVec4(0, 0, 0, 0.28)  # the steps' list in "Build a tour": a darker ground, on either theme
 WARNING, DANGER = hex_color("#f2a63b"), hex_color("#e5606c")  # amber, red
-ADVANCED_NOTE = hex_color("#c4c8d0")  # Advanced's notes and headings: dimmer than its labels, brighter than elsewhere
+ADVANCED_NOTE = hex_color("#bcc1c9")  # Advanced's notes and headings: dimmer than its labels, brighter than elsewhere
 # A text of several lines wraps its long lines in its field (Dear ImGui 1.92.3, beta); its line breaks stay, and the
 # subtitles show them
 WRAPPED = imgui.InputTextFlags_.word_wrap
