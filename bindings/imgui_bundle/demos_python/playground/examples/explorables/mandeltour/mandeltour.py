@@ -576,8 +576,10 @@ def link_to(param: str, value: str, drop: tuple[str, ...] = ()) -> str:
 # on opening, and "Save to my tours" keeps it. "Propose this tour" opens a prefilled issue in the tour's repository.
 TOUR_PARAM = "tour"
 AUTHOR_PREF = "tour_author"  # a lasting pref: the author's name typed in "Build a tour"
-ISSUE_URL = "https://github.com/pthom/mandeltour/issues/new"
-ISSUE_URL_LIMIT = 8000  # GitHub refuses longer addresses: the issue then gets the tour's link only, not its JSON
+# A proposal is a new discussion in the "Tours" category: others can try the tour, reply and vote. Without that
+# category (or Discussions), GitHub shows its "new discussion" page, or a 404.
+DISCUSSION_URL = "https://github.com/pthom/mandeltour/discussions/new?category=tours"
+PROPOSAL_URL_LIMIT = 8000  # GitHub refuses longer addresses: the discussion gets the tour's link, its data apart
 PROPOSAL_DATA_LIMIT = 6000  # a tour's views beyond this, in JSON: to the clipboard rather than in the issue
 PAGE_AUTHOR = "Pascal Thomet"  # the author of the page's tours that name none
 ANONYMOUS = "an anonymous explorer"  # a visitor's tour with no author
@@ -702,9 +704,9 @@ def link_note(shared_at: float, copied: str, failed: str) -> None:
 
 
 def proposal(tour: dict[str, Any], author: str, word: str, link: str) -> tuple[str, str]:
-    """A new issue in the tour's repository, prefilled: the tour's name, its author, the visitor's word, its link, and
-    its entry for tours.json. Returns the issue's address, and the entry's JSON when it does not fit in the address
-    (it then goes to the clipboard, and the issue asks for it), else "". """
+    """A new discussion in the tour's repository, prefilled: the tour's name, its author, the visitor's word, its link,
+    and its entry for tours.json. Returns the discussion's address, and the entry's JSON when it does not fit in the
+    address (it then goes to the clipboard, and the discussion asks for it), else "". """
     name = tour["name"]
     title = f"Tour proposal: {name}"
     entry = {key: value for key, value in tour.items() if key not in PICTURE_KEYS}
@@ -712,11 +714,11 @@ def proposal(tour: dict[str, Any], author: str, word: str, link: str) -> tuple[s
     head = f"**{name}**, a tour by {author}.\n\n{word.strip() or '(A word about the tour, if you like.)'}\n\n" \
            f"Play it: {link}\n"
     data = f"\n<details><summary>Its entry, for tours.json</summary>\n\n```json\n{views_json}\n```\n</details>\n"
-    url = f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + data)}"
-    if len(views_json) <= PROPOSAL_DATA_LIMIT and len(url) <= ISSUE_URL_LIMIT:
+    url = f"{DISCUSSION_URL}&title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + data)}"
+    if len(views_json) <= PROPOSAL_DATA_LIMIT and len(url) <= PROPOSAL_URL_LIMIT:
         return url, ""
     asked = "\nIts entry, for tours.json: paste it here (it is in your clipboard).\n"
-    return f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + asked)}", views_json
+    return f"{DISCUSSION_URL}&title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + asked)}", views_json
 
 
 def debug(line: str) -> None:
@@ -838,6 +840,7 @@ class State:
         self.tour_shared_at = -1e9  # when "Share this tour" was pressed
         self.propose_tour = ""  # the tour that "Propose this tour…" shows in its dialog ("": closed)
         self.proposal_word = ""  # the dialog's "A word for Pascal"
+        self.picture_done = ""  # the proposal's picture: "shared", "saved", or the file's path on the desktop
         self.end_card_closed: tuple[str, float] | None = None  # the arrival (tour, time) whose end card was closed
         self.banner_tour = ""  # a tour opened from a link: its banner shows ("": closed)
         self.shared_saved_at = -1e9  # when "Save to my tours" was pressed: the banner says so a moment
@@ -1147,6 +1150,7 @@ TOURS_LIST_EM = 26  # the tours' list, on a wide picture: this wide, in em
 PLACES_MENU_HEIGHT = 0.75  # the places menu, at most this much of the window's height: then it scrolls
 TOUR_PICTURE_EM = (4.0, 2.5)  # a tour's picture in it, in em
 TOUR_PICTURE_PIXELS = (128, 80)  # computed at this size: twice as many pixels as shown, for sharp screens
+PROPOSAL_PICTURE_PIXELS = (1200, 750)  # the last view's picture, for a proposal's discussion
 PROPOSE_EM = 30  # "Propose this tour…", on a wide picture
 CARD_RECT_PREF = "tour_card_rect"  # a lasting pref: where the card was moved on a desktop, and its width
 CARD_MIN_WIDTH, CARD_MAX_WIDTH = 300.0, 760.0  # the card's width, when resized by its corner
@@ -2297,16 +2301,34 @@ def png_bytes(rgb: np.ndarray) -> bytes:
         chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
 
 
-def view_picture(view: dict[str, Any]) -> bytes | None:
-    """A view as a small PNG, drawn by the GPU; by the CPU beyond the GPU's depth or iterations, or without a GPU
-    (a small picture: cheap). The GPU's reference orbit is the view's meanwhile: the main picture computes its own
-    again."""
+def share_or_save_picture(png: bytes, file_name: str) -> str:
+    """The last view's picture, for a discussion: on a touch screen that can share files, the share sheet (then Copy,
+    and paste); in another browser, a download; on the desktop, a file in the Downloads folder. Returns what was done:
+    "shared" (its outcome arrives later, see link_note), "saved" or the file's path."""
+    if not IN_BROWSER:
+        path = Path.home() / "Downloads" / file_name
+        path.write_bytes(png)
+        return str(path)
+    from pyodide.ffi import to_js  # type: ignore  # noqa: PLC0415  # in a browser only
+    shared = js.Function.new(f"return {SHARE_OR_SAVE_PICTURE_JS}")()(to_js(png), file_name)
+    return "shared" if shared else "saved"
+
+
+def can_share_files() -> bool:
+    """A touch screen whose browser shares files (the share sheet takes the picture)"""
+    return IN_BROWSER and bool(js.Function.new(f"return {CAN_SHARE_FILES_JS}")()())
+
+
+def view_picture(view: dict[str, Any], size: tuple[int, int]) -> bytes | None:
+    """A view as a PNG, drawn by the GPU (up to its iterations: a phone's cap darkens a few pixels); by the CPU
+    beyond the GPU's depth, or without a GPU. The GPU's reference orbit is the view's meanwhile: the main picture
+    computes its own again."""
     state = STATE
     assert state is not None
-    w, h = TOUR_PICTURE_PIXELS
+    w, h = size
     pixel = view["width"] / w
     palette = str(view["palette"]) if view.get("palette") in PALETTES else state.palette
-    if GPU is None or pixel < GPU_DEEPEST_PIXEL or view["iterations"] > GPU.max_iter:
+    if GPU is None or pixel < GPU_DEEPEST_PIXEL:
         cpu_view = View(Decimal(view["re"]), Decimal(view["im"]), pixel, w, h, view["iterations"])
         strategy = perturbation_strategy if pixel < WHOLE_SET[2] / 10.0 ** DOUBLE_ENDS / w else cpp_strategy
         if KERNELS is None:
@@ -2328,6 +2350,25 @@ def view_picture(view: dict[str, Any]) -> bytes | None:
 
 
 TOUR_PICTURES: dict[str, Any] = {}  # each tour's picture (its last view), by its key: see tour_picture()
+CAN_SHARE_FILES_JS = """() => matchMedia("(pointer: coarse)").matches && !!navigator.canShare &&
+    navigator.canShare({files: [new File([new Uint8Array(8)], "a.png", {type: "image/png"})]})"""
+# The share sheet with the picture (the outcome in window.mandelLinkOutcome, as for links), else a download. Returns
+# whether it shares.
+SHARE_OR_SAVE_PICTURE_JS = """(bytes, name) => {
+    const file = new File([bytes], name, {type: "image/png"});
+    window.mandelLinkOutcome = "";
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({files: [file]})) {
+        navigator.share({files: [file]}).then(() => { window.mandelLinkOutcome = "shared"; },
+            (e) => { window.mandelLinkOutcome = e.name === "AbortError" ? "cancelled" : "failed"; });
+        return true;
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    return false;
+}"""
 PICTURE_KEYS = ("picture", "picture_of")  # a tour of mine keeps its picture: a PNG in base64, and what it shows
 
 
@@ -2342,7 +2383,7 @@ def tour_picture(name: str, may_draw: bool) -> Any:
     if key in TOUR_PICTURES:
         return TOUR_PICTURES[key]
     kept = tour.get("picture") if tour.get("picture_of") == key else None
-    png = base64.b64decode(kept) if kept else view_picture(last) if may_draw else None
+    png = base64.b64decode(kept) if kept else view_picture(last, TOUR_PICTURE_PIXELS) if may_draw else None
     if png is None:
         return None
     TOUR_PICTURES[key] = hello_imgui.image_and_size_from_encoded_data(png, key)
@@ -2931,9 +2972,47 @@ def shared_banner(top_left: imgui.ImVec2, w: int, narrow: bool) -> float:
     return top_left.y + margin + end_over_picture().y
 
 
+def proposal_picture(name: str, narrow: bool) -> None:
+    """In "Propose this tour…": the last view's picture, and a button that shares it (a phone: then Copy, and paste
+    it into the discussion) or saves it (to drag into the discussion), with what to do next"""
+    state = STATE
+    assert state is not None
+    imgui.push_style_color(imgui.Col_.border, ACCENT)
+    imgui.begin_child("##picture", (0, 0), imgui.ChildFlags_.borders | imgui.ChildFlags_.auto_resize_y)
+    thumb = imgui.ImVec2(em_size(TOUR_PICTURE_EM[0]), em_size(TOUR_PICTURE_EM[1]))
+    picture = tour_picture(name, True)
+    if picture is not None:
+        imgui.image(imgui.ImTextureRef(picture.texture_id), thumb)
+        imgui.same_line()
+    imgui.begin_group()
+    sharing = can_share_files()
+    label = "Share the picture" if sharing else "Save the last view as PNG"
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_CAMERA}  {label}"):
+        png = view_picture(TOUR_INFO[name]["views"][-1], PROPOSAL_PICTURE_PIXELS)
+        if png is not None:
+            file_name = "".join(c if c.isalnum() else "_" for c in name).strip("_") + ".png"
+            state.picture_done, state.copied_at = share_or_save_picture(png, file_name), imgui.get_time()
+    done = state.picture_done
+    if sharing:
+        note = "Then choose Copy, and paste it into the discussion."
+    elif done:
+        note = f"Saved in {done if not IN_BROWSER else 'your downloads'}: drag it into the discussion."
+    elif narrow:  # a phone that cannot share a file
+        note = "You can add a picture later, from a computer."
+    else:
+        note = "Then drag the picture into the discussion: GitHub can't take a file from this page."
+    imgui.push_text_wrap_pos(imgui.get_window_width() - imgui.get_style().window_padding.x)  # in the window's own x
+    imgui.text_disabled(note)
+    imgui.pop_text_wrap_pos()
+    imgui.end_group()
+    imgui.end_child()
+    imgui.pop_style_color()
+
+
 def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
-    """"Propose this tour…": what happens (a GitHub issue, an account needed), the name to credit, a word for Pascal,
-    then Open GitHub. The issue opens in a new tab; a tour too long for its address goes to the clipboard."""
+    """"Propose this tour…": what happens (a GitHub discussion, an account needed), the name to credit, a word for
+    Pascal, the last view's picture (shared, or saved, to add to the discussion), then Open the discussion. It opens
+    in a new tab; a tour too long for its address goes to the clipboard."""
     state = STATE
     assert state is not None
     name = state.propose_tour
@@ -2954,8 +3033,9 @@ def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
             imgui.is_key_pressed(imgui.Key.escape):
         state.propose_tour = ""
     imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
-    imgui.text_wrapped("It opens a new issue in pthom/mandeltour on GitHub, with your tour in it (a GitHub account "
-                       "is needed). Pascal may add it to the tours, with your name.")
+    imgui.text_wrapped("It opens a new discussion in the Tours category of pthom/mandeltour on GitHub, with your "
+                       "tour in it. Others can try it and vote for it. Pascal may add it to the tours, with your name. "
+                       "A GitHub account is needed.")
     imgui.pop_style_color()
     field = imgui.get_content_region_avail().x
     imgui.text_disabled("Credited as")
@@ -2968,22 +3048,23 @@ def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
     lines = imgui.get_text_line_height() * 2 + imgui.get_style().frame_padding.y * 2
     _, state.proposal_word = imgui.input_text_multiline("##word", state.proposal_word, (field, lines), WRAPPED)
     field_border()
+    proposal_picture(name, narrow)
     tour = {**TOUR_INFO[name], "author": state.author.strip()}
     steps = tour["views"]
     link = link_to(TOUR_PARAM, tour_as_text(tour), drop=(VIEW_PARAM,))
     url, data_apart = proposal(tour, state.author.strip() or ANONYMOUS, state.proposal_word, link)
-    if accent_button(f"Open GitHub  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}"):
-        if data_apart:  # the issue asks for it: it goes to the clipboard
+    if accent_button(f"Open the discussion  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}"):
+        if data_apart:  # the discussion asks for it: it goes to the clipboard
             imgui.set_clipboard_text(data_apart)
         if not IN_BROWSER:
             webbrowser.open(url)
-        state.propose_tour, state.proposal_word = "", ""
+        state.propose_tour, state.proposal_word, state.picture_done = "", "", ""
     imgui_touch.set_item_opens_url(url)  # in a browser, opened from the tap's own handler
     imgui.same_line()
     imgui.align_text_to_frame_padding()
     imgui.text_disabled(f"{len(steps)} views, {len(link) / 1000:.1f} KB")
     if data_apart:
-        imgui.text_disabled("A long tour: its views go to your clipboard, to paste in the issue.")
+        imgui.text_disabled("A long tour: its views go to your clipboard, to paste in the discussion.")
     end_over_picture()
 
 
