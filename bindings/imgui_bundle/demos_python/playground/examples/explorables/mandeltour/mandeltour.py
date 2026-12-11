@@ -616,7 +616,8 @@ ISSUE_URL_LIMIT = 8000  # GitHub refuses longer addresses: the issue then gets t
 PROPOSAL_DATA_LIMIT = 6000  # a tour's views beyond this, in JSON: to the clipboard rather than in the issue
 PAGE_AUTHOR = "Pascal Thomet"  # the author of the page's tours that name none
 ANONYMOUS = "an anonymous explorer"  # a visitor's tour with no author
-SHARE_GLYPH, PROPOSE_GLYPH = icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE, icons_fontawesome_6.ICON_FA_ENVELOPE
+SHARE_GLYPH = icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE  # the share family's buttons
+PROPOSE_GLYPH = icons_fontawesome_6.ICON_FA_ENVELOPE
 END_CARD_SECONDS = 4.0  # a tour's last view rested this long: the end card shows
 SAVED_SECONDS = 3.0  # a shared tour saved: "Saved in My tours" shows this long in its banner
 MAX_SHARED_VIEWS = 100
@@ -640,9 +641,10 @@ def tour_from_text(text: str) -> list[dict[str, Any]]:
         data = json.loads(inflate.decompress(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)),
                                              MAX_SHARED_BYTES))
         name, author = str(data["name"]).strip(), str(data.get("author", "")).strip()
-        views: list[dict[str, Any]] = [{"name": name, "author": author, "re": str(row[0]), "im": str(row[1]), "width": float(row[2]),
-                  "iterations": int(row[3]), "short": str(row[4]), "sentence": str(row[5])}
-                 for row in data["views"][:MAX_SHARED_VIEWS]]
+        views: list[dict[str, Any]] = [
+            {"name": name, "author": author, "re": str(row[0]), "im": str(row[1]), "width": float(row[2]),
+             "iterations": int(row[3]), "short": str(row[4]), "sentence": str(row[5])}
+            for row in data["views"][:MAX_SHARED_VIEWS]]
         for view in views:
             Decimal(view["re"]), Decimal(view["im"])
             if not 10.0 ** -DEEPEST < view["width"] < 8 or not 1 <= view["iterations"] <= MAX_LINK_ITERATIONS:
@@ -1854,7 +1856,8 @@ def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | No
     imgui.push_style_var(imgui.StyleVar_.selectable_text_align, (0, 0.5))
     for k, step in enumerate(steps):
         label = f"{k + 1}. {step['short'] or 'The whole set'}##step {k}"
-        if imgui.selectable(label, k == state.selected_step, size=(imgui.get_content_region_avail().x - actions, row))[0]:
+        row_size = (imgui.get_content_region_avail().x - actions, row)
+        if imgui.selectable(label, k == state.selected_step, size=row_size)[0]:
             state.selected_step = None if k == state.selected_step else k
             if state.selected_step is not None:
                 go_to_step(tour, step)
@@ -2633,8 +2636,9 @@ def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
         return
     margin = em_size(MARGIN_EM)
     width = w - 2 * margin if narrow else min(em_size(PROPOSE_EM), w - 2 * margin)
-    begin_over_picture("##propose", imgui.ImVec2(top_left.x + (w - width) / 2, top_left.y + em_size(3 if narrow else 6)),
-                       imgui.ImVec2(width, 0), TOUR_CARD_ALPHA)
+    top = top_left.y + em_size(3 if narrow else 6)
+    begin_over_picture("##propose", imgui.ImVec2(top_left.x + (w - width) / 2, top), imgui.ImVec2(width, 0),
+                       TOUR_CARD_ALPHA)
     close = imgui.get_frame_height()
     imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
     imgui.align_text_to_frame_padding()
