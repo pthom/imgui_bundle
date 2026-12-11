@@ -1279,8 +1279,11 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
     if not moving and state.auto_iterations and state.by_hand and state.late is not None:
         # Many pixels escape late: the boundary needs more iterations. Nearly all escape early: fewer will do.
         # No pixel escapes (a black picture): more too, up to a point, since the inside of the set stays black.
-        if state.late > 0.4 * state.max_iter and (state.late < math.inf or state.max_iter < ALL_BLACK_LIMIT):
-            state.max_iter, state.late = min(int(state.max_iter * 1.5), 500000), None
+        # On the GPU, up to its cap: beyond it, the CPU would draw, seconds a picture near the cusp
+        most = GPU.max_iter if state.on_gpu and GPU is not None else MAX_LINK_ITERATIONS
+        if state.late > 0.4 * state.max_iter and (state.late < math.inf or state.max_iter < ALL_BLACK_LIMIT) and \
+                state.max_iter < most:
+            state.max_iter, state.late = min(int(state.max_iter * 1.5), most), None
             debug(f"iterations up: {state.max_iter}")
         elif state.late < 0.05 * state.max_iter and state.max_iter > 300:
             state.max_iter, state.late = max(int(state.max_iter / 1.5), 300), None
@@ -3054,6 +3057,10 @@ def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
     steps = tour["views"]
     link = link_to(TOUR_PARAM, tour_as_text(tour), drop=(VIEW_PARAM,))
     url, data_apart = proposal(tour, state.author.strip() or ANONYMOUS, state.proposal_word, link)
+    if IN_BROWSER and bool(js.matchMedia("(pointer: coarse)").matches):
+        # A phone: through the tour's go.html, which redirects there. A tap on GitHub's own address would open
+        # GitHub's app (iOS), which drops a new discussion's text and shows another repository.
+        url = f"{js.location.origin}/mandeltour/go.html?to={urllib.parse.quote(url, safe='')}"
     if accent_button(f"Open the discussion  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}"):
         if data_apart:  # the discussion asks for it: it goes to the clipboard
             imgui.set_clipboard_text(data_apart)
