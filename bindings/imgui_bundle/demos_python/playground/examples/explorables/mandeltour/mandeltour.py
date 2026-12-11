@@ -110,14 +110,14 @@ from imgui_bundle import (em_size, hello_imgui, icons_fontawesome_6, imgui, imgu
 from mandel_facts import FACTS, GROUPS, PICTURES
 
 START_TRIP = "The Sun King"  # the tour that plays when the page opens ("": none)
-THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ engines (in a browser: one)
-MOVING_BUDGET = 0.04  # seconds for a picture while the view moves. An engine that cannot afford all the pixels
+THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ strategies (in a browser: one)
+MOVING_BUDGET = 0.04  # seconds for a picture while the view moves. A strategy that cannot afford all the pixels
 STILL_BUDGET = 0.3  # in its budget computes one out of 4, 16 or 64. This one: once the view stopped
-BAND_ROWS = 4  # the C++ engines compute the picture in bands of this many rows
-USE_WEB_WORKERS = True  # in a browser, "All the pixels" of the C++ engines on all the cores
+BAND_ROWS = 4  # the C++ strategies compute the picture in bands of this many rows
+USE_WEB_WORKERS = True  # in a browser, "All the pixels" of the C++ strategies on all the cores
 USE_GPU = True  # the GPU draws the picture at each frame: WebGL in a browser, OpenGL on the desktop (see below)
 GPU_PLAIN_PIXEL = 1e-7  # the GPU's plain loop for pixels larger than this (float32's limit), perturbation below
-GPU_DEEPEST_PIXEL = 1e-36  # and the CPU engines below this (float32's smallest numbers, about 1e-38)
+GPU_DEEPEST_PIXEL = 1e-36  # and the CPU strategies below this (float32's smallest numbers, about 1e-38)
 GPU_PROBE = 48  # the width of the GPU's small picture of counts, read back: where the palette starts
 GPU_MOVING_SCALE = 2  # while the view moves, the GPU computes one pixel out of this many, in each direction
 WORKERS_EFFICIENCY = 0.67  # n Web Workers compute about 0.67 n times as fast as the page's thread (measured)
@@ -130,14 +130,14 @@ IN_BROWSER = sys.platform == "emscripten"
 HERE = Path(__file__).parent
 
 Counts = tuple[np.ndarray, np.ndarray]  # for each pixel: its number of steps, and |z|^2 at the last one
-# An engine computes step by step. At each step it gives: how far it is (0 to 1), its arrays so far, and which rows
+# A strategy computes step by step. At each step it gives: how far it is (0 to 1), its arrays so far, and which rows
 # of them are ready. So a long picture can be computed a little at each frame: the page stays alive, and fills in.
 Step = tuple[float, Counts, np.ndarray]
 Steps = Iterator[Step]
 
 
 def whole(steps: Steps) -> Counts:
-    """Runs an engine to its end, at once"""
+    """Runs a strategy to its end, at once"""
     *_, (_fraction, counts, _ready) = steps
     return counts
 
@@ -186,7 +186,7 @@ class View:
 
 
 # ======================================================================================================================
-#                                           The four engines
+#                                           The four strategies
 # ======================================================================================================================
 
 r"""::md Python
@@ -195,7 +195,7 @@ The definition, as two loops. It is the slowest by far: in the time given to a p
 one pixel out of 16 or 64.
 ::code
 """
-def python_engine(view: View) -> Steps:
+def python_strategy(view: View) -> Steps:
     x0, y0 = view.corner()
     count, size2 = np.zeros((view.h, view.w), np.int32), np.zeros((view.h, view.w), np.float32)
     ready = np.zeros(view.h, bool)
@@ -218,7 +218,7 @@ All the pixels advance together, one step per line of Python. The pixels that es
 Its progress is the iterations done: while it computes, the black recedes.
 ::code
 """
-def numpy_engine(view: View) -> Steps:
+def numpy_strategy(view: View) -> Steps:
     x0, y0 = view.corner()
     c = ((x0 + np.arange(view.w) * view.pixel)[None, :] + 1j * (y0 - np.arange(view.h) * view.pixel)[:, None]).ravel()
     z = np.zeros_like(c)
@@ -250,7 +250,7 @@ It is fast, but a `double` holds 16 digits. Below a pixel size of about 1e-13, p
 1e-16, neighbours get the same $c$ and the picture turns into blocks.
 ::code
 """
-def cpp_engine(view: View) -> Steps:
+def cpp_strategy(view: View) -> Steps:
     x0, y0 = view.corner()
     return run_in_bands(view, "mandel_double", [x0, y0, view.pixel])
 # ::endcode
@@ -288,7 +288,7 @@ def reference_orbit(view: View) -> np.ndarray:
     return np.array(orbit)
 
 
-def perturbation_engine(view: View) -> Steps:
+def perturbation_strategy(view: View) -> Steps:
     ref = reference_orbit(view)
     dx0, dy0 = -view.w / 2 * view.pixel, view.h / 2 * view.pixel  # the top left pixel, from the center
     return run_in_bands(view, "mandel_perturbation", [ref, len(ref), dx0, dy0, view.pixel])
@@ -412,21 +412,21 @@ def run_in_bands(view: View, kernel: str, args: list[Any]) -> Steps:
 
 
 @dataclass
-class Engine:
+class Strategy:
     """A strategy on the CPU"""
     name: str
     short: str  # its name where the room is short: a half of the split view on a phone
     exact_to: str  # the zoom where it stops being exact, in its menu
     section: str  # its ::md section in this file
     compute: Callable[[View], Steps]
-    cpp_region: str = ""  # its function in mandel_kernels.cpp (empty: an engine in Python only)
+    cpp_region: str = ""  # its function in mandel_kernels.cpp (empty: a strategy in Python only)
 
 
-ENGINES = [
-    Engine("Python", "Python", "10^12", "Python", python_engine),
-    Engine("NumPy", "NumPy", "10^12", "numpy", numpy_engine),
-    Engine("C++", "C++", "10^12", "Cpp", cpp_engine, cpp_region="Double"),
-    Engine("C++ with perturbation", "Perturbation", "10^300", "Perturbation", perturbation_engine,
+STRATEGIES = [
+    Strategy("Python", "Python", "10^12", "Python", python_strategy),
+    Strategy("NumPy", "NumPy", "10^12", "numpy", numpy_strategy),
+    Strategy("C++", "C++", "10^12", "Cpp", cpp_strategy, cpp_region="Double"),
+    Strategy("C++ with perturbation", "Perturbation", "10^300", "Perturbation", perturbation_strategy,
            cpp_region="Perturbation"),
 ]
 
@@ -754,7 +754,7 @@ GPU: Any = None  # the shader of the tour: see mandel_shader.py, and make_gpu()
 
 def make_gpu() -> None:
     """The GPU's picture, made at the first frame: on the desktop, the app's OpenGL context exists only once the app
-    runs. Where it fails (no PyOpenGL, a driver older than the shader...), the CPU engines draw."""
+    runs. Where it fails (no PyOpenGL, a driver older than the shader...), the CPU strategies draw."""
     global GPU
     if not USE_GPU:
         return
@@ -766,7 +766,7 @@ def make_gpu() -> None:
             from mandel_opengl import GpuPicture as OpenGlPicture
             GPU = OpenGlPicture()
         debug("load: " + GPU.device_text())
-    except Exception as error:  # noqa: BLE001  # then the CPU engines only
+    except Exception as error:  # noqa: BLE001  # then the CPU strategies only
         print("The GPU is not available:", error)
         debug(f"load: no GPU ({error})")
 
@@ -817,11 +817,11 @@ def colors(counts: Counts, max_iter: int, palette: str, lowest: float | None = N
 # ======================================================================================================================
 @dataclass
 class AllPixels:
-    """All the pixels of one engine's picture, computed a little at each frame: the page stays alive, shows the
+    """All the pixels of one strategy's picture, computed a little at each frame: the page stays alive, shows the
     progress, fills the picture in, and can cancel"""
     side: int  # 0, or 1 for the right side of a split view
     steps: Steps
-    wanted: tuple[Any, ...]  # the view and the engines it was asked for
+    wanted: tuple[Any, ...]  # the view and the strategies it was asked for
     start_time: float
     last: Step | None = None  # its latest step
     fraction: float = 0.0
@@ -833,23 +833,23 @@ Leg = tuple[Decimal, Decimal, float]  # an end of a journey's leg: a center and 
 
 class State:
     def __init__(self) -> None:
-        self.engine = ENGINES[2 if KERNELS else 1]
+        self.strategy = STRATEGIES[2 if KERNELS else 1]
         self.max_iter = 300
         self.image = np.zeros((2, 2, 3), np.uint8)
-        self.counts: list[Any] = []  # the counts behind the image, per engine: a new palette only recolors them
-        self.each_seconds: list[float] = []  # the time of each engine
-        self.sides: list[np.ndarray] = []  # the picture of each engine
+        self.counts: list[Any] = []  # the counts behind the image, per strategy: a new palette only recolors them
+        self.each_seconds: list[float] = []  # the time of each strategy
+        self.sides: list[np.ndarray] = []  # the picture of each strategy
         self.composed: tuple[Any, ...] | None = None  # what the image is made of
-        self.other: Engine | None = None  # the split view: a second engine, on the right of a divider
+        self.other: Strategy | None = None  # the split view: a second strategy, on the right of a divider
         self.split = 0.5  # the place of the divider, 0 to 1
         self.dragging_split = False
         self.palette = next(iter(PALETTES))
         self.painted: tuple[Any, ...] | None = None  # what the image shows: the computation, and its palette
         self.computed: tuple[str, Decimal, Decimal, float, int, int, int] | None = None  # what the image shows
         self.where: tuple[Decimal, Decimal, float, int, int] | None = None  # the view at the last frame
-        self.shrinks: list[int] = []  # what each engine's picture holds: 1 after "All the pixels"
+        self.shrinks: list[int] = []  # what each strategy's picture holds: 1 after "All the pixels"
         self.all_pixels: AllPixels | None = None  # the picture being computed frame after frame, see the button
-        self.lowest: list[float] = []  # the lowest count of each engine's picture: the start of its palette
+        self.lowest: list[float] = []  # the lowest count of each strategy's picture: the start of its palette
         self.cancelled: tuple[Any, int] | None = None  # the picture and the side of the last cancel
         self.gesture_at = -1e9  # the time of the last move of the view by hand
         self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
@@ -876,7 +876,7 @@ class State:
         self.new_place = ["", ""]  # its fields: the name, a note
         self.place_card_size = imgui.ImVec2(em_size(20), em_size(8))  # measured at the last frame
         self.place_saved_at = -1e9  # when the last place was saved: "Saved in My places" shows a moment
-        self.costs: dict[str, dict[int, float]] = {}  # for each engine, at this view: the seconds its pictures took,
+        self.costs: dict[str, dict[int, float]] = {}  # for each strategy, at this view: the seconds its pictures took,
         # by their number of pixels. Two sizes tell the fixed part of a picture's time from the part per pixel.
         self.moved_at = 0.0  # when the view last changed
         # A journey to a view: its legs, one after the other, each from a view (re, im, width) to another.
@@ -898,8 +898,8 @@ class State:
         self.bar_height = em_size(5.0)  # the sizes of the panels over the picture, measured at the last frame
         self.chip_height = em_size(2.0)
         self.side_widths = [em_size(10), em_size(10)]
-        self.explained = self.engine  # the engine that the explanations are about: it follows the engine chosen
-        self.shown_tab: Engine | None = None  # the tab open at the last frame
+        self.explained = self.strategy  # the strategy that the explanations are about: it follows the strategy chosen
+        self.shown_tab: Strategy | None = None  # the tab open at the last frame
         self.automatic = True  # the strategy follows the depth: the GPU while it holds, then C++, then perturbation
         self.automatic_before_split = True  # Split picks the strategies by hand: closing it gives Automatic back
         self.picked_gpu = False  # picked by hand: the GPU draws the picture
@@ -932,37 +932,37 @@ class State:
             self.playing = True
             self.go_to((*trip[0][4], trip[0][0]), trip[0][1], opening, animate=False, stop=0)
 
-    def tour_engine(self) -> "Engine":
-        """The fastest engine that draws this view right: C++ in double precision, the perturbation deeper"""
+    def tour_strategy(self) -> "Strategy":
+        """The fastest strategy that draws this view right: C++ in double precision, the perturbation deeper"""
         if KERNELS is None:
-            return ENGINES[1]
-        return ENGINES[3] if self.width < WHOLE_SET[2] / 10.0 ** (DOUBLE_ENDS - 1) else ENGINES[2]
+            return STRATEGIES[1]
+        return STRATEGIES[3] if self.width < WHOLE_SET[2] / 10.0 ** (DOUBLE_ENDS - 1) else STRATEGIES[2]
 
-    def seconds_for(self, engine: "Engine", pixels: int) -> float | None:
+    def seconds_for(self, strategy: "Strategy", pixels: int) -> float | None:
         """The time a picture of this many pixels should take, from the pictures already computed here"""
-        taken = sorted(self.costs.get(engine.name, {}).items())
+        taken = sorted(self.costs.get(strategy.name, {}).items())
         if not taken:
             return None
         (small, t_small), (large, t_large) = taken[0], taken[-1]
         per_pixel = (t_large - t_small) / (large - small) if large > small else t_large / large
         return max(t_large + per_pixel * (pixels - large), 0.0)
 
-    def all_pixels_seconds(self, engine: "Engine") -> float | None:
-        """The time all the pixels of the view should take. In a browser, the C++ engines have Web Workers."""
+    def all_pixels_seconds(self, strategy: "Strategy") -> float | None:
+        """The time all the pixels of the view should take. In a browser, the C++ strategies have Web Workers."""
         if self.where is None:
             return None
-        seconds = self.seconds_for(engine, self.where[3] * self.where[4])
-        if seconds is not None and WORKERS is not None and engine.cpp_region:
+        seconds = self.seconds_for(strategy, self.where[3] * self.where[4])
+        if seconds is not None and WORKERS is not None and strategy.cpp_region:
             seconds /= WORKERS.size * WORKERS_EFFICIENCY
         return seconds
 
-    def start_all_pixels(self, side: int, engine: "Engine") -> None:
-        """All the pixels of an engine's picture, from now on computed a little at each frame"""
+    def start_all_pixels(self, side: int, strategy: "Strategy") -> None:
+        """All the pixels of a strategy's picture, from now on computed a little at each frame"""
         if self.where is not None and self.computed is not None:
             center_re, center_im, width, w, h = self.where
             full = View(center_re, center_im, width / w, w, h, self.max_iter, background=True)
-            self.all_pixels = AllPixels(side, engine.compute(full), self.computed, time.perf_counter())
-            debug(f"all the pixels: {engine.name} {w}x{h} workers={WORKERS.size if WORKERS is not None else 0}")
+            self.all_pixels = AllPixels(side, strategy.compute(full), self.computed, time.perf_counter())
+            debug(f"all the pixels: {strategy.name} {w}x{h} workers={WORKERS.size if WORKERS is not None else 0}")
 
     def view_here(self, name: str, short: str, sentence: str) -> dict[str, Any]:
         """The current view, in the format of my_places.json"""
@@ -1119,7 +1119,7 @@ STILL_SECONDS = 0.3  # the GPU computes all the pixels once the view stopped for
 NARROW_EM = 36  # a picture narrower than this, in em (a phone): the place and the depth as chips at the top
 DEEPEST = 300  # the deepest zoom, in decades: a double holds numbers down to 1e-308
 GAUGE_DECADES = 60  # the gauge's last decade: deeper pictures take minutes
-DOUBLE_ENDS = 13  # the decade where the engines in double precision start to be wrong
+DOUBLE_ENDS = 13  # the decade where the strategies in double precision start to be wrong
 MARGIN_EM = 0.6  # between the panels over the picture and its edges, in em
 BAR_MAX_EM = 46  # the player's bar, on a wide picture: centered, and at most this wide, in em
 BAR_ROW_EM = 2.6  # the height of its row of buttons, in em: the play disc's diameter
@@ -1257,13 +1257,13 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
                 remember_picker_known()
         state.playing = state.playing and state.stop is not None
 
-    # The strategy: Automatic follows the depth (the GPU while float32 holds, then the fastest CPU engine that is
+    # The strategy: Automatic follows the depth (the GPU while float32 holds, then the fastest CPU strategy that is
     # right), else the one picked by hand, even where it stops being exact. The GPU only up to its iterations.
     gpu_affords = GPU is not None and state.max_iter <= GPU.max_iter
     on_gpu = gpu_affords and (state.width / w > GPU_DEEPEST_PIXEL if state.automatic else state.picked_gpu)
-    if (state.automatic or state.picked_gpu) and state.tour_engine() is not state.engine:
-        state.engine = state.explained = state.tour_engine()  # the CPU's engine, when the GPU does not draw
-    # Compute, when the view or the engine changed, and again once the view stopped, with a larger budget
+    if (state.automatic or state.picked_gpu) and state.tour_strategy() is not state.strategy:
+        state.strategy = state.explained = state.tour_strategy()  # the CPU's strategy, when the GPU does not draw
+    # Compute, when the view or the strategy changed, and again once the view stopped, with a larger budget
     where = (state.center_re, state.center_im, state.width, w, h)
     if where != state.where:
         state.where, state.moved_at = where, imgui.get_time()
@@ -1281,45 +1281,45 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
     if state.on_gpu and state.fade is None:
         gpu_picture(top_left, w, h)
         return top_left, w, h
-    engines = [state.engine] + ([state.other] if state.other is not None else [])  # two: a split view
-    budget = (MOVING_BUDGET if moving else STILL_BUDGET) / len(engines)  # each engine has its own
+    strategies = [state.strategy] + ([state.other] if state.other is not None else [])  # two: a split view
+    budget = (MOVING_BUDGET if moving else STILL_BUDGET) / len(strategies)  # each strategy has its own
 
-    def affordable_shrink(engine: Engine) -> int:
-        """One pixel out of shrink x shrink: what the engine can compute in its budget"""
-        if engine.name not in state.costs:
+    def affordable_shrink(strategy: Strategy) -> int:
+        """One pixel out of shrink x shrink: what the strategy can compute in its budget"""
+        if strategy.name not in state.costs:
             return 8  # a first, coarse picture measures the cost
-        return next((k for k in (1, 2, 4) if (state.seconds_for(engine, (w // k) * (h // k)) or 0) <= budget), 8)
+        return next((k for k in (1, 2, 4) if (state.seconds_for(strategy, (w // k) * (h // k)) or 0) <= budget), 8)
 
-    shrinks = [affordable_shrink(engine) for engine in engines]
-    wanted = ("/".join(engine.name for engine in engines), *where, state.max_iter)
-    same_view = wanted == state.computed and len(state.shrinks) == len(engines)
+    shrinks = [affordable_shrink(strategy) for strategy in strategies]
+    wanted = ("/".join(strategy.name for strategy in strategies), *where, state.max_iter)
+    same_view = wanted == state.computed and len(state.shrinks) == len(strategies)
     job = state.all_pixels
-    if job is not None and job.wanted != wanted:  # the view moved, or an engine changed: its picture is dropped
+    if job is not None and job.wanted != wanted:  # the view moved, or a strategy changed: its picture is dropped
         job.steps.close()
         state.all_pixels = job = None
     if job is None and same_view and not moving and state.dive is None:
-        # Once the view stopped: all the pixels by themselves, for the first engine that can have them quickly
-        for side, engine in enumerate(engines):
-            quick = (state.all_pixels_seconds(engine) or math.inf) < QUICK_SECONDS
+        # Once the view stopped: all the pixels by themselves, for the first strategy that can have them quickly
+        for side, strategy in enumerate(strategies):
+            quick = (state.all_pixels_seconds(strategy) or math.inf) < QUICK_SECONDS
             if state.shrinks[side] > 1 and (quick or state.playing) and state.cancelled != (wanted, side):
-                state.start_all_pixels(side, engine)
+                state.start_all_pixels(side, strategy)
                 break
         job = state.all_pixels
     if job is not None:  # "All the pixels": a slice of its computation, at each frame
         all_pixels_slice(job, w, h)
     elif not same_view or any(new < old for new, old in zip(shrinks, state.shrinks, strict=True)):
         if not same_view:
-            state.counts, state.each_seconds, state.shrinks = [None] * len(engines), [0.0] * len(engines), []
-        for i, (engine, shrink) in enumerate(zip(engines, shrinks, strict=True)):
+            state.counts, state.each_seconds, state.shrinks = [None] * len(strategies), [0.0] * len(strategies), []
+        for i, (strategy, shrink) in enumerate(zip(strategies, shrinks, strict=True)):
             if same_view and state.shrinks[i] <= shrink:
                 continue  # this side is already as fine: only the other one is computed again
             view = View(state.center_re, state.center_im, state.width / w * shrink, w // shrink, h // shrink,
                         state.max_iter)
             start_time = time.perf_counter()
-            state.counts[i] = whole(engine.compute(view))
+            state.counts[i] = whole(strategy.compute(view))
             state.each_seconds[i] = time.perf_counter() - start_time
-            state.costs.setdefault(engine.name, {})[view.w * view.h] = state.each_seconds[i]
-            debug(f"cpu {engine.name} {view.w}x{view.h} (1/{shrink * shrink}) max_iter={state.max_iter} "
+            state.costs.setdefault(strategy.name, {})[view.w * view.h] = state.each_seconds[i]
+            debug(f"cpu {strategy.name} {view.w}x{view.h} (1/{shrink * shrink}) max_iter={state.max_iter} "
                   f"zoom={depth_text(state.width)}")
             if same_view:
                 state.shrinks[i] = shrink
@@ -1329,11 +1329,11 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         escaped = state.counts[0][0][state.counts[0][0] < state.max_iter]
         state.late = float(np.percentile(escaped, 90)) if escaped.size else math.inf
 
-    # Color the counts, when they or the palette changed: one picture per engine
+    # Color the counts, when they or the palette changed: one picture per strategy
     painted = (state.computed, tuple(state.shrinks), state.palette)
     if painted != state.painted and state.counts and state.computed is not None:
         state.sides, state.lowest = [], []
-        for counts in state.counts:  # each with its own colors: an engine that is wrong does not spoil the other
+        for counts in state.counts:  # each with its own colors: a strategy that is wrong does not spoil the other
             image = colors(counts, state.computed[-1], state.palette)
             rows, columns = np.arange(h) * image.shape[0] // h, np.arange(w) * image.shape[1] // w
             state.sides.append(image[rows][:, columns])  # stretched to the size of the picture
@@ -1622,12 +1622,12 @@ def strategy_label() -> str:
     state = STATE
     assert state is not None
     if not state.automatic:
-        return "GPU" if state.picked_gpu else state.engine.name
-    return f"Automatic: {'GPU' if state.on_gpu else state.engine.name}"
+        return "GPU" if state.picked_gpu else state.strategy.name
+    return f"Automatic: {'GPU' if state.on_gpu else state.strategy.name}"
 
 
 def strategy_menu(popup: str, narrow: bool) -> None:
-    """The strategies: Automatic first, then the engines of the CPU, each with how deep it stays exact, then the
+    """The strategies: Automatic first, then the strategies of the CPU, each with how deep it stays exact, then the
     GPU. On a phone, shorter notes."""
     state = STATE
     assert state is not None
@@ -1635,16 +1635,16 @@ def strategy_menu(popup: str, narrow: bool) -> None:
         return
     note_at = em_size(11 if narrow else 12)
     automatic = "Automatic" if narrow else "Automatic: the fastest that stays exact"
-    if menu_item(automatic, f"here: {'GPU' if state.on_gpu else state.engine.name}", state.automatic,
+    if menu_item(automatic, f"here: {'GPU' if state.on_gpu else state.strategy.name}", state.automatic,
                  note_at if narrow else em_size(18)):
         state.automatic, state.picked_gpu = True, False
     heading("On the CPU")
-    for engine in ENGINES:
-        imgui.begin_disabled(bool(engine.cpp_region) and KERNELS is None)
-        if menu_item(engine.name, exact_note(engine.exact_to, narrow), not state.automatic and not state.picked_gpu
-                     and engine is state.engine, note_at):
+    for strategy in STRATEGIES:
+        imgui.begin_disabled(bool(strategy.cpp_region) and KERNELS is None)
+        if menu_item(strategy.name, exact_note(strategy.exact_to, narrow), not state.automatic and not state.picked_gpu
+                     and strategy is state.strategy, note_at):
             state.automatic, state.picked_gpu = False, False
-            state.engine = state.explained = engine  # the explanations follow the strategy, when it changes
+            state.strategy = state.explained = strategy  # the explanations follow the strategy, when it changes
         imgui.end_disabled()
     if KERNELS is None:
         imgui.text_disabled("The C++ strategies need a C++ compiler (c++ or cl) at the first run.")
@@ -1656,15 +1656,15 @@ def strategy_menu(popup: str, narrow: bool) -> None:
     imgui.end_popup()
 
 
-def engine_menu(popup: str, current: Engine, other: Engine | None, narrow: bool) -> Engine:
-    """A side of the split view: the engines of the CPU, opened by a menu_button. Returns the chosen one."""
+def split_strategy_menu(popup: str, current: Strategy, other: Strategy | None, narrow: bool) -> Strategy:
+    """A side of the split view: the strategies of the CPU, opened by a menu_button. Returns the chosen one."""
     chosen = current
     if begin_popup(popup):
-        for engine in ENGINES:
-            imgui.begin_disabled(engine is other or (bool(engine.cpp_region) and KERNELS is None))
-            if menu_item(engine.name, exact_note(engine.exact_to, narrow), engine is current,
+        for strategy in STRATEGIES:
+            imgui.begin_disabled(strategy is other or (bool(strategy.cpp_region) and KERNELS is None))
+            if menu_item(strategy.name, exact_note(strategy.exact_to, narrow), strategy is current,
                          em_size(11 if narrow else 12)):
-                chosen = engine
+                chosen = strategy
             imgui.end_disabled()
         imgui.end_popup()
     return chosen
@@ -2719,7 +2719,7 @@ def depth_chip(right: float, top: float) -> float:
     draw_list.add_text((low.x, y - imgui.get_text_line_height() / 2), imgui.IM_COL32(255, 255, 255, 255), text)
     x0 = low.x + content.x - line
     x_double = x0 + line * DOUBLE_ENDS / GAUGE_DECADES
-    draw_list.add_line((x0, y), (x_double, y), imgui.IM_COL32(255, 255, 255, 255), 3)  # where every engine works
+    draw_list.add_line((x0, y), (x_double, y), imgui.IM_COL32(255, 255, 255, 255), 3)  # where every strategy works
     draw_list.add_line((x_double, y), (x0 + line, y), imgui.IM_COL32(255, 170, 0, 255), 3)  # the perturbation only
     depth = min(max(math.log10(WHOLE_SET[2] / state.width), 0), GAUGE_DECADES)
     draw_list.add_circle_filled((x0 + line * depth / GAUGE_DECADES, y), em_size(0.35), imgui.IM_COL32(255, 255, 255,
@@ -2778,27 +2778,27 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
         imgui.text_disabled(time_text(0))
         if state.picked_gpu and not state.on_gpu and GPU is not None:  # beyond the GPU's iterations
             imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
-            imgui.text_wrapped(f"The GPU draws up to {GPU.max_iter:,} iterations here: {state.engine.name} draws "
+            imgui.text_wrapped(f"The GPU draws up to {GPU.max_iter:,} iterations here: {state.strategy.name} draws "
                                "this view.".replace(",", " "))
             imgui.pop_style_color()
     else:
         imgui.align_text_to_frame_padding()
         imgui.text("Two strategies: pick each one at the top of its half")
-    for side, engine in enumerate([state.engine] + ([state.other] if state.other is not None else [])):
+    for side, strategy in enumerate([state.strategy] + ([state.other] if state.other is not None else [])):
         if needs_all_pixels(side):
             if state.other is not None:
                 imgui.align_text_to_frame_padding()
-                imgui.text(f"{engine.short}:")
+                imgui.text(f"{strategy.short}:")
                 imgui.same_line()
-            all_pixels_control(side, engine, em_size(17))
+            all_pixels_control(side, strategy, em_size(17))
     split = state.other is not None
     if imgui.checkbox("Split: compare two strategies", split)[0]:
         if split:
             state.other, state.automatic = None, state.automatic_before_split
-        else:  # a second engine draws the right part of the picture
+        else:  # a second strategy draws the right part of the picture
             state.automatic_before_split, state.automatic, state.picked_gpu = state.automatic, False, False
-            fallback = ENGINES[3] if state.engine is not ENGINES[3] else ENGINES[2]
-            state.other = fallback if KERNELS is not None else ENGINES[1 - ENGINES.index(state.engine)]
+            fallback = STRATEGIES[3] if state.strategy is not STRATEGIES[3] else STRATEGIES[2]
+            state.other = fallback if KERNELS is not None else STRATEGIES[1 - STRATEGIES.index(state.strategy)]
 
     heading("Settings")
     imgui.set_next_item_width(em_size(7 if narrow else 9))
@@ -2886,8 +2886,8 @@ def needs_all_pixels(side: int) -> bool:
     return not (side == 0 and state.on_gpu) and (computing or (side < len(state.shrinks) and state.shrinks[side] > 1))
 
 
-def all_pixels_control(side: int, engine: Engine, width: float) -> None:
-    """For one engine's picture, when the budget did not afford all its pixels: a button to compute them, then
+def all_pixels_control(side: int, strategy: Strategy, width: float) -> None:
+    """For one strategy's picture, when the budget did not afford all its pixels: a button to compute them, then
     their progress and a button to cancel"""
     state = STATE
     assert state is not None
@@ -2897,14 +2897,14 @@ def all_pixels_control(side: int, engine: Engine, width: float) -> None:
         imgui.progress_bar(job.fraction, (width - em_size(5), 0), f"{job.fraction:.0%}, {seconds_left:.0f} s left")
         imgui.same_line()
         if imgui.button("Cancel", (em_size(4.4), 0)):
-            job.steps.close()  # the engine stops there
+            job.steps.close()  # the strategy stops there
             state.all_pixels, state.painted = None, None  # and the coarse picture comes back
             state.cancelled = (job.wanted, side)  # it will not start again by itself
     elif state.where is not None:
         imgui.begin_disabled(job is not None)  # one at a time
-        seconds = state.all_pixels_seconds(engine) or 0.0
+        seconds = state.all_pixels_seconds(strategy) or 0.0
         if imgui.button(f"All the pixels (about {seconds:.0f} s)", (width, 0)):
-            state.start_all_pixels(side, engine)
+            state.start_all_pixels(side, strategy)
         imgui.end_disabled()
 
 
@@ -2918,13 +2918,13 @@ def split_pickers(top_left: imgui.ImVec2, w: int, top: float, right_end: float, 
         width = state.side_widths[side]
         left = max(min((x0 + x1 - width) / 2, x1 - width - inset), x0 + inset)  # centered in its half, inside it
         begin_over_picture(f"##side {side}", imgui.ImVec2(left, top))
-        engines = [state.engine, state.other]
-        menu_button(engines[side].short if narrow else engines[side].name, f"engine {side}", upwards=False)
-        chosen = engine_menu(f"engine {side}", engines[side], engines[1 - side], narrow)
-        if chosen is not engines[side]:
+        strategies = [state.strategy, state.other]
+        menu_button(strategies[side].short if narrow else strategies[side].name, f"strategy {side}", upwards=False)
+        chosen = split_strategy_menu(f"strategy {side}", strategies[side], strategies[1 - side], narrow)
+        if chosen is not strategies[side]:
             state.explained = chosen  # the explanations follow the strategy, when it changes
             if side == 0:
-                state.engine = chosen
+                state.strategy = chosen
             else:
                 state.other = chosen
         text = time_text(side, short=narrow)
@@ -2954,7 +2954,7 @@ def depth_gauge(right: float, top: float, bottom: float) -> None:
 
     draw_list.add_rect_filled((right - em_size(4.6), top - em_size(0.8)), (right, bottom + em_size(0.8)),
                               imgui.IM_COL32(0, 0, 0, 170), em_size(0.4))
-    draw_list.add_line((x, top), (x, y_of(DOUBLE_ENDS)), white, 3)  # where every engine works
+    draw_list.add_line((x, top), (x, y_of(DOUBLE_ENDS)), white, 3)  # where every strategy works
     draw_list.add_line((x, y_of(DOUBLE_ENDS)), (x, bottom), orange, 3)  # the perturbation only
     depth = math.log10(WHOLE_SET[2] / state.width)
     for decade in (DOUBLE_ENDS, *range(20, GAUGE_DECADES + 1, 10)):  # the end of double, then every 10 decades
@@ -2995,24 +2995,24 @@ def explanations() -> None:
     rich_md.render_this_file("View")
     if imgui.collapsing_header("The view's code"):
         rich_md.render_this_file("View#code")
-    if imgui.begin_tab_bar("##engines"):
-        follow = state.explained is not state.shown_tab  # the engine changed: its tab comes forward
-        for engine in ENGINES:
-            flags = imgui.TabItemFlags_.set_selected if follow and engine is state.explained else 0
-            if imgui.begin_tab_item(engine.name, None, flags)[0]:
+    if imgui.begin_tab_bar("##strategies"):
+        follow = state.explained is not state.shown_tab  # the strategy changed: its tab comes forward
+        for strategy in STRATEGIES:
+            flags = imgui.TabItemFlags_.set_selected if follow and strategy is state.explained else 0
+            if imgui.begin_tab_item(strategy.name, None, flags)[0]:
                 if not follow:
-                    state.explained = state.shown_tab = engine  # the tab open, or just clicked by the reader
-                elif engine is state.explained:
-                    state.shown_tab = engine
-                rich_md.render_this_file(engine.section)
+                    state.explained = state.shown_tab = strategy  # the tab open, or just clicked by the reader
+                elif strategy is state.explained:
+                    state.shown_tab = strategy
+                rich_md.render_this_file(strategy.section)
                 if imgui.collapsing_header("Its code"):
-                    rich_md.render_this_file(engine.section + "#code")
-                    if engine.cpp_region:
+                    rich_md.render_this_file(strategy.section + "#code")
+                    if strategy.cpp_region:
                         if imgui.collapsing_header("run_in_bands: in bands, from several threads"):
                             rich_md.render_this_file("Bands")
                             rich_md.render_this_file("Bands#code")
                         rich_md.render("### The C++ loop")
-                        rich_md.render_file(str(HERE / "mandel_kernels.cpp"), engine.cpp_region)
+                        rich_md.render_file(str(HERE / "mandel_kernels.cpp"), strategy.cpp_region)
                         rich_md.render_this_file("Pattern")
                 imgui.end_tab_item()
         imgui.end_tab_bar()

@@ -25,7 +25,7 @@ class WorkerJob:
         self.waiting = len(bands)
         self.total = len(bands)
         self.count, self.size2 = count, size2
-        self.finished: list[tuple[int, int]] = []  # the bands received, not yet taken by the engine
+        self.finished: list[tuple[int, int]] = []  # the bands received, not yet taken by the strategy
 
     def take_finished(self) -> list[tuple[int, int]]:
         bands, self.finished = self.finished, []

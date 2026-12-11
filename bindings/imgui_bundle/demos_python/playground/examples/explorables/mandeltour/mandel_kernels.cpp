@@ -5,7 +5,7 @@
 // Python calls them from several threads, one band of rows each.
 // For the browser, this file is compiled to mandel_kernels.wasm and mandel_kernels_standalone.wasm (commit them):
 // `just playground_mandelbrot_wasm`.
-// The ::code and ::endcode lines name the regions that the page shows beside each engine.
+// The ::code and ::endcode lines name the regions that the page shows beside each strategy.
 
 // A Windows DLL exports only the functions marked so: without it, ctypes finds none
 #ifdef _WIN32
