@@ -1,9 +1,9 @@
-"""The GPU for mandeltour.py, in a browser: the whole picture in a WebGL2 fragment shader (mandel_shader.py),
+"""The GPU for mandeltour.py, in a browser: the whole picture in a WebGL2 fragment shader (tour_shader.py),
 at each frame.
 
 The shader computes each pixel's count and its color, into a texture that ImGui shows.
 A small picture of counts (the probe), read back at each frame, tells where the palette starts.
-Its twin on the desktop: mandel_opengl.py.
+Its twin on the desktop: tour_opengl.py.
 """
 from typing import Any
 
@@ -11,7 +11,7 @@ import numpy as np
 from imgui_bundle import webgl
 from js import Float32Array, Function, Uint8Array, document, window  # type: ignore
 
-from mandel_shader import (DESKTOP_MAX_ITER, FRAGMENT_SHADER, MAX_STOPS, NEVER, PHONE_MAX_ITER, REF_WIDTH,
+from tour_shader import (DESKTOP_MAX_ITER, FRAGMENT_SHADER, MAX_STOPS, NEVER, PHONE_MAX_ITER, REF_WIDTH,
                            VERTEX_SHADER, WEBGL_HEADER)
 
 

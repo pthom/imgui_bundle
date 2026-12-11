@@ -1,5 +1,5 @@
-// A Web Worker of mandeltour.py, in a browser: it runs the C++ loops of mandel_kernels.cpp, compiled as a
-// standalone WebAssembly module (mandel_kernels_standalone.wasm), on its own core.
+// A Web Worker of mandeltour.py, in a browser: it runs the C++ loops of tour_kernels.cpp, compiled as a
+// standalone WebAssembly module (tour_kernels_standalone.wasm), on its own core.
 //
 // Messages it receives:
 //   {wasm: bytes}                                   the module, once

@@ -1,5 +1,5 @@
 // The tour's loading screen: a fact about the Mandelbrot set, with a picture, while Python loads.
-// The facts, their sources and the pictures' credits come from the tour's own table (mandel_facts.py, beside
+// The facts, their sources and the pictures' credits come from the tour's own table (tour_facts.py, beside
 // mandeltour.py), through facts.json (make_facts_json.py): the app's Facts page shows the same ones.
 // The loader shows the ranked facts (the top 10), with its own sharper copies of the pictures (pics/, WebP).
 //

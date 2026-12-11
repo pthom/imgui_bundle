@@ -1,9 +1,9 @@
-"""The GPU for mandeltour.py, on the desktop: the same shader as in a browser (mandel_shader.py), through
+"""The GPU for mandeltour.py, on the desktop: the same shader as in a browser (tour_shader.py), through
 OpenGL, in the app's own context.
 
 The shader computes each pixel's count and its color, into a texture that ImGui shows.
 A small picture of counts (the probe), read back at each frame, tells where the palette starts.
-Its twin in a browser: mandel_webgl.py.
+Its twin in a browser: tour_webgl.py.
 
 It needs PyOpenGL (pip install PyOpenGL), and an app that draws with OpenGL: the default of Dear ImGui Bundle.
 """
@@ -19,7 +19,7 @@ if os.getenv("XDG_SESSION_TYPE") == "wayland" and not os.getenv("PYOPENGL_PLATFO
 
 import OpenGL.GL as GL  # noqa: E402
 
-from mandel_shader import (DESKTOP_MAX_ITER, FRAGMENT_SHADER, MAX_STOPS, NEVER, OPENGL_HEADER, REF_WIDTH,  # noqa: E402
+from tour_shader import (DESKTOP_MAX_ITER, FRAGMENT_SHADER, MAX_STOPS, NEVER, OPENGL_HEADER, REF_WIDTH,  # noqa: E402
                            VERTEX_SHADER)
 
 

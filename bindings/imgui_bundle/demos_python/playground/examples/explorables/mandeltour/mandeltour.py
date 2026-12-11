@@ -7,7 +7,7 @@ Python, NumPy, C++, and a C++ deep zoom down to 10^300. Open "Advanced" to compa
 beside its code.
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
-shown beside the picture, next to the code they explain. The C++ loops are in mandel_kernels.cpp.
+shown beside the picture, next to the code they explain. The C++ loops are in tour_kernels.cpp.
 """
 
 r"""::md Intro
@@ -109,7 +109,7 @@ from typing import Any, Callable, Iterator
 import numpy as np
 from imgui_bundle import (em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, imgui_touch, immapp, immvision,
                           rich_md)
-from mandel_facts import FACTS, GROUPS, PICTURES
+from tour_facts import FACTS, GROUPS, PICTURES
 
 START_TRIP = "The Sun King"  # the tour that plays when the page opens ("": none)
 THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ strategies (in a browser: one)
@@ -150,8 +150,8 @@ def whole(steps: Steps) -> Counts:
 
 r"""::md GPU
 ### The tour on the GPU
-The GPU draws the tour: a shader computes all the pixels at once, at each step of a glide (`mandel_shader.py`).
-In a browser WebGL runs it (`mandel_webgl.py`), on the desktop OpenGL (`mandel_opengl.py`).
+The GPU draws the tour: a shader computes all the pixels at once, at each step of a glide (`tour_shader.py`).
+In a browser WebGL runs it (`tour_webgl.py`), on the desktop OpenGL (`tour_opengl.py`).
 * The shader computes in float32, which holds about 7 digits. For pixels larger than about 1e-7, the shader runs the
   plain loop.
 * Deeper, it runs the perturbation, as the C++ strategy below: Python computes the reference orbit once per glide,
@@ -250,7 +250,7 @@ fill, through `ctypes`: no copy, no wrapper to generate.
 *On the desktop*, `ctypes` releases Python's lock during the call, so a pool of threads computes several bands
 of rows at once. *In a browser*, Python has one thread: the same C++, compiled to WebAssembly, computes the quick
 pictures on it. **All the pixels** goes to Web Workers instead, one per core, each with its own copy of the C++
-(see `mandel_web_workers.py`): on a machine with ten cores, about ten times faster.
+(see `tour_web_workers.py`): on a machine with ten cores, about ten times faster.
 
 It is fast, but a `double` holds 16 digits. Below a pixel size of about 1e-13, pixels start to be wrong; at
 1e-16, neighbours get the same $c$ and the picture turns into blocks.
@@ -308,8 +308,8 @@ one call. A C++ library that draws with Dear ImGui by itself would need the very
 package (version, options, compiler). An array has no such needs.
 
 The C++ file is compiled once, into a small library: on the desktop by your compiler at the first run, and
-for the browser into a WebAssembly module of 1.3 KB (`mandel_kernels.wasm`, beside this file), loaded the same
-way by `ctypes`. A second build of it (`mandel_kernels_standalone.wasm`, 8 KB) runs in the Web Workers.
+for the browser into a WebAssembly module of 1.3 KB (`tour_kernels.wasm`, beside this file), loaded the same
+way by `ctypes`. A second build of it (`tour_kernels_standalone.wasm`, 8 KB) runs in the Web Workers.
 """
 
 
@@ -325,18 +325,18 @@ D, PTR = ctypes.c_double, ctypes.c_void_p
 
 
 def load_kernels() -> ctypes.CDLL | None:
-    """The library compiled from mandel_kernels.cpp. In the browser: a WebAssembly module of this folder.
+    """The library compiled from tour_kernels.cpp. In the browser: a WebAssembly module of this folder.
     On the desktop: shipped beside this file by a package of this demo, or else compiled at the first run into the
     temporary folder (it needs a C++ compiler)."""
-    source = HERE / "mandel_kernels.cpp"
+    source = HERE / "tour_kernels.cpp"
     if IN_BROWSER:
         try:
-            return ctypes.CDLL(str(HERE / "mandel_kernels.wasm"))
+            return ctypes.CDLL(str(HERE / "tour_kernels.wasm"))
         except OSError:
             return None
-    prebuilt = HERE / ("mandel_kernels_prebuilt" + (".dll" if sys.platform == "win32" else ".so"))
+    prebuilt = HERE / ("tour_kernels_prebuilt" + (".dll" if sys.platform == "win32" else ".so"))
     library = prebuilt if prebuilt.exists() else \
-        Path(tempfile.gettempdir()) / f"mandel_kernels_{int(source.stat().st_mtime)}.lib"
+        Path(tempfile.gettempdir()) / f"tour_kernels_{int(source.stat().st_mtime)}.lib"
     try:
         if not library.exists():
             if sys.platform == "win32":
@@ -352,10 +352,10 @@ def load_kernels() -> ctypes.CDLL | None:
 
 KERNELS: Any = load_kernels()  # None without a C++ compiler
 POOL = None if IN_BROWSER else ThreadPoolExecutor(THREADS)
-WORKERS: Any = None  # in a browser: Web Workers, for "All the pixels" (see mandel_web_workers.py)
+WORKERS: Any = None  # in a browser: Web Workers, for "All the pixels" (see tour_web_workers.py)
 if IN_BROWSER and USE_WEB_WORKERS and KERNELS is not None:
     try:
-        from mandel_web_workers import WorkerPool
+        from tour_web_workers import WorkerPool
         WORKERS = WorkerPool()
     except Exception as error:  # noqa: BLE001  # then one thread, as without
         print("Web Workers are not available:", error)
@@ -425,7 +425,7 @@ class Strategy:
     exact_to: str  # the zoom where it stops being exact, in its menu
     section: str  # its ::md section in this file
     compute: Callable[[View], Steps]
-    cpp_region: str = ""  # its function in mandel_kernels.cpp (empty: a strategy in Python only)
+    cpp_region: str = ""  # its function in tour_kernels.cpp (empty: a strategy in Python only)
 
 
 STRATEGIES = [
@@ -715,14 +715,14 @@ def debug(line: str) -> None:
     if not GPU_DEBUG:
         return
     import js  # type: ignore
-    from mandel_webgl import MEMORY_TEXT
+    from tour_webgl import MEMORY_TEXT
     line = f"f{imgui.get_frame_count() if imgui.get_current_context() else 0} {line} {MEMORY_TEXT()}"
     js.console.log("[tour] " + line)
     js.globalThis.tourLastLine = line
     DEBUG_LINES[:] = [*DEBUG_LINES[-3:], line]
 
 
-GPU: Any = None  # the shader of the tour: see mandel_shader.py, and make_gpu()
+GPU: Any = None  # the shader of the tour: see tour_shader.py, and make_gpu()
 
 
 def make_gpu() -> None:
@@ -733,10 +733,10 @@ def make_gpu() -> None:
         return
     try:
         if IN_BROWSER:
-            from mandel_webgl import GpuPicture
+            from tour_webgl import GpuPicture
             GPU = GpuPicture()
         else:
-            from mandel_opengl import GpuPicture as OpenGlPicture
+            from tour_opengl import GpuPicture as OpenGlPicture
             GPU = OpenGlPicture()
         debug("load: " + GPU.device_text())
     except Exception as error:  # noqa: BLE001  # then the CPU strategies only
@@ -3098,7 +3098,7 @@ def explanations() -> None:
     if imgui.collapsing_header("How to use this page"):
         rich_md.render_this_file("Manual")
     if GPU is not None and imgui.collapsing_header("The tour on the GPU"):
-        from mandel_shader import FRAGMENT_SHADER
+        from tour_shader import FRAGMENT_SHADER
         rich_md.render_this_file("GPU")
         rich_md.render(f"The shader, for one pixel:\n```glsl\n{FRAGMENT_SHADER}```\n")
     rich_md.render_this_file("View")
@@ -3121,7 +3121,7 @@ def explanations() -> None:
                             rich_md.render_this_file("Bands")
                             rich_md.render_this_file("Bands#code")
                         rich_md.render("### The C++ loop")
-                        rich_md.render_file(str(HERE / "mandel_kernels.cpp"), strategy.cpp_region)
+                        rich_md.render_file(str(HERE / "tour_kernels.cpp"), strategy.cpp_region)
                         rich_md.render_this_file("Pattern")
                 imgui.end_tab_item()
         imgui.end_tab_bar()
@@ -3200,7 +3200,7 @@ def fact_picture(picture_id: str, width: float) -> None:
 
 
 def facts_page() -> None:
-    """Facts about the Mandelbrot set (mandel_facts.py), over the whole window, by group: each one with its sources,
+    """Facts about the Mandelbrot set (tour_facts.py), over the whole window, by group: each one with its sources,
     and "Go there" when the tour has its view. The x, or Escape, gives the tour back."""
     state = STATE
     assert state is not None

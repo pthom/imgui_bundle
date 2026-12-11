@@ -35,7 +35,7 @@ def promote(entries: list[dict[str, Any]], into: list[dict[str, Any]], kind: str
 def check_facts(tours: dict[str, Any]) -> None:
     """Prints the facts whose "Go there" view is not in tours.json (the whole set is in the code)"""
     sys.path.insert(0, str(HERE))
-    from mandel_facts import FACTS  # noqa: PLC0415  # only for this check
+    from tour_facts import FACTS  # noqa: PLC0415  # only for this check
     views = {(entry["name"], view["title"]) for entry in tours["tours"] for view in entry["views"]}
     views |= {(entry["name"], entry["title"]) for entry in tours["places"]}
     for fact in FACTS:

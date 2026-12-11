@@ -1,9 +1,9 @@
 """The tour's shader for mandeltour.py: each pixel's count and its color, computed on the GPU.
 
-WebGL in a browser (mandel_webgl.py) and OpenGL on the desktop (mandel_opengl.py) compile the same text: only its
+WebGL in a browser (tour_webgl.py) and OpenGL on the desktop (tour_opengl.py) compile the same text: only its
 first line differs, which names the version of GLSL. Both compute in float32:
 - shallow views (pixels larger than about 1e-7): the plain loop, z <- z^2 + c;
-- deeper: perturbation, as the C++ strategy (see mandel_kernels.cpp): the pixels' small differences from a reference
+- deeper: perturbation, as the C++ strategy (see tour_kernels.cpp): the pixels' small differences from a reference
   orbit, which Python computes with many digits. float32 holds tiny numbers down to 1e-38: about a zoom of 10^30.
 """
 

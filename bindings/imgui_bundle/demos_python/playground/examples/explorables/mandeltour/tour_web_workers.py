@@ -1,7 +1,7 @@
 """Web Workers for mandeltour.py, in a browser: the C++ loops on all the cores of the machine.
 
 In a browser, Python has one thread. But the page can start Web Workers, one per core but one: each runs
-mandel_workers.js, which loads the same C++ compiled as a standalone WebAssembly module, and computes bands of rows.
+tour_workers.js, which loads the same C++ compiled as a standalone WebAssembly module, and computes bands of rows.
 The bands come back as messages, between two frames, and are copied into the picture's arrays.
 """
 from pathlib import Path
@@ -42,8 +42,8 @@ class WorkerPool:
         self.job: WorkerJob | None = None
         self.job_id = 0
         self.on_message = create_proxy(self.received)
-        self.wasm = (HERE / "mandel_kernels_standalone.wasm").read_bytes()
-        self.script_url = URL.createObjectURL(Blob.new([(HERE / "mandel_workers.js").read_text()],
+        self.wasm = (HERE / "tour_kernels_standalone.wasm").read_bytes()
+        self.script_url = URL.createObjectURL(Blob.new([(HERE / "tour_workers.js").read_text()],
                                                        js_object({"type": "text/javascript"})))
 
     def start_workers(self) -> None:

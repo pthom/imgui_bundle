@@ -369,7 +369,7 @@ phone_size demo size="402x714":
     python ci_scripts/run_at_phone_size.py {{demo}} {{size}}
 
 # Playground: the C++ loops of the "Mandelbrot engines" example, compiled to the WebAssembly modules of the browser:
-# one loaded with ctypes, one for its Web Workers (commit both with mandel_kernels.cpp). It needs emsdk (~/emsdk), in
+# one loaded with ctypes, one for its Web Workers (commit both with tour_kernels.cpp). It needs emsdk (~/emsdk), in
 # the version of the Pyodide build
 [group('pyodide')]
 playground_mandelbrot_wasm:
@@ -377,12 +377,12 @@ playground_mandelbrot_wasm:
     set -euo pipefail
     source ~/emsdk/emsdk_env.sh > /dev/null
     cd bindings/imgui_bundle/demos_python/playground/examples/explorables/mandeltour
-    em++ -O3 -std=c++20 -sSIDE_MODULE=1 -fPIC mandel_kernels.cpp -o mandel_kernels.wasm
-    # The same, standalone: for the Web Workers (mandel_workers.js)
-    em++ -O3 -std=c++20 mandel_kernels.cpp -o mandel_kernels_standalone.wasm --no-entry -sSTANDALONE_WASM \
+    em++ -O3 -std=c++20 -sSIDE_MODULE=1 -fPIC tour_kernels.cpp -o tour_kernels.wasm
+    # The same, standalone: for the Web Workers (tour_workers.js)
+    em++ -O3 -std=c++20 tour_kernels.cpp -o tour_kernels_standalone.wasm --no-entry -sSTANDALONE_WASM \
         -sALLOW_MEMORY_GROWTH -sEXPORTED_FUNCTIONS=_mandel_double,_mandel_perturbation,_malloc,_free
-    chmod 644 mandel_kernels.wasm mandel_kernels_standalone.wasm
-    ls -l mandel_kernels.wasm mandel_kernels_standalone.wasm
+    chmod 644 tour_kernels.wasm tour_kernels_standalone.wasm
+    ls -l tour_kernels.wasm tour_kernels_standalone.wasm
 
 # The narration clips of an explorable (`just narrator_audio rich_md_tour`): synthesized beside its scenario (git ignores
 # them), then copied into the website resources, where the site serves them (commit them there)
