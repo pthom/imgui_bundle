@@ -78,6 +78,7 @@ class GpuPicture:
         self.ref_count = 0
         touch = window.matchMedia("(pointer: coarse)").matches
         self.max_iter = PHONE_MAX_ITER if touch else DESKTOP_MAX_ITER  # the GPU draws up to these iterations
+        self.touch = touch  # a phone or a tablet: a weaker GPU, which moves fewer pixels a frame
         LOG_LOSS(gl.canvas)
 
     def device_text(self) -> str:

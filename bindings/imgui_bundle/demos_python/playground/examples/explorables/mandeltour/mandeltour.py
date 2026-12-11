@@ -119,7 +119,11 @@ USE_GPU = True  # the GPU draws the picture at each frame: WebGL in a browser, O
 GPU_PLAIN_PIXEL = 1e-7  # the GPU's plain loop for pixels larger than this (float32's limit), perturbation below
 GPU_DEEPEST_PIXEL = 1e-36  # and the CPU strategies below this (float32's smallest numbers, about 1e-38)
 GPU_PROBE = 48  # the width of the GPU's small picture of counts, read back: where the palette starts
-GPU_MOVING_SCALE = 2  # while the view moves, the GPU computes one pixel out of this many, in each direction
+GPU_MOVING_SCALE = 2  # while the view moves, the GPU computes one pixel out of this many, in each direction, or more
+GPU_MOVING_SCALE_MAX = 16  # when the pixels are costly: GPU_MOVING_BUDGET sets how many it computes a frame
+GPU_MOVING_BUDGET = 3e9  # while the view moves, the GPU's iterations a frame (counted, not timed: Safari's clock lies)
+GPU_MOVING_BUDGET_TOUCH = 2e8  # on a phone or a tablet
+GPU_PROBE_KEPT_ZOOM = 1.1  # while the view moves, the last probe serves until the zoom changed by this factor
 WORKERS_EFFICIENCY = 0.67  # n Web Workers compute about 0.67 n times as fast as the page's thread (measured)
 SLICE_SECONDS = 0.03  # "All the pixels" computes this long at each frame
 QUICK_SECONDS = 2.5  # and starts by itself, once the view stopped, when it would take less than this
@@ -922,6 +926,7 @@ class State:
         self.gpu_ref: tuple[Decimal, Decimal, int, float] | None = None  # the GPU's reference orbit: its point,
         # its iterations, and the pixel size it has the digits for
         self.gpu_drawn: tuple[Any, ...] | None = None  # what the GPU's texture shows: a still view is not drawn again
+        self.gpu_probe: GpuProbe | None = None  # the GPU's last probe of the counts
         self.go_to(WHOLE_SET, 300, animate=False)
         # A tour from a link: it plays, with a banner. A new one is not saved yet (shared_tour).
         shared, is_new = open_shared_tour() if IN_BROWSER else ("", False)
@@ -1391,17 +1396,16 @@ def gpu_reference(pixel: float) -> tuple[Decimal, Decimal]:
 
 
 def gpu_picture(top_left: imgui.ImVec2, w: int, h: int) -> None:
-    """The picture by the GPU, drawn again when the view changes: while it moves, one pixel out of 4"""
+    """The picture by the GPU, drawn again when the view changes: while it moves, at a lower resolution"""
     state = STATE
     assert state is not None
     if state.all_pixels is not None:
         state.all_pixels.steps.close()
         state.all_pixels = None
-    moving = state.dive or imgui.get_time() - state.moved_at < STILL_SECONDS
-    scale = GPU_MOVING_SCALE if moving else 1
-    drawn = (state.where, state.max_iter, state.palette, scale)
+    moving = bool(state.dive) or imgui.get_time() - state.moved_at < STILL_SECONDS
+    drawn = (state.where, state.max_iter, state.palette, moving)
     if drawn != state.gpu_drawn:
-        gpu_draw(w, h, scale)
+        gpu_draw(w, h, moving)
         state.gpu_drawn = drawn
     imgui.set_cursor_screen_pos(top_left)
     imgui.image(imgui.ImTextureRef(GPU.texture_id), (w, h))
@@ -1411,9 +1415,42 @@ def gpu_picture(top_left: imgui.ImVec2, w: int, h: int) -> None:
     state.shrinks, state.computed, state.painted, state.composed = [1], None, None, None
 
 
-def gpu_draw(w: int, h: int, scale: int) -> None:
-    """Queues the GPU's picture (one pixel out of scale x scale), after a small picture of its counts, read back:
-    the lowest count, where the palette starts, and the late counts, for the automatic iterations"""
+def moving_scale(w: int, h: int, iterations_a_pixel: float) -> int:
+    """While the view moves, the GPU computes one pixel out of scale x scale: at least GPU_MOVING_SCALE, more when the
+    pixels are costly (near the cusp, tens of thousands of iterations each), to stay within the budget of a frame"""
+    budget = GPU_MOVING_BUDGET_TOUCH if GPU.touch else GPU_MOVING_BUDGET
+    scale = math.ceil(math.sqrt(w * h * iterations_a_pixel / budget))
+    return min(max(scale, GPU_MOVING_SCALE), GPU_MOVING_SCALE_MAX)
+
+
+@dataclass
+class GpuProbe:
+    """What the GPU's small picture of counts tells, read back"""
+    width: float  # the view's width it was taken at
+    max_iter: int
+    lowest: float  # the lowest count: where the palette starts
+    late: float  # 90% of the pixels escape before this count: for the automatic iterations
+    iterations_a_pixel: float  # the mean cost of a pixel (a black one: all the iterations): the resolution while moving
+
+
+def gpu_probe(center: tuple[float, float], w: int, h: int, perturbation: bool) -> GpuProbe:
+    """A small picture of the view's counts, computed and read back: the GPU's work so far must end first"""
+    state = STATE
+    assert state is not None
+    probe_h = max(GPU_PROBE * h // w, 1)
+    counts = GPU.probe_counts(GPU_PROBE, probe_h, center, state.width / GPU_PROBE, state.max_iter, perturbation)
+    escaped = counts[~np.isnan(counts)]
+    debug(f"gpu probe black={1 - escaped.size / counts.size:.2f} perturbation={perturbation} ref={GPU.ref_count} "
+          f"zoom={depth_text(state.width)}")
+    return GpuProbe(state.width, state.max_iter, float(escaped.min()) if escaped.size else 0.0,
+                    float(np.percentile(escaped, 90)) if escaped.size else math.inf,
+                    float(np.nan_to_num(counts, nan=state.max_iter).mean()))
+
+
+def gpu_draw(w: int, h: int, moving: bool) -> None:
+    """Queues the GPU's picture, after a probe of its counts (gpu_probe). While the view moves: at a lower resolution,
+    and with the last probe while the zoom stays about the same (a pan): its read back would wait for the GPU at each
+    frame, as long as its slowest pixel (near the cusp, tens of thousands of iterations one after the other)."""
     state = STATE
     assert state is not None
     pixel = state.width / w
@@ -1423,15 +1460,17 @@ def gpu_draw(w: int, h: int, scale: int) -> None:
         center = (float(state.center_re - ref_re), float(state.center_im - ref_im))
     else:
         center = (float(state.center_re), float(state.center_im))
-    probe_h = max(GPU_PROBE * h // w, 1)
-    counts = GPU.probe_counts(GPU_PROBE, probe_h, center, state.width / GPU_PROBE, state.max_iter, perturbation)
-    escaped = counts[~np.isnan(counts)]
-    state.late = float(np.percentile(escaped, 90)) if escaped.size else math.inf
+    probe = state.gpu_probe
+    kept = moving and probe is not None and probe.max_iter == state.max_iter and \
+        1 / GPU_PROBE_KEPT_ZOOM < probe.width / state.width < GPU_PROBE_KEPT_ZOOM
+    if not kept or probe is None:
+        probe = state.gpu_probe = gpu_probe(center, w, h, perturbation)
+    state.late = probe.late
+    scale = moving_scale(w, h, probe.iterations_a_pixel) if moving else 1
     debug(f"gpu {strategy_label()} {w}x{h} drawn={w // scale}x{h // scale} max_iter={state.max_iter} "
-          f"black={1 - escaped.size / counts.size:.2f} perturbation={perturbation} ref={GPU.ref_count} "
-          f"zoom={depth_text(state.width)}")
-    GPU.draw(GPU.picture, w // scale, h // scale, center, pixel * scale, state.max_iter, perturbation,
-             float(escaped.min()) if escaped.size else 0.0, PALETTES[state.palette])
+          f"probe {'kept' if kept else 'new'}")
+    GPU.draw(GPU.picture, w // scale, h // scale, center, pixel * scale, state.max_iter, perturbation, probe.lowest,
+             PALETTES[state.palette])
 
 
 def all_pixels_slice(job: AllPixels, w: int, h: int) -> None:

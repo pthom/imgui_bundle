@@ -81,6 +81,7 @@ class GpuPicture:
         self.ref_count = 0
         self.set_reference(np.zeros((1, 2)))  # a texture the shader can sample: macOS warns of an empty one
         self.max_iter = DESKTOP_MAX_ITER  # the GPU draws up to these iterations
+        self.touch = False  # a phone or a tablet: a weaker GPU, which moves fewer pixels a frame
 
     def device_text(self) -> str:
         """The device, as OpenGL sees it: for a debug"""
