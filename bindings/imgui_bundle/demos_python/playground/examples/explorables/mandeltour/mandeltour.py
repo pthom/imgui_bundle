@@ -90,9 +90,11 @@ r"""::md Controls
 import base64
 import copy
 import ctypes
+import functools
 import json
 import math
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -852,7 +854,8 @@ class State:
         self.propose_tour = ""  # the tour that "Propose this tour…" shows in its dialog ("": closed)
         self.tour_to_delete = ""  # in the card's menu of tours: the tour of mine whose deletion waits for a yes
         self.proposal_word = ""  # the dialog's "A word for Pascal"
-        self.picture_done = ""  # the proposal's picture: "shared", "saved", or the file's path on the desktop
+        self.picture_done = ""  # the proposal's picture: "shared", "saved", the file's path on the desktop, or its copy
+        # to the clipboard: "copied", "failed", "copying" (in a browser, until the page tells)
         self.end_card_closed: tuple[str, float] | None = None  # the arrival (tour, time) whose end card was closed
         self.banner_tour = ""  # a tour opened from a link: its banner shows ("": closed)
         self.shared_saved_at = -1e9  # when "Save to my tours" was pressed: the banner says so a moment
@@ -2423,12 +2426,129 @@ def share_or_save_picture(png: bytes, file_name: str) -> str:
     return "shared" if shared else "saved"
 
 
+# The desktop's browser: "Copy the picture" writes the clipboard inside the click's own handler (WebKit refuses it
+# later), while the mouse is over the button (window.mandelCopyArmed, set at each frame). The picture comes a moment
+# later, when the app draws it: the handler leaves a promise (window.mandelCopyPending), which the app resolves. The
+# outcome in window.mandelCopyOutcome: "copied" or "failed".
+COPY_PICTURE_JS = """() => {
+    if (window.mandelCopyArmed !== undefined) return;
+    window.mandelCopyArmed = false; window.mandelCopyPending = null; window.mandelCopyOutcome = "";
+    document.addEventListener("pointerup", (e) => {
+        if (!window.mandelCopyArmed || e.button !== 0) return;
+        window.mandelCopyOutcome = "";
+        const picture = new Promise((resolve, reject) => {
+            window.mandelCopyPending = {resolve: resolve};
+            setTimeout(() => reject(new Error("no picture")), 10000);
+        });
+        navigator.clipboard.write([new ClipboardItem({"image/png": picture})]).then(
+            () => { window.mandelCopyOutcome = "copied"; }, () => { window.mandelCopyOutcome = "failed"; });
+    }, {capture: true, passive: true});
+}"""
+CAN_COPY_PICTURE_JS = """() => !matchMedia("(pointer: coarse)").matches && !!(navigator.clipboard &&
+    navigator.clipboard.write) && typeof ClipboardItem !== 'undefined'"""
+# Its picture, once drawn: to the promise the click left, else written now (Chrome allows it a moment after a click)
+GIVE_PICTURE_JS = """(bytes) => {
+    const blob = new Blob([bytes], {type: "image/png"}), pending = window.mandelCopyPending;
+    window.mandelCopyPending = null;
+    if (pending) { pending.resolve(blob); return; }
+    navigator.clipboard.write([new ClipboardItem({"image/png": blob})]).then(
+        () => { window.mandelCopyOutcome = "copied"; }, () => { window.mandelCopyOutcome = "failed"; });
+}"""
+
+
+@functools.cache
+def can_copy_picture() -> bool:
+    """A picture can go to the clipboard: in a desktop's browser, on macOS and Windows, and on Linux with wl-copy
+    (Wayland) or xclip (X11), which keep it there for the pastes"""
+    if IN_BROWSER:
+        can = bool(js.Function.new(f"return {CAN_COPY_PICTURE_JS}")()())
+        if can:
+            js.Function.new(f"return {COPY_PICTURE_JS}")()()
+        return can
+    if sys.platform in ("darwin", "win32"):
+        return True
+    return bool(linux_copy_command())
+
+
+def linux_copy_command() -> list[str]:
+    """The command that puts a PNG from its input on the clipboard, on Linux: none when neither tool is installed"""
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+        return ["wl-copy", "--type", "image/png"]
+    if os.environ.get("DISPLAY") and shutil.which("xclip"):
+        return ["xclip", "-selection", "clipboard", "-t", "image/png", "-i"]
+    return []
+
+
+def copy_picture(rgb: np.ndarray) -> str:
+    """A picture to the clipboard. Returns "copied", "failed", or in a browser "copying" (the outcome arrives later,
+    in window.mandelCopyOutcome)."""
+    png = png_bytes(rgb)
+    if IN_BROWSER:
+        from pyodide.ffi import to_js  # type: ignore  # noqa: PLC0415  # in a browser only
+        js.Function.new(f"return {GIVE_PICTURE_JS}")()(to_js(png))
+        return "copying"
+    try:
+        if sys.platform == "darwin":  # AppleScript's Standard Additions: no permission asked
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "picture.png"
+                path.write_bytes(png)
+                script = f'set the clipboard to (read (POSIX file "{path}") as «class PNGf»)'
+                done = subprocess.run(["osascript", "-e", script], capture_output=True, timeout=10).returncode == 0
+        elif sys.platform == "win32":
+            done = copy_picture_windows(rgb, png)
+        else:
+            done = subprocess.run(linux_copy_command(), input=png, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        done = False
+    return "copied" if done else "failed"
+
+
+def copy_picture_windows(rgb: np.ndarray, png: bytes) -> bool:
+    """On Windows, through user32: the picture as a DIB, which every app reads, and as a PNG, which browsers prefer"""
+    if sys.platform != "win32":
+        return False
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    kernel32.GlobalAlloc.restype, kernel32.GlobalAlloc.argtypes = ctypes.c_void_p, [ctypes.c_uint, ctypes.c_size_t]
+    kernel32.GlobalLock.restype, kernel32.GlobalLock.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    kernel32.GlobalUnlock.argtypes = kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+    user32.SetClipboardData.restype, user32.SetClipboardData.argtypes = ctypes.c_void_p, [ctypes.c_uint, ctypes.c_void_p]
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    height, width, _ = rgb.shape
+    stride = (width * 3 + 3) // 4 * 4  # a DIB's rows: blue, green, red, from the bottom up, on 4 bytes
+    rows = np.zeros((height, stride), np.uint8)
+    rows[:, :width * 3] = rgb[::-1, :, ::-1].reshape(height, width * 3)
+    header = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, rows.size, 0, 0, 0, 0)  # BITMAPINFOHEADER
+    cf_dib, gmem_moveable = 8, 2
+    formats = [(cf_dib, header + rows.tobytes()), (user32.RegisterClipboardFormatW("PNG"), png)]
+    if not user32.OpenClipboard(None):
+        return False
+    try:
+        user32.EmptyClipboard()
+        for kind, data in formats:
+            handle = kernel32.GlobalAlloc(gmem_moveable, len(data))
+            ctypes.memmove(kernel32.GlobalLock(handle), data, len(data))
+            kernel32.GlobalUnlock(handle)
+            if not user32.SetClipboardData(kind, handle):  # the clipboard owns the handle only once it took it
+                kernel32.GlobalFree(handle)
+                return False
+        return True
+    finally:
+        user32.CloseClipboard()
+
+
 def can_share_files() -> bool:
     """A touch screen whose browser shares files (the share sheet takes the picture)"""
     return IN_BROWSER and bool(js.Function.new(f"return {CAN_SHARE_FILES_JS}")()())
 
 
 def view_picture(view: dict[str, Any], size: tuple[int, int]) -> bytes | None:
+    """A view as a PNG (see view_pixels)"""
+    rgb = view_pixels(view, size)
+    return None if rgb is None else png_bytes(rgb)
+
+
+def view_pixels(view: dict[str, Any], size: tuple[int, int]) -> np.ndarray | None:
     """A view as a PNG, drawn by the GPU (up to its iterations: a phone's cap darkens a few pixels); by the CPU
     beyond the GPU's depth, or without a GPU. The GPU's reference orbit is the view's meanwhile: the main picture
     computes its own again."""
@@ -2442,7 +2562,7 @@ def view_picture(view: dict[str, Any], size: tuple[int, int]) -> bytes | None:
         strategy = perturbation_strategy if pixel < WHOLE_SET[2] / 10.0 ** DOUBLE_ENDS / w else cpp_strategy
         if KERNELS is None:
             return None
-        return png_bytes(colors(whole(strategy(cpu_view)), view["iterations"], PALETTES[palette]))
+        return colors(whole(strategy(cpu_view)), view["iterations"], PALETTES[palette])
     perturbation = pixel < GPU_PLAIN_PIXEL
     # Never past the GPU's cap: on a phone (16 000), one pixel's long loop kills the GPU, whatever the picture's size
     max_iter = min(view["iterations"], GPU.max_iter)
@@ -2454,9 +2574,9 @@ def view_picture(view: dict[str, Any], size: tuple[int, int]) -> bytes | None:
     counts = GPU.probe_counts(GPU_PROBE, max(GPU_PROBE * h // w, 1), center, view["width"] / GPU_PROBE, max_iter,
                               perturbation)
     escaped = counts[~np.isnan(counts)]
-    rgb = GPU.small_picture(w, h, center, pixel, max_iter, perturbation, float(escaped.min()) if escaped.size else 0.0,
-                            PALETTES[palette])
-    return png_bytes(rgb)
+    rgb: np.ndarray = GPU.small_picture(w, h, center, pixel, max_iter, perturbation,
+                                        float(escaped.min()) if escaped.size else 0.0, PALETTES[palette])
+    return rgb
 
 
 TOUR_PICTURES: dict[str, Any] = {}  # each tour's picture (its last view), by its key: see tour_picture()
@@ -3099,6 +3219,15 @@ def proposal_picture(name: str, narrow: bool) -> None:
         imgui.same_line()
     imgui.begin_group()
     sharing = can_share_files()
+    copying = not sharing and can_copy_picture()
+    if copying:
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}  Copy the picture"):
+            rgb = view_pixels(TOUR_INFO[name]["views"][-1], PROPOSAL_PICTURE_PIXELS)
+            if rgb is not None:
+                state.picture_done = copy_picture(rgb)
+        if IN_BROWSER:
+            js.window.mandelCopyArmed = imgui.is_item_hovered()  # a click starts the copy in the page's handler
+        imgui.same_line()
     label = "Share the picture" if sharing else "Save the last view as PNG"
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_CAMERA}  {label}"):
         png = view_picture(TOUR_INFO[name]["views"][-1], PROPOSAL_PICTURE_PIXELS)
@@ -3106,12 +3235,22 @@ def proposal_picture(name: str, narrow: bool) -> None:
             file_name = "".join(c if c.isalnum() else "_" for c in name).strip("_") + ".png"
             state.picture_done, state.copied_at = share_or_save_picture(png, file_name), imgui.get_time()
     done = state.picture_done
+    if done == "copying":  # in a browser: the outcome arrives a moment later
+        done = {"copied": "copied", "failed": "failed"}.get(str(js.window.mandelCopyOutcome), "copying")
     if sharing:
         note = "Then choose Copy, and paste it into the discussion."
+    elif done == "copied":
+        note = "Copied: paste it into the discussion."
+    elif done == "failed":
+        note = "The copy failed: save it instead, and drag it into the discussion."
+    elif done == "copying":
+        note = "Copying…"
     elif done:
         note = f"Saved in {done if not IN_BROWSER else 'your downloads'}: drag it into the discussion."
     elif narrow:  # a phone that cannot share a file
         note = "You can add a picture later, from a computer."
+    elif copying:
+        note = "Then paste it into the discussion. Or save it, and drag it there."
     else:
         note = "Then drag the picture into the discussion: GitHub can't take a file from this page."
     imgui.push_text_wrap_pos(imgui.get_window_width() - imgui.get_style().window_padding.x)  # in the window's own x
