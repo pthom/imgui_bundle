@@ -1848,16 +1848,15 @@ def go_to_step(tour: str, step: dict[str, Any]) -> None:
     state.go_to((*point, step["width"]), step["iterations"], tour, stop=stop)
 
 
-def help_toggle(key: str, alone: bool) -> None:
-    """A ? that opens a help inside the card, or closes it: a tap works on a phone, where a tooltip does not.
-    Alone: the other helps close."""
+def help_toggle(key: str) -> None:
+    """A ? that opens a help inside the card, or closes it: a tap works on a phone, where a tooltip does not"""
     state = STATE
     assert state is not None
     opened = key in state.helps_open
     if opened:
         imgui.push_style_color(imgui.Col_.button, ACCENT)
     if imgui.small_button(f"?##help {key}"):
-        state.helps_open = set() if opened else {key} if alone else state.helps_open | {key}
+        state.helps_open ^= {key}
     if opened:
         imgui.pop_style_color()
 
@@ -2105,7 +2104,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.text_disabled(f"zoom {depth_text(state.width)}")  # of the view that Add would add
         imgui.same_line(imgui.get_window_width() - style.window_padding.x - close - style.item_spacing.x
                         - imgui.calc_text_size("?").x - 2 * style.frame_padding.x)
-        help_toggle("card", narrow)
+        help_toggle("card")
     imgui.same_line(imgui.get_window_width() - style.window_padding.x - close)
     escape = imgui.is_key_pressed(imgui.Key.escape)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close card", (close, close)) or \
@@ -2115,17 +2114,11 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         state.edited_step, state.new_view[1:] = None, ["", ""]
     if folded:
         return card_end(top_left, offset, narrow)
-    if narrow and state.helps_open:  # a phone: the help alone, since a finger cannot scroll the card over the picture
-        for key in CARD_HELPS:
-            card_help(key)
-        if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back to the card"):
-            state.helps_open = set()
-        return card_end(top_left, offset, narrow)
     card_help("card")
 
     imgui.text_disabled("Tour")
     imgui.same_line()
-    help_toggle("tour", narrow)
+    help_toggle("tour")
     card_help("tour")
     field = imgui.get_content_region_avail().x
     imgui.set_next_item_width(field - close - 1)
@@ -2223,7 +2216,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         form_title = f"New step after {after + 1}: this view" if after is not None else "New step: this view"
     imgui.text_disabled(form_title)
     imgui.same_line()
-    help_toggle("step", narrow)
+    help_toggle("step")
     card_help("step")
     imgui.text_disabled("Title")
     imgui.set_next_item_width(field)
