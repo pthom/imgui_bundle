@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compiles mandel_kernel.cpp to WebAssembly, for mandelbench.py in a browser. Run it after a change to the C++,
 # and keep the two .wasm files beside the demo:
-#   mandel_kernel.wasm             a side module, loaded by ctypes in Pyodide (the C++ step)
+#   mandel_kernel.wasm             a side module, loaded by ctypes in Pyodide (the C++ strategy)
 #   mandel_kernel_standalone.wasm  a standalone module, for the Web Workers (the C++ on all the cores, mandel_worker.js)
 # -msimd128: WebAssembly SIMD (2 doubles at once), which mandelbrot_lanes() uses. Every current browser has it.
 # Needs Emscripten (emsdk 5.0.4 for Pyodide 314), in $EMSDK or ~/emsdk.

@@ -32,7 +32,7 @@ MAX_NAME, MAX_PROCESSOR, MAX_GPU = 40, 80, 120  # the server's limits, in charac
 MAX_TYPED_NAME = 24  # a machine's name, as a visitor types it: the list's column is narrow
 MAX_TAG = 10  # a tag: a short word that tells one's runs apart ("pthom", "lab-3")
 TAG_CHARACTER = r"[A-Za-z0-9._-]"  # what a tag may hold
-SOFTWARE_RENDERERS = ("SwiftShader", "llvmpipe", "softpipe")  # they draw a "GPU" step on the processor
+SOFTWARE_RENDERERS = ("SwiftShader", "llvmpipe", "softpipe")  # they draw a "GPU" strategy on the processor
 
 
 # ======================================================================================================================
@@ -154,7 +154,7 @@ def python_text() -> str:
 
 def machine(threads: int, gpu_renderer: str) -> dict[str, Any]:
     """What the page can tell of this machine: the columns of a run, but its name, its tag and its speeds.
-    threads: those of the step on all the cores. gpu_renderer: what WebGL, or OpenGL, calls the GPU ("": none)."""
+    threads: those of the strategy on all the cores. gpu_renderer: what WebGL, or OpenGL, calls the GPU ("": none)."""
     if __bundle_pyodide__:
         from js import navigator  # type: ignore[import-not-found]
         user_agent = str(navigator.userAgent)
@@ -197,7 +197,7 @@ class Run:
     cores: int
     threads: int
     gpu: str
-    speeds: list[float | None]  # in iterations per second, in the order of SPEEDS (None: a step that did not run)
+    speeds: list[float | None]  # in iterations per second, in the order of SPEEDS (None: a strategy that did not run)
     created: str  # ISO 8601: the date, then the time
 
     def hardware_name(self) -> str:
@@ -216,7 +216,7 @@ class Run:
         return f"{machine} · {tag}" if tag else machine
 
     def speeds_to_rank(self) -> list[float | None]:
-        """Its speeds, to rank it among the other runs: a GPU step that the processor computed (a software renderer)
+        """Its speeds, to rank it among the other runs: a GPU strategy that the processor computed (a software renderer)
         is left out, since it says nothing of a GPU"""
         speeds = list(self.speeds)
         if short_gpu(self.gpu) in SOFTWARE_RENDERERS:
@@ -244,7 +244,7 @@ def run_from_json(d: dict[str, Any]) -> Run:
     # "tag": a list built by the server before it knew of tags has none
     return Run(d["id"], d["name"], d.get("tag", ""), d["device"], d["system"], d["runs_in"], d["browser"],
                d["python"], d["processor"], d["cores"], d["threads"], d["gpu"], [d.get(speed) for speed in SPEEDS],
-               d["created"])  # a run sent before a step existed has no speed for it
+               d["created"])  # a run sent before a strategy existed has no speed for it
 
 
 def clean_tag(text: str) -> str:

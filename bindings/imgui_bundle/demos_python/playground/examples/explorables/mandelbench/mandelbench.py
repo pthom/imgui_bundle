@@ -223,28 +223,28 @@ from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesom
 
 import speed_runs
 
-WIDTH, HEIGHT = 480, 320  # the picture that every step computes, in pixels
+WIDTH, HEIGHT = 480, 320  # the picture that every strategy computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
-SLOW_MAX_ITER = 256  # the benchmark's iterations per pixel, at most, for the two slow steps: Python and NumPy
+SLOW_MAX_ITER = 256  # the benchmark's iterations per pixel, at most, for the two slow strategies: Python and NumPy
 FAST_MAX_ITER = 4096  # and for the faster ones: at 256, the GPU would finish in a fraction of a millisecond
-PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the steps at the same one
+PLAY_MAX_ITERS = [64, 256, 1024, 4096]  # the limits that the band offers to play with: all the strategies at one
 BENCHMARK_VERSION = 5  # of what the benchmark measures (the picture, the limits, the timing, the shader): a shared
 #                        run compares with the runs of its version
 ACCENT = (0.247, 0.478, 0.839, 1.0)  # the selected choice, the info card's frame, and the progress bar
-SLICE_SECONDS = 0.03  # a slow step computes this long at each frame: the window stays alive
-REPEAT_SECONDS = 0.5  # a step runs again and again for this long, at least, and keeps its best time
+SLICE_SECONDS = 0.03  # a slow strategy computes this long at each frame: the window stays alive
+REPEAT_SECONDS = 0.5  # a strategy runs again and again for this long, at least, and keeps its best time
 SAMPLE_ROWS = 6  # at the start, plain Python computes one row in this many: its speed, in a fraction of its time
 WARM_UP_ROWS = 20  # and before that, one row in this many, not timed: a browser compiles the interpreter as it runs
 GPU_TIMING_SECONDS = 0.1  # the GPU computes the picture again and again for this long, and gives the time of one:
 #                           long enough for a browser's clock, which may tick every millisecond only
-GPU_WARM_UP_SECONDS = 2.0  # the GPU step computes this long before it times anything: an idle card is slow at first
+GPU_WARM_UP_SECONDS = 2.0  # the GPU strategy computes this long before it times anything: an idle card is slow at first
 GPU_MAX_SECONDS = 5.0  # then it goes on while its time gets better, up to this long after its start
 # Limits in counts, whatever the clock says: a clock that reads wrong (Safari's Pyodide has misread fractional
 # numbers) must not hang the page, nor keep the GPU busy. A working clock ends everything well before them.
-SLICE_MAX_STEPS = 100  # a frame computes this many of a step's slices at most (rows, iterations, bands)
-STEP_MAX_RUNS = 200  # a step runs this many times at most, and the GPU warms up this many times at most
+FRAME_MAX_SLICES = 100  # a frame computes this many of a strategy's slices at most (rows, iterations, bands)
+STRATEGY_MAX_RUNS = 200  # a strategy runs this many times at most, and the GPU warms up this many times at most
 CLEAR_GAIN = 0.02  # a time is clearly better than another when it is shorter by this share, at least
-NB_THREADS = os.cpu_count() or 4  # the threads of the last step
+NB_THREADS = os.cpu_count() or 4  # the threads of the last strategy
 VISUAL_STUDIO = ""  # Windows: Visual Studio's folder, if the demo does not find it (r"C:\Program Files\...")
 WIDE_EM = 56  # a window at least this wide, in em, has a rail at its left, and the comparison beside the cards. A
 #               narrower one: a bar at its bottom, and the comparison in a place of its own
@@ -274,15 +274,15 @@ FADE_OUT_SECONDS = 0.1  # a card that closes: its content fades out in this long
 SHRINK_SECONDS = 0.2  # then it shrinks back into its track in this long
 OPEN_SECONDS = 0.2  # Compare's "Participate?" box opens, or closes, in this long
 PROSE_EM = 44  # the width of a text to read, in em: about 90 characters
-STEP_PAGE_EM = 64  # a strategy's page, centered: its header, its folds and its code (its text: PROSE_EM wide)
+STRATEGY_PAGE_EM = 64  # a strategy's page, centered: its header, its folds and its code (its text: PROSE_EM wide)
 PAGE_NAME_FONT = 1.3  # the name of a page to read, in its bar: its size, in multiples of the text's
 BAR_TAP_HEIGHT_PX = 32.0  # the buttons of a strategy's page's bar on a phone: a thumb's height, in pixels at least
 CODE_SIZES = (0.7, 0.775, 0.85, 0.925, 1.0)  # the code's sizes, on the strategies' pages and the Code view
 CODE_GLYPH_COLOR = "#8db3f0"  # the code glyph of the code size's stepper: the accent, lighter
 GAINS = (1.0, 1_000_000.0)  # the rows' bars: their log scale, as gains over plain Python (a 4090 in Chrome: ~660 000x)
 GAIN_TICKS = [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000]  # the gains named above the bars
-GAIN_STUB = 0.03  # a bar's length at least, as a share of its track: a step with no gain yet keeps this stub
-GAIN_GROW_SECONDS = 0.5  # a bar grows to its length in this long, when its step's run ends
+GAIN_STUB = 0.03  # a bar's length at least, as a share of its track: a strategy with no gain yet keeps this stub
+GAIN_GROW_SECONDS = 0.5  # a bar grows to its length in this long, when its strategy's run ends
 ROW_GAP_EM = 0.35  # between two rows, in em
 ROW_PAD_EM = 0.35  # inside a row: around its picture, and between its columns, in em
 ROW_MIN_EM = 2.8  # a row's height at least, in em: on a short window, the rows scroll
@@ -297,9 +297,9 @@ COMPACT_TITLE_SHARE = 0.8  # the compact page's title, as a share of the title's
 COMPACT_ROW_EM = 2.4  # a compact track's height, at least, in em
 COMPACT_GAP_PX = 4.0  # between two compact tracks, in pixels
 FADE_PX = 46.0  # where the tracks scroll: the fade over the edge that hides some of them, in pixels
-STEP_CARD_EM = 18  # on a step's page, the width of the step's picture, in em at most
-STEP_PICTURE_SHARE = 0.45  # and as a share of the page's width at most: its figures stand beside it
-FACTS_TINT = 0.2  # the boxes of a step's best run, and of this machine's run: their ground, this far towards the accent
+STRATEGY_CARD_EM = 18  # on a strategy's page, the width of the strategy's picture, in em at most
+STRATEGY_PICTURE_SHARE = 0.45  # and as a share of the page's width at most: its figures stand beside it
+FACTS_TINT = 0.2  # the boxes of a strategy's best run and of this machine's run: their ground, this far to the accent
 TABLE_LEAST_RUNS = 8  # the table shows this many runs at least: where the room is shorter, the column scrolls
 RUNS_TABLE_FONT = 0.85  # its font, as a share of the page's: a machine's name and six speeds are wide
 SPEED_UNITS_IN_TABLE = ["M", "M", "M", "M", "G", "G", "G"]  # the unit of each speed's column: millions, or billions
@@ -311,16 +311,16 @@ SPEED_TITLES = ["Python", "NumPy", "JavaScript", "C++", "Threads", "C++ tuned", 
 SPEED_SHORT_TITLES = ["Py", "NumPy", "JS", "C++", "Thr.", "Tuned", "GPU"]  # where the columns are too narrow for them
 RUNS_PLOT_EM = 16  # the height of their plot, in em
 RUNS_PLOT_TIGHT_EM = 22  # a plot narrower than this, in em, draws its texts in the table's smaller font
-RUNS_PLOT_NAMES_EM = 26  # You are here, at least this wide, in em, names its steps in full ("Python", "Threads")
+RUNS_PLOT_NAMES_EM = 26  # You are here, at least this wide, in em, names its strategies in full ("Python", "Threads")
 HERE_SPEED_EM = 30  # and at least this wide, in em, gives your speed beside your share ("42%, 127 M"), else under it
-PLOT_LEFT_AXIS_EM = 6  # All runs' left axis, its title and its speeds, in em: the steps' names share the rest
+PLOT_LEFT_AXIS_EM = 6  # All runs' left axis, its title and its speeds, in em: the strategies' names share the rest
 PLOT_SPEEDS = (2e5, 1e13)  # the plot's range, in iterations per second: fixed, so a filter leaves the axes in place
 PICKED = (0.96, 0.45, 0.19, 1.0)  # in the plot, the run picked in the table
 HOVERED_ALPHA = 0.4  # and, this faint, the run under the mouse in the table
 COMPARE_VIEWS = ["All runs", "You are here", "Table"]  # the views of the shared runs: their plot; this machine's
 #                                                       place among them, strategy by strategy; their table
 ALL_RUNS_VIEW, HERE_VIEW, TABLE_VIEW = range(3)
-PLOT_KINDS = ["Dots", "Lines"]  # All runs: a dot per machine and per step, or a line per machine
+PLOT_KINDS = ["Dots", "Lines"]  # All runs: a dot per machine and per strategy, or a line per machine
 AS_DOTS, AS_LINES = range(2)
 SHEET_EM = 26  # the width of the filters' sheet on a wide window, in em (a narrow one: the window's)
 DEVICE_FILTERS = ["All", "Mobile", "Computers"]  # the shared runs to show, by device (a tablet is mobile)
@@ -335,7 +335,7 @@ NOT_YET = (60, 60, 66)  # the color of the pixels not computed yet
 HERE = Path(__file__).parent
 IN_BROWSER = sys.platform == "emscripten"  # in Pyodide
 
-Progress = Iterator[float]  # a step yields how far it is (0 to 1): the window draws a frame meanwhile
+Progress = Iterator[float]  # a strategy yields how far it is (0 to 1): the window draws a frame meanwhile
 
 
 def grid() -> tuple[float, float, float]:
@@ -345,8 +345,8 @@ def grid() -> tuple[float, float, float]:
 
 
 # ======================================================================================================================
-#    The steps. Each pixel is a complex number c: iterate z <- z^2 + c from z = 0, until |z| > ESCAPE_RADIUS.
-#    Each step fills two arrays of HEIGHT x WIDTH: for each pixel, its number of iterations (max_iter when it never
+#    The strategies. Each pixel is a complex number c: iterate z <- z^2 + c from z = 0, until |z| > ESCAPE_RADIUS.
+#    Each strategy fills two arrays of HEIGHT x WIDTH: for each pixel, its number of iterations (max_iter when it never
 #    escapes), and |z| at the last one (which smooths the colors).
 # ======================================================================================================================
 r"""::md Python
@@ -380,7 +380,7 @@ code concurrently.
 A `yield` lets the picture refresh after each row.
 ::code
 """
-def python_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
+def python_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int,
                 rows: Iterable[int] = range(HEIGHT)) -> Progress:
     """Two loops over the pixels, then the iterations of each pixel. rows: all of them, or a sample (python_sample)"""
     left, top, pixel_size = grid()
@@ -455,7 +455,7 @@ on one core.
 NumPy is compiled to WebAssembly there, and runs about half as fast as on the desktop.
 ::code
 """
-def numpy_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+def numpy_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """All the pixels advance together, one iteration per line of Python. The pixels that escaped leave."""
     left, top, pixel_size = grid()
     xs, ys = left + np.arange(WIDTH) * pixel_size, top - np.arange(HEIGHT) * pixel_size
@@ -542,7 +542,7 @@ threads and the GPU feed on the same thing: independent pixels.
 [[threads|C++ N threads]] runs the same function on all your CPU's cores.
 ::code
 """
-def cpp_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+def cpp_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """The same loops in C++: Python passes the addresses of the two arrays, and the C++ fills them"""
     left, top, pixel_size = grid()
     KERNEL.mandelbrot(left, top, pixel_size, WIDTH, 0, HEIGHT, max_iter,
@@ -584,9 +584,9 @@ a thread that finishes takes the next strip, and they all end at about the same 
 ![[#Threads#code]]
 ::code
 """
-def threads_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
+def threads_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
     """The same C++ on all the cores: each thread fills bands of rows.
-    lanes: with the C++ function that computes 4 or 8 pixels together (the step "C++ tuned")"""
+    lanes: with the C++ function that computes 4 or 8 pixels together (the strategy "C++ tuned")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * NB_THREADS + 1).astype(int).tolist()  # 4 bands per thread: slow ones get shared
     fill = KERNEL.mandelbrot_lanes if lanes else KERNEL.mandelbrot
@@ -634,9 +634,9 @@ The page asks the browser how many cores there are. Safari stops at 8, on a Mac
 with 14.
 ::code
 """
-def workers_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
+def workers_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
     """In a browser: the same C++ in Web Workers (speed_web_workers.py). The bands come back between two frames.
-    lanes: with the C++ function that computes 4 or 8 pixels together (the step "C++ tuned")"""
+    lanes: with the C++ function that computes 4 or 8 pixels together (the strategy "C++ tuned")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * WORKERS.size + 1).astype(int).tolist()  # 4 bands per worker
     bands = list(zip(rows[:-1], rows[1:], strict=True))
@@ -692,9 +692,9 @@ on the M4), and much more in WebAssembly: ×4 on one core, in place of ×3. They
 so the page keeps plain C++.
 ::code
 """
-def max_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+def tuned_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """The C++, tuned: all the cores, and the C++ function that computes several pixels together"""
-    on_all_cores = workers_step if IN_BROWSER else threads_step
+    on_all_cores = workers_strategy if IN_BROWSER else threads_strategy
     yield from on_all_cores(iterations, last_abs_z, max_iter, lanes=True)
 # ::endcode
 
@@ -785,7 +785,7 @@ or even train a small network ([jax-js](https://jax-js.com)). PyTorch does not r
 reaches the GPU through JavaScript, as this page does.
 ::code
 """
-def gpu_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+def gpu_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """The same loop in a shader (speed_shader.py). The GPU computes the pixels at once, into a texture that ImGui
     shows: the picture never comes back to Python, and the arrays stay empty."""
     left, top, pixel_size = grid()
@@ -828,7 +828,7 @@ typed arrays, and Python copies them into its NumPy arrays. The time includes th
 Chrome has V8, Firefox SpiderMonkey, and Safari JavaScriptCore. Try this page in another browser.
 ::code
 """
-def javascript_step(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
+def javascript_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
     """In a browser: the same loops in plain JavaScript (mandel_loop.js), which fills two typed arrays"""
     left, top, pixel_size = grid()
     JS_LOOP(left, top, pixel_size, WIDTH, HEIGHT, max_iter, JS_ITERATIONS, JS_LAST_ABS_Z)
@@ -929,8 +929,8 @@ if IN_BROWSER:
 
 from speed_shader import FRAGMENT_SHADER  # noqa: E402
 
-GPU: Any = None  # the GPU step's shader and its texture. Made at the first frame: see make_gpu()
-GPU_ERROR = ""  # why this machine has no GPU step ("": it has one)
+GPU: Any = None  # the GPU strategy's shader and its texture. Made at the first frame: see make_gpu()
+GPU_ERROR = ""  # why this machine has no GPU strategy ("": it has one)
 try:
     if IN_BROWSER:
         from speed_webgl import GpuPicture
@@ -941,8 +941,8 @@ except ImportError:
 
 
 def make_gpu() -> None:
-    """Makes the GPU step's picture. Called inside a frame: on the desktop, the app's OpenGL context exists only
-    once the app runs. Where it fails, the machine keeps its other steps, and the GPU's card tells why."""
+    """Makes the GPU strategy's picture. Called inside a frame: on the desktop, the app's OpenGL context exists only
+    once the app runs. Where it fails, the machine keeps its other strategies, and the GPU's card tells why."""
     global GPU, GPU_ERROR
     try:
         GPU = GpuPicture(WIDTH, HEIGHT, PALETTE, ESCAPE_RADIUS, NOT_YET)
@@ -951,35 +951,35 @@ def make_gpu() -> None:
 
 
 # ======================================================================================================================
-#    Running the steps in turn, and timing them
+#    Running the strategies in turn, and timing them
 # ======================================================================================================================
 @dataclass
-class Step:
+class Strategy:
     name: str  # on its card
     compute: Callable[[np.ndarray, np.ndarray, int], Progress]
     section: str  # its text and its code: a ::md section of this file
     files: list[str] = field(default_factory=list)  # its other files: each one unfolds under its text
     needs_cpp: bool = False
     on_gpu: bool = False  # its picture is a texture of the GPU, not the arrays
-    # A step computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
+    # A strategy computed out of Python's thread (Web Workers) gives its own time, in seconds: the frames drawn while
     # it waits do not count. The GPU gives the time of one picture out of many.
     own_time: Callable[[], float] | None = None
     benchmark_max_iter: int = FAST_MAX_ITER  # its iterations per pixel, at most, in the benchmark
 
 
-def parallel_step() -> Step:
+def make_all_cores_strategy() -> Strategy:
     """The C++ on all the cores: Web Workers in a browser, threads on the desktop"""
     if IN_BROWSER:
-        return Step(f"C++, {WORKERS.size} threads", workers_step, "Web Workers",
+        return Strategy(f"C++, {WORKERS.size} threads", workers_strategy, "Web Workers",
                     ["speed_web_workers.py", "mandel_worker.js"], needs_cpp=True,
                     own_time=lambda: float(WORKERS.job.seconds()))
-    return Step(f"C++, {NB_THREADS} threads", threads_step, "Threads", needs_cpp=True)
+    return Strategy(f"C++, {NB_THREADS} threads", threads_strategy, "Threads", needs_cpp=True)
 
 
-def max_cpp_step() -> Step:
+def make_tuned_strategy() -> Strategy:
     """The C++, tuned: all the cores, and its loop written for the processor (mandelbrot_lanes)"""
     own_time = (lambda: float(WORKERS.job.seconds())) if IN_BROWSER else None
-    return Step("C++ tuned", max_step, "Max", needs_cpp=True, own_time=own_time)
+    return Strategy("C++ tuned", tuned_strategy, "Max", needs_cpp=True, own_time=own_time)
 
 
 def python_sample(result: "Result", max_iter: int) -> Progress:
@@ -987,51 +987,52 @@ def python_sample(result: "Result", max_iter: int) -> Progress:
     within a few percent, in a fraction of the full run's time. The speedups compare with it until the full run is
     done. A warm-up comes first, on fewer rows, and does not count."""
     arrays = result.iterations, result.last_abs_z
-    for _ in python_step(*arrays, max_iter, range(WARM_UP_ROWS // 2, HEIGHT, WARM_UP_ROWS)):
+    for _ in python_strategy(*arrays, max_iter, range(WARM_UP_ROWS // 2, HEIGHT, WARM_UP_ROWS)):
         yield 0.0
     seconds, start = 0.0, time.perf_counter()
-    for progress in python_step(*arrays, max_iter, range(SAMPLE_ROWS // 2, HEIGHT, SAMPLE_ROWS)):
-        seconds += time.perf_counter() - start  # the computation only, as for every step: not the frames between
+    for progress in python_strategy(*arrays, max_iter, range(SAMPLE_ROWS // 2, HEIGHT, SAMPLE_ROWS)):
+        seconds += time.perf_counter() - start  # the computation only, as for every strategy: not the frames between
         yield progress
         start = time.perf_counter()
     if seconds > 0:  # a clock that reads wrong may give none
         Race.python_speed_so_far = float(result.iterations[SAMPLE_ROWS // 2::SAMPLE_ROWS].sum()) / seconds
 
 
-STEPS = [  # from the slowest to the fastest
-    Step("Plain Python", python_step, "Python", benchmark_max_iter=SLOW_MAX_ITER),
-    Step("NumPy", numpy_step, "NumPy", benchmark_max_iter=SLOW_MAX_ITER),
-    Step("C++", cpp_step, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
-    parallel_step(),
-    max_cpp_step(),
+STRATEGIES = [  # from the slowest to the fastest
+    Strategy("Plain Python", python_strategy, "Python", benchmark_max_iter=SLOW_MAX_ITER),
+    Strategy("NumPy", numpy_strategy, "NumPy", benchmark_max_iter=SLOW_MAX_ITER),
+    Strategy("C++", cpp_strategy, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
+    make_all_cores_strategy(),
+    make_tuned_strategy(),
 ]
-if IN_BROWSER:  # one more step, at its place
-    STEPS.insert(2, Step("JavaScript", javascript_step, "JavaScript"))  # its text shows mandel_loop.js
-STEPS.append(Step("GPU", gpu_step, "GPU", ["speed_webgl.py" if IN_BROWSER else "speed_opengl.py", "speed_shader.py"],
-                  on_gpu=True, own_time=lambda: float(GPU.seconds)))
-PYTHON = 0  # plain Python's place in STEPS: the speedups compare with its speed
+if IN_BROWSER:  # one more strategy, at its place
+    STRATEGIES.insert(2, Strategy("JavaScript", javascript_strategy, "JavaScript"))  # its text shows mandel_loop.js
+STRATEGIES.append(Strategy("GPU", gpu_strategy, "GPU",
+                           ["speed_webgl.py" if IN_BROWSER else "speed_opengl.py", "speed_shader.py"],
+                           on_gpu=True, own_time=lambda: float(GPU.seconds)))
+PYTHON = 0  # plain Python's place in STRATEGIES: the speedups compare with its speed
 
 
 @dataclass
 class Lack:
-    """What a step lacks on this machine: it does not run, and its card says so"""
+    """What a strategy lacks on this machine: it does not run, and its card says so"""
     in_short: str  # in place of the card's speedup: "No C++"
     reason: str  # in place of its speed, in a line
 
 
-def step_lack(step: Step) -> Lack | None:
-    """What this step lacks to run on this machine: a C++ compiler, PyOpenGL, a GPU that takes the shader. Most
+def strategy_lack(strategy: Strategy) -> Lack | None:
+    """What this strategy lacks to run on this machine: a C++ compiler, PyOpenGL, a GPU that takes the shader. Most
     often nothing."""
-    if step.needs_cpp and KERNEL is None:
+    if strategy.needs_cpp and KERNEL is None:
         return Lack("No C++", KERNEL_ERROR.splitlines()[0])
-    if step.on_gpu and GPU_ERROR:
+    if strategy.on_gpu and GPU_ERROR:
         return Lack("No GPU", GPU_ERROR)
     return None
 
 
 @dataclass
 class Result:
-    """What a step computed, and its time"""
+    """What a strategy computed, and its time"""
     iterations: np.ndarray = field(default_factory=lambda: np.full((HEIGHT, WIDTH), -1, np.int32))  # -1: not yet
     last_abs_z: np.ndarray = field(default_factory=lambda: np.zeros((HEIGHT, WIDTH), np.float32))
     rgb: np.ndarray = field(default_factory=lambda: np.full((HEIGHT, WIDTH, 3), NOT_YET, np.uint8))
@@ -1041,16 +1042,16 @@ class Result:
     changed: bool = True  # its picture must be shown again
 
 
-WORK: dict[int, int] = {}  # the iterations that the picture takes, for each limit: counted by the first step done
+WORK: dict[int, int] = {}  # the iterations that the picture takes, for each limit: counted by the first strategy done
 
 
 class Race:
-    """Runs the steps in turn, never at once: they would share the cores. A time counts the computation only,
+    """Runs the strategies in turn, never at once: they would share the cores. A time counts the computation only,
     not the frames drawn meanwhile.
 
-    The benchmark runs each step at its own limit of iterations. A play runs them all at the same one.
+    The benchmark runs each strategy at its own limit of iterations. A play runs them all at the same one.
 
-    Plain Python runs last: it is the long one. The steps before it need its speed, for their speedups: they take
+    Plain Python runs last: it is the long one. The strategies before it need its speed, for their speedups: they take
     the last one known, python_speed_so_far."""
 
     # Python's speed in the last benchmark that finished it and, before any did, in the sample of the first one
@@ -1059,46 +1060,47 @@ class Race:
     python_speed_so_far: float | None = None
 
     def __init__(self, play_max_iter: int | None = None) -> None:
-        self.play_max_iter = play_max_iter  # a play: the limit of all its steps. None: the benchmark
+        self.play_max_iter = play_max_iter  # a play: the limit of all its strategies. None: the benchmark
         self.start()
 
     def max_iter(self, i: int) -> int:
-        """A step's iterations per pixel, at most"""
-        return STEPS[i].benchmark_max_iter if self.play_max_iter is None else self.play_max_iter
+        """A strategy's iterations per pixel, at most"""
+        return STRATEGIES[i].benchmark_max_iter if self.play_max_iter is None else self.play_max_iter
 
     def start(self) -> None:
-        self.results = [Result() for _ in STEPS]
-        self.waiting = [i for i in range(len(STEPS)) if i != PYTHON] + [PYTHON]  # the steps still to run, in turn
-        # Before the steps, when no speed of Python is known yet: its sample. None: done, or not needed
+        self.results = [Result() for _ in STRATEGIES]
+        # The strategies still to run, in turn
+        self.waiting = [i for i in range(len(STRATEGIES)) if i != PYTHON] + [PYTHON]
+        # Before the strategies, when no speed of Python is known yet: its sample. None: done, or not needed
         self.sample: Progress | None = None
         if Race.python_speed_so_far is None:
             self.sample = python_sample(self.results[PYTHON], self.max_iter(PYTHON))
         self.run: Progress | None = None
         self.run_seconds = 0.0  # the time of this run, so far
-        self.started: int | None = None  # the step whose first run has started
-        self.step_start = 0.0  # when it started
-        self.warm_ups = 0  # the GPU step: its runs that warmed the card up, and did not count
-        self.time_to_beat = 0.0  # the GPU step: its time at its last clear gain
-        self.last_gain = 0.0  # the GPU step: when its time last got clearly better
+        self.started: int | None = None  # the strategy whose first run has started
+        self.strategy_start = 0.0  # when it started
+        self.warm_ups = 0  # the GPU strategy: its runs that warmed the card up, and did not count
+        self.time_to_beat = 0.0  # the GPU strategy: its time at its last clear gain
+        self.last_gain = 0.0  # the GPU strategy: when its time last got clearly better
 
     def running(self) -> int | None:
-        """The step that runs, or None once all are done"""
+        """The strategy that runs, or None once all are done"""
         if self.sample is not None:
             return PYTHON
         return self.waiting[0] if self.waiting else None
 
     def is_computing(self) -> bool:
-        """It has work for the next frame: a step to run"""
+        """It has work for the next frame: a strategy to run"""
         return self.sample is not None or bool(self.waiting)
 
     def has_every_figure(self) -> bool:
-        """Every step has its speed, plain Python at least from its sample: only its full run may be left"""
+        """Every strategy has its speed, plain Python at least from its sample: only its full run may be left"""
         return self.sample is None and all(i == PYTHON for i in self.waiting)
 
     def advance_sample(self, slice_end: float) -> None:
         """Python's sample, for one frame"""
         result = self.results[PYTHON]
-        for _ in range(SLICE_MAX_STEPS):
+        for _ in range(FRAME_MAX_SLICES):
             if self.sample is None or time.perf_counter() >= slice_end:
                 break
             progress = next(self.sample, None)
@@ -1113,50 +1115,51 @@ class Race:
         if self.sample is not None:
             self.advance_sample(slice_end)
             return
-        filling: int | None = None  # a step in its first run: its picture shows it as it fills
-        for _ in range(SLICE_MAX_STEPS):
+        filling: int | None = None  # a strategy in its first run: its picture shows it as it fills
+        for _ in range(FRAME_MAX_SLICES):
             if not self.is_computing() or time.perf_counter() >= slice_end:
                 break
             i = self.waiting[0]
-            step, result = STEPS[i], self.results[i]
-            if step_lack(step) is not None:
+            strategy, result = STRATEGIES[i], self.results[i]
+            if strategy_lack(strategy) is not None:
                 self.waiting.pop(0)
                 continue
             if self.run is None:
                 if self.started != i:
-                    self.started, self.step_start, self.warm_ups = i, time.perf_counter(), 0
-                self.run = step.compute(result.iterations, result.last_abs_z, self.max_iter(i))
+                    self.started, self.strategy_start, self.warm_ups = i, time.perf_counter(), 0
+                self.run = strategy.compute(result.iterations, result.last_abs_z, self.max_iter(i))
                 self.run_seconds = 0.0
             start = time.perf_counter()
             progress = next(self.run, None)
             self.run_seconds += time.perf_counter() - start
             if progress is None:  # this run is done
-                seconds = self.run_seconds if step.own_time is None else step.own_time()
+                seconds = self.run_seconds if strategy.own_time is None else strategy.own_time()
                 self.finish(seconds)
                 if seconds <= 0:  # a run that the clock did not see: it may read wrong, and the frame ends here
                     break
                 continue
             result.progress = progress
-            if step.on_gpu:  # its picture is there at once: its card tells how far its warm-up is
-                result.progress = min(1.0, (time.perf_counter() - self.step_start) / GPU_WARM_UP_SECONDS)
+            if strategy.on_gpu:  # its picture is there at once: its card tells how far its warm-up is
+                result.progress = min(1.0, (time.perf_counter() - self.strategy_start) / GPU_WARM_UP_SECONDS)
             if result.best is None:
                 filling = i
-            if step.own_time is not None:
+            if strategy.own_time is not None:
                 break  # its results arrive between two frames
         if filling is not None and self.results[filling].best is None:
             self.picture(filling)
 
     def picture(self, i: int) -> None:
-        """The picture of what a step computed so far"""
+        """The picture of what a strategy computed so far"""
         result = self.results[i]
         result.rgb, result.changed = colors(result.iterations, result.last_abs_z, self.max_iter(i)), True
 
     def finish(self, seconds: float) -> None:
-        """A run is done. A step runs again until REPEAT_SECONDS have passed, and keeps its best time. The GPU step
-        goes on while its time gets better."""
+        """A run is done. A strategy runs again until REPEAT_SECONDS have passed, and keeps its best time. The GPU
+        strategy goes on while its time gets better."""
         i, now = self.waiting[0], time.perf_counter()
         result = self.results[i]
-        if STEPS[i].on_gpu and now - self.step_start < GPU_WARM_UP_SECONDS and self.warm_ups < STEP_MAX_RUNS:
+        warming_up = now - self.strategy_start < GPU_WARM_UP_SECONDS and self.warm_ups < STRATEGY_MAX_RUNS
+        if STRATEGIES[i].on_gpu and warming_up:
             # A graphics card that was idle raises its clocks after a second or so of work: until then, its pictures
             # can take twice the time of the next ones. These first runs warm it up, and do not count.
             self.run = None
@@ -1164,7 +1167,7 @@ class Race:
             return
         if result.best is None:
             self.picture(i)  # the picture is the first run's: the next ones only time it
-            if not STEPS[i].on_gpu:
+            if not STRATEGIES[i].on_gpu:
                 WORK.setdefault(self.max_iter(i), int(result.iterations.sum()))
         if result.best is None or seconds < (1 - CLEAR_GAIN) * self.time_to_beat:
             self.time_to_beat, self.last_gain = seconds, now
@@ -1173,19 +1176,21 @@ class Race:
         if i == PYTHON and self.play_max_iter is None:
             Race.python_speed_so_far = self.speed(PYTHON)
         self.run = None
-        if STEPS[i].on_gpu:  # warm by now. A card may still speed up: the step ends once REPEAT_SECONDS bring no clear gain
-            is_done = now - self.last_gain > REPEAT_SECONDS or now - self.step_start > GPU_MAX_SECONDS
+        # The GPU is warm by now. A card may still speed up: the strategy ends once REPEAT_SECONDS bring no clear gain
+        if STRATEGIES[i].on_gpu:
+            is_done = now - self.last_gain > REPEAT_SECONDS or now - self.strategy_start > GPU_MAX_SECONDS
         else:
             # Twice at least: a browser optimizes compiled code while it runs, and the first run can take twice the
             # time of the next ones. Plain Python is interpreted: once is enough when it is long.
             ran_enough = i == PYTHON or result.runs >= 2
-            is_done = ran_enough and now - self.step_start > REPEAT_SECONDS
-        if is_done or result.runs >= STEP_MAX_RUNS:
+            is_done = ran_enough and now - self.strategy_start > REPEAT_SECONDS
+        if is_done or result.runs >= STRATEGY_MAX_RUNS:
             self.waiting.pop(0)
 
     def speed(self, i: int) -> float | None:
-        """A step's speed, in iterations per second: the iterations of its picture, over its best time. None until
-        both are known. The GPU fills no array: its picture is the one that the other steps count, at the same limit."""
+        """A strategy's speed, in iterations per second: the iterations of its picture, over its best time. None until
+        both are known. The GPU fills no array: its picture is the one that the other strategies count, at the same
+        limit."""
         work, best = WORK.get(self.max_iter(i)), self.results[i].best
         return work / best if work and best else None
 
@@ -1202,7 +1207,7 @@ def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.
 
 
 BENCHMARK = Race()  # it runs at the start, and its figures stay on the cards
-PLAY: Race | None = None  # a play: all the steps at the limit chosen in the band. None: the band is on "Benchmark"
+PLAY: Race | None = None  # a play: all the strategies at the limit chosen in the band. None: the band is on "Benchmark"
 
 
 def current_race() -> Race:
@@ -1213,7 +1218,7 @@ def current_race() -> Race:
 RUNS = speed_runs.SharedRuns(BENCHMARK_VERSION)  # the runs that visitors shared, and the way to share this machine's
 AUTOMATION = speed_runs.Automation()  # for a script that drives the page: what it asks, and what it is told
 MACHINE: dict[str, Any] = {}  # what the page can tell of this machine (speed_runs.machine): found once
-# A step's speed in a shared run, by the step's section
+# A strategy's speed in a shared run, by the strategy's section
 SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": "javascript_speed",
                 "Cpp": "cpp_speed", "Threads": "threads_speed", "Web Workers": "threads_speed",
                 "Max": "cpp_max_speed", "GPU": "gpu_speed"}
@@ -1233,7 +1238,7 @@ class RunsLook:
     system: str = ""  # "": all of them
     like_with_like: bool = True  # You are here: a browser run against browser runs, a desktop run against desktop runs
     picked_id: int | None = None
-    sort_step: int | None = None  # the table: the step whose speed sorts it (None: the newest run first)
+    sort_strategy: int | None = None  # the table: the strategy whose speed sorts it (None: the newest run first)
     fastest_first: bool = True  # the table: the order of a sort
 
     def shows(self, run: speed_runs.Run) -> bool:
@@ -1249,20 +1254,20 @@ LOOK = RunsLook()
 
 
 def own_run() -> dict[str, Any] | None:
-    """This machine's run of the benchmark, as it is shared: what the machine is, and each step's speed (None for
-    a step that did not run here). None until the benchmark is done."""
+    """This machine's run of the benchmark, as it is shared: what the machine is, and each strategy's speed (None for
+    a strategy that did not run here). None until the benchmark is done."""
     if BENCHMARK.running() is not None or BENCHMARK.speed(PYTHON) is None:
         return None
     if not MACHINE:
         threads = WORKERS.size if IN_BROWSER else NB_THREADS
         MACHINE.update(speed_runs.machine(threads, GPU.renderer() if GPU is not None else ""))
-    speeds = {SHARED_SPEED[step.section]: BENCHMARK.speed(i) for i, step in enumerate(STEPS)}
+    speeds = {SHARED_SPEED[strategy.section]: BENCHMARK.speed(i) for i, strategy in enumerate(STRATEGIES)}
     return MACHINE | {speed: speeds.get(speed) for speed in speed_runs.SPEEDS}
 
 
 # ======================================================================================================================
-#    The GUI. Four places: Benchmark (the title, the steps' rows and their band, with the comparison beside them on
-#    a wide window), Compare, Code (the demo's files) and About. A step's page covers the rows.
+#    The GUI. Four places: Benchmark (the title, the strategies' rows and their band, with the comparison beside them on
+#    a wide window), Compare, Code (the demo's files) and About. A strategy's page covers the rows.
 # ======================================================================================================================
 TITLE_LINES = ["How fast can Python", "and your computer be?"]  # the title, as a narrow window shows it
 TITLE = " ".join(TITLE_LINES)
@@ -1285,31 +1290,31 @@ BENCHMARK_PLACE, COMPARE_PLACE, CODE_PLACE, ABOUT_PLACE = range(len(PLACES))
 
 @dataclass
 class Navigation:
-    """Where the visitor is: one of the PLACES. On Benchmark, a step's page may cover the cards: the text of a step,
-    with its code."""
+    """Where the visitor is: one of the PLACES. On Benchmark, a strategy's page may cover the cards: the text of a
+    strategy, with its code."""
     place: int = BENCHMARK_PLACE
-    step: int | None = None  # on Benchmark: the step whose page covers the cards (None: the cards)
+    strategy: int | None = None  # on Benchmark: the strategy whose page covers the cards (None: the cards)
     file: str = SOURCES[0]  # the file that Code shows
     just_opened: bool = False  # it changed since the last frame: the page shows from its top
     in_history: bool = False  # a place and a page go into the browser's history: its Back button returns to them
     card_in_history: bool = False  # the history's last entry is an open card's: Back closes the card
     pops_to_ignore: int = 0  # the page's own steps back in the history (a card closed in the page): nothing to show
 
-    def go(self, place: int, step: int | None = None) -> None:
-        """To a place, or a step's page, into the history with its address: in place of an open card's entry, which
+    def go(self, place: int, strategy: int | None = None) -> None:
+        """To a place, or a strategy's page, into the history with its address: in place of an open card's entry, which
         it closes"""
-        self.show(place, step)
+        self.show(place, strategy)
         if self.in_history:
             from js import window  # type: ignore[import-not-found]
             add = window.history.replaceState if self.card_in_history else window.history.pushState
-            add(f"{place} {step}", "", address_of(place, step))
+            add(f"{place} {strategy}", "", address_of(place, strategy))
             self.card_in_history = False
 
     def card_opened(self) -> None:
         """A card opens: an entry in the history, which Back pops to close it, and not to leave the page"""
         if self.in_history:
             from js import window  # type: ignore[import-not-found]
-            window.history.pushState(f"{self.place} {self.step} card", "")
+            window.history.pushState(f"{self.place} {self.strategy} card", "")
             self.card_in_history = True
 
     def card_closed(self) -> None:
@@ -1320,8 +1325,8 @@ class Navigation:
             self.pops_to_ignore += 1
             window.history.back()
 
-    def show(self, place: int, step: int | None = None) -> None:
-        self.place, self.step, self.just_opened = place, step, True
+    def show(self, place: int, strategy: int | None = None) -> None:
+        self.place, self.strategy, self.just_opened = place, strategy, True
 
 
 Box = tuple[ImVec2, ImVec2]  # a rectangle of the screen: its top left corner, and its bottom right one
@@ -1334,9 +1339,9 @@ VIEW_NAMES = {BENCHMARK_PLACE: "benchmark", COMPARE_PLACE: "compare", CODE_PLACE
 
 
 def place_named(name: str) -> tuple[int, int | None] | None:
-    """The place and the step's page of this name (numpy, compare), or None"""
-    for i, step in enumerate(STEPS):
-        if PAGE_NAMES[step.section] == name:
+    """The place and the strategy's page of this name (numpy, compare), or None"""
+    for i, strategy in enumerate(STRATEGIES):
+        if PAGE_NAMES[strategy.section] == name:
             return BENCHMARK_PLACE, i
     for place, view in VIEW_NAMES.items():
         if view == name:
@@ -1345,19 +1350,19 @@ def place_named(name: str) -> tuple[int, int | None] | None:
 
 
 def place_asked(query: str) -> tuple[int, int | None] | None:
-    """The place and the step's page that an address's query asks for (?page=numpy, ?view=compare), or None"""
+    """The place and the strategy's page that an address's query asks for (?page=numpy, ?view=compare), or None"""
     asked = dict(parse_qsl(query.lstrip("?")))
     return place_named(asked.get("page", "")) or place_named(asked.get("view", ""))
 
 
-def address_of(place: int, step: int | None) -> str:
-    """The visitor's address for a place or a step's page: its other parameters kept (?demo=, ?auto=). Its path is
+def address_of(place: int, strategy: int | None) -> str:
+    """The visitor's address for a place or a strategy's page: its other parameters kept (?demo=, ?auto=). Its path is
     the visitor's, also behind a <base href> (codeballads.studio/mandelbench/)."""
     from js import window  # type: ignore[import-not-found]
     kept = [(key, value) for key, value in parse_qsl(str(window.location.search).lstrip("?"))
             if key not in ("page", "view")]
-    if step is not None:
-        kept.append(("page", PAGE_NAMES[STEPS[step].section]))
+    if strategy is not None:
+        kept.append(("page", PAGE_NAMES[STRATEGIES[strategy].section]))
     elif place != BENCHMARK_PLACE:
         kept.append(("view", VIEW_NAMES[place]))
     return str(window.location.pathname) + (f"?{urlencode(kept)}" if kept else "")
@@ -1381,7 +1386,8 @@ def open_page_link(name: str) -> None:
 
 def follow_browser_history() -> None:
     """On the page of its own, in a browser: the browser's Back and Forward buttons move between the places and the
-    steps' pages that the visitor went to. Not in the playground: the demo runs inside the playground's own page."""
+    strategies' pages that the visitor went to. Not in the playground: the demo runs inside the playground's own
+    page."""
     from js import window  # type: ignore[import-not-found]
     from pyodide.ffi import create_proxy  # type: ignore[import-not-found]
     if "/playground/" in str(window.location.pathname):
@@ -1398,8 +1404,8 @@ def follow_browser_history() -> None:
             close_short_note(from_history=True)
             OPENING = None  # a card on its way to its strategy's page stops there
             return
-        place, step = str(event.state or f"{BENCHMARK_PLACE} None").split()[:2]  # a card's entry: its place
-        NAV.show(int(place), None if step == "None" else int(step))
+        place, strategy = str(event.state or f"{BENCHMARK_PLACE} None").split()[:2]  # a card's entry: its place
+        NAV.show(int(place), None if strategy == "None" else int(strategy))
         OPENING = None  # a row on its way to its page stops there
 
     # The page's first entry: the benchmark. A page asked by the address goes over it: Back returns to the tracks
@@ -1416,13 +1422,13 @@ if IN_BROWSER:
         NAV.go(*asked_by_address)
 draw_seconds = 0.0  # the time to draw the page, averaged over the last frames drawn while the page did not idle
 idles_by_default: bool | None = None  # whether the page idles when nothing moves, as its runner was set (None: unknown)
-place_box: Box | None = None  # the room of the current place, at this frame: a step's page fills it
+place_box: Box | None = None  # the room of the current place, at this frame: a strategy's page fills it
 
 
 @dataclass
 class Opening:
-    """A tapped row that grows into its step's page, then the page's content that fades in"""
-    step: int
+    """A tapped row that grows into its strategy's page, then the page's content that fades in"""
+    strategy: int
     row: Box  # where the row was
     since: float  # when it was tapped (imgui.get_time())
 
@@ -1463,8 +1469,8 @@ def speed_text(speed: float) -> str:
 
 
 def speedup_text(race: Race, i: int) -> str:
-    """How many times faster than plain Python a step is, in a race, in three digits at most: "527x", "49 800x".
-    Until that race's own Python is done, the step compares with the last speed of Python that is known
+    """How many times faster than plain Python a strategy is, in a race, in three digits at most: "527x", "49 800x".
+    Until that race's own Python is done, the strategy compares with the last speed of Python that is known
     (Race.python_speed_so_far), and the text starts with "≈". Not known yet: ""."""
     speed, python_speed = race.speed(i), race.speed(PYTHON)
     reference = python_speed or Race.python_speed_so_far
@@ -1563,7 +1569,7 @@ def tuned_theme() -> None:
 
 def place_button(k: int, top_left: ImVec2, size: ImVec2) -> None:
     """A place in the bar or the rail, in this box: its icon on a pill when it is the current place, its name under
-    it. A tap goes there. Tapped again, Benchmark closes a step's page, or the card over its tracks."""
+    it. A tap goes there. Tapped again, Benchmark closes a strategy's page, or the card over its tracks."""
     global SHORT_NOTE
     name, icon = PLACES[k]
     if area_button(f"place {name}", top_left, top_left + size):
@@ -1656,7 +1662,7 @@ def title(compact: bool) -> None:
 
 
 def progress_bar(top_left: ImVec2, width: float, progress: float) -> None:
-    """A thin bar along the bottom of a picture: how far its step is"""
+    """A thin bar along the bottom of a picture: how far its strategy is"""
     bottom, thickness = top_left.y + width * HEIGHT / WIDTH, em_size(0.25)
     draw = imgui.get_window_draw_list()
     draw.add_rect_filled((top_left.x, bottom - thickness), (top_left.x + width, bottom),
@@ -1666,16 +1672,16 @@ def progress_bar(top_left: ImVec2, width: float, progress: float) -> None:
 
 
 def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
-    """The two texts of a step in a race: its speedup, and its speed. Until its first run is done: how far it is."""
+    """The two texts of a strategy in a race: its speedup, and its speed. Until its first run is done: how far it is."""
     result, speed = race.results[i], race.speed(i)
     if speed:
         return speedup_text(race, i) or "...", f"{speed_text(speed)} {speed_unit}"
     if result.best == 0:
         # A browser may tick its clock every millisecond only (a page without cross-origin isolation), or less
-        # often: a step faster than one tick takes 0 ms
+        # often: a strategy faster than one tick takes 0 ms
         return "Too fast", "to time"
     if result.best is not None:
-        return "...", ""  # the GPU, done before any step counted the iterations of its picture
+        return "...", ""  # the GPU, done before any strategy counted the iterations of its picture
     if race.running() == i and race.is_computing():
         return f"{result.progress:.0%}", "Computing"
     if i == PYTHON and race.play_max_iter is None and race.sample is None and Race.python_speed_so_far:
@@ -1684,16 +1690,16 @@ def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
 
 
 def play_text(play: Race, i: int) -> str:
-    """A row's line during a play: at the play's limit, the step's gain and its speed"""
+    """A row's line during a play: at the play's limit, the strategy's gain and its speed"""
     speedup, speed = card_figures(play, i, "iter/s")
     return f"at {play.play_max_iter}: {speedup}" + (f", {speed}" if play.speed(i) else "")
 
 
-bars_since: dict[tuple[int, float], float] = {}  # per step and speed: when its bar started growing to it
+bars_since: dict[tuple[int, float], float] = {}  # per strategy and speed: when its bar started growing to it
 
 
 def gain(i: int) -> float | None:
-    """A step's gain over plain Python in the benchmark, once its run has ended: the length of its bar"""
+    """A strategy's gain over plain Python in the benchmark, once its run has ended: the length of its bar"""
     speed, python_speed = BENCHMARK.speed(i), BENCHMARK.speed(PYTHON) or Race.python_speed_so_far
     if i in BENCHMARK.waiting or not speed or not python_speed:
         return None
@@ -1701,8 +1707,8 @@ def gain(i: int) -> float | None:
 
 
 def bar_share(i: int) -> float:
-    """The length of a step's bar, as a share of its track: its gain on the log scale of GAINS. It grows to that
-    length when the step's run ends. No gain yet: a stub."""
+    """The length of a strategy's bar, as a share of its track: its gain on the log scale of GAINS. It grows to that
+    length when the strategy's run ends. No gain yet: a stub."""
     value, speed = gain(i), BENCHMARK.speed(i)
     if not value or not speed:
         return GAIN_STUB
@@ -1735,7 +1741,7 @@ def row_look(width: float, height: float, compact: bool) -> RowLook:
     """The rows' look, for all of them to fit in this room: as high as it allows, from ROW_MIN_EM to ROW_MAX_EM.
     Compact: from COMPACT_ROW_EM to ROW_MIN_EM, and where even these do not fit, the last row in view is cut at its
     middle: a half row reads as "more below"."""
-    pad, n = em_size(ROW_PAD_EM), len(STEPS)
+    pad, n = em_size(ROW_PAD_EM), len(STRATEGIES)
     gap = COMPACT_GAP_PX if compact else em_size(ROW_GAP_EM)
     lowest, highest = (em_size(COMPACT_ROW_EM), em_size(ROW_MIN_EM)) if compact else (em_size(ROW_MIN_EM),
                                                                                        em_size(ROW_MAX_EM))
@@ -1782,13 +1788,13 @@ def fitting_in_font(text: str, width: float, font_size: float) -> str:
     return fitted
 
 
-def step_row(i: int, look: RowLook, width: float) -> None:
-    """A step's row: its picture, its name and its speed over its bar, and its gain over plain Python, large. During
-    a play, the line under the name gives the play's figures. A tap opens the step's page."""
-    step, shown = STEPS[i], current_race()  # during a play, the picture is the play's
+def strategy_row(i: int, look: RowLook, width: float) -> None:
+    """A strategy's row: its picture, its name and its speed over its bar, and its gain over plain Python, large. During
+    a play, the line under the name gives the play's figures. A tap opens the strategy's page."""
+    strategy, shown = STRATEGIES[i], current_race()  # during a play, the picture is the play's
     result = shown.results[i]
     computing = shown.running() == i and shown.is_computing() and result.best is None
-    alpha = 0.45 if result.best is None and not computing else 1.0  # a step that waits is faint
+    alpha = 0.45 if result.best is None and not computing else 1.0  # a strategy that waits is faint
     top_left, pad = imgui.get_cursor_screen_pos(), em_size(ROW_PAD_EM)
     bottom_right = top_left + ImVec2(width, look.height)
     draw = imgui.get_window_draw_list()
@@ -1798,16 +1804,17 @@ def step_row(i: int, look: RowLook, width: float) -> None:
     picture = ImVec2(top_left.x + pad, top_left.y + (look.height - picture_size.y) / 2)
     imgui.set_cursor_screen_pos(picture)
     imgui.push_style_var(imgui.StyleVar_.alpha, imgui.get_style().alpha * alpha)
-    if step.on_gpu and GPU is not None:
+    if strategy.on_gpu and GPU is not None:
         imgui.image(imgui.ImTextureRef(GPU.texture_id), picture_size)
-    else:  # also a GPU step that cannot run: its arrays stay as they start, a picture not computed
-        immvision.image_display(f"##{step.name}", result.rgb, (int(picture_size.x), 0), refresh_image=result.changed)
+    else:  # also a GPU strategy that cannot run: its arrays stay as they start, a picture not computed
+        immvision.image_display(f"##{strategy.name}", result.rgb, (int(picture_size.x), 0),
+                                refresh_image=result.changed)
     result.changed = False
     imgui.pop_style_var()
     if computing:
         progress_bar(picture, picture_size.x, result.progress)
 
-    lack = step_lack(step)
+    lack = strategy_lack(strategy)
     speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
     line = lack.reason if lack else play_text(PLAY, i) if PLAY is not None else speed
     left, right = look.track(top_left.x, width)
@@ -1816,7 +1823,7 @@ def step_row(i: int, look: RowLook, width: float) -> None:
     if look.compact:  # the name and the speed on one line, the speed smaller: "NumPy  117 M/s"
         line_font = em_size(0.8)
         texts_top = top_left.y + (look.height - (name_font + gap + bar)) / 2
-        name = fitting_in_font(step.name, right - left, name_font)
+        name = fitting_in_font(strategy.name, right - left, name_font)
         text_at(ImVec2(left, texts_top), name_font, ink, name)
         line_left = left + text_width(name, name_font) + em_size(0.5)
         line_text = fitting_in_font(line.replace(" iterations/s", "/s"), right - line_left, line_font)
@@ -1824,7 +1831,7 @@ def step_row(i: int, look: RowLook, width: float) -> None:
         bar_top = texts_top + name_font + gap
     else:
         texts_top = top_left.y + (look.height - (name_font + line_font + 2 * gap + bar)) / 2
-        text_at(ImVec2(left, texts_top), name_font, ink, fitting_in_font(step.name, right - left, name_font))
+        text_at(ImVec2(left, texts_top), name_font, ink, fitting_in_font(strategy.name, right - left, name_font))
         line_top = texts_top + name_font + gap
         text_at(ImVec2(left, line_top), line_font, faint_ink, fitting_in_font(line, right - left, line_font))
         bar_top = line_top + line_font + gap
@@ -1853,31 +1860,31 @@ def step_row(i: int, look: RowLook, width: float) -> None:
     imgui.dummy(ImVec2(width, look.height))
 
 
-def show_short_note(step: int | None, anchor: Box, about_band: bool = False) -> None:
-    """A tap on a track, on "What's this?" (step None), or on the band's (i) (about_band): its short note shows, at
+def show_short_note(strategy: int | None, anchor: Box, about_band: bool = False) -> None:
+    """A tap on a track, on "What's this?" (strategy None), or on the band's (i) (about_band): its short note shows, at
     once with reduced motion"""
     global SHORT_NOTE
     since = imgui.get_time()
     if hello_imgui.prefers_reduced_motion():
         since -= GROW_SECONDS + FADE_SECONDS  # grown and faded in already
-    SHORT_NOTE = ShortNote(step, anchor, since, about_band=about_band)
+    SHORT_NOTE = ShortNote(strategy, anchor, since, about_band=about_band)
     NAV.card_opened()
 
 
-def open_step(i: int, row: Box) -> None:
-    """How it works, in a short note: the note grows into its step's page"""
+def open_strategy(i: int, row: Box) -> None:
+    """How it works, in a short note: the note grows into its strategy's page"""
     global OPENING
     if hello_imgui.prefers_reduced_motion():
-        NAV.go(BENCHMARK_PLACE, step=i)
+        NAV.go(BENCHMARK_PLACE, strategy=i)
     else:
         OPENING = Opening(i, row, imgui.get_time())
 
 
 def growing_row(opening: Opening) -> None:
-    """The tapped row on its way to the place of its step's page: a frame that grows over the rows, from the row's
+    """The tapped row on its way to the place of its strategy's page: a frame that grows over the rows, from the row's
     ground to the page's. Once it fills the place, the page shows."""
     if opening.grown() == 1:
-        NAV.go(BENCHMARK_PLACE, step=opening.step)
+        NAV.go(BENCHMARK_PLACE, strategy=opening.strategy)
         return
     assert place_box is not None
     way, (row, page) = eased(opening.grown()), (opening.row, place_box)
@@ -1904,7 +1911,7 @@ def rows_header(width: float, compact: bool) -> None:
         imgui.text("What's this?")
         imgui.spring(1)
         info_mark()
-    ways = {5: "Six", 6: "Seven"}.get(len(STEPS) - 1, str(len(STEPS)))
+    ways = {5: "Six", 6: "Seven"}.get(len(STRATEGIES) - 1, str(len(STRATEGIES)))
     section = "What's this, on a phone" if compact else "What's this"
     what, call = section_text(section).replace("WAYS", ways).strip().split("\n\n")
     push_font_at(None, em_size(0.85))
@@ -1943,16 +1950,16 @@ def gains_axis(look: RowLook, width: float) -> None:
     imgui.dummy(ImVec2(width, font))
 
 
-def step_rows(look: RowLook, width: float, height: float) -> None:
-    """The steps' rows, in a room of this height: it scrolls where they do not fit, with a fade over the edge that
+def strategy_rows(look: RowLook, width: float, height: float) -> None:
+    """The strategies' rows, in a room of this height: it scrolls where they do not fit, with a fade over the edge that
     hides some of them (the bottom one, then the top one once scrolled to the end)"""
     imgui.begin_child("rows", ImVec2(width, height))
     imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, look.gap))
     # Whole pixels, and one less than the room (or the room a scroll bar leaves): the frames' right side, a line on
     # the room's edge, would be cut at some widths
     row_width = math.floor(imgui.get_content_region_avail().x) - 1
-    for i in range(len(STEPS)):
-        step_row(i, look, row_width)
+    for i in range(len(STRATEGIES)):
+        strategy_row(i, look, row_width)
     imgui.pop_style_var()
     if imgui.get_scroll_max_y() > 0:
         at_end = imgui.get_scroll_y() >= imgui.get_scroll_max_y() - 1
@@ -1994,21 +2001,22 @@ THREADS_TRACK_IN_TEXTS = "C++ N threads"  # in the texts, the threads' track: it
 @cache
 def section_text(section: str) -> str:
     """A ::md section of this file, as markdown, with the threads' track's name in it ("C++, 13 threads")"""
-    threads_track = next(step.name for step in STEPS if step.section in ("Threads", "Web Workers"))
+    threads_track = next(strategy.name for strategy in STRATEGIES if strategy.section in ("Threads", "Web Workers"))
     markdown = rich_md.resolve_transclusions(f"![[#{section}]]", read_source, __file__)
     return markdown.replace(THREADS_TRACK_IN_TEXTS, threads_track).replace("ARTICLE_URL", ARTICLE_URL)
 
 
-APP_NOTES = ("NumPy",)  # the steps whose note differs in the desktop app: the section "<step> in short, in the app"
+# The strategies whose note differs in the desktop app: the section "<strategy> in short, in the app"
+APP_NOTES = ("NumPy",)
 
 
-def step_note(i: int) -> str:
-    """A step in four points, in markdown: its card's back, and the opening of its page. A few notes hold figures of
-    this run: the steps after plain Python, and how long Python takes to build a frame of this page."""
-    section = STEPS[i].section
+def strategy_note(i: int) -> str:
+    """A strategy in four points, in markdown: its card's back, and the opening of its page. A few notes hold figures of
+    this run: the strategies after plain Python, and how long Python takes to build a frame of this page."""
+    section = STRATEGIES[i].section
     in_app = not IN_BROWSER and section in APP_NOTES
     note = section_text(f"{section} in short, in the app" if in_app else f"{section} in short")
-    ways = {5: "five", 6: "six"}.get(len(STEPS) - 1, str(len(STEPS) - 1))
+    ways = {5: "five", 6: "six"}.get(len(STRATEGIES) - 1, str(len(STRATEGIES) - 1))
     return with_frame_time(note.replace("WAYS", ways))
 
 
@@ -2025,7 +2033,7 @@ class ShortNote:
     """The short note that a tap on a track, or on "What's this?", shows: a card over the tracks, with a veil. It
     grows from what was tapped to its place, then its content fades in. It closes the other way: its content fades
     out, then it shrinks back into what was tapped."""
-    step: int | None  # the track's strategy (None: "What's this?", or the band's help)
+    strategy: int | None  # the track's strategy (None: "What's this?", or the band's help)
     anchor: Box  # what was tapped: the card grows from it, and shrinks back into it
     since: float  # when it was tapped (imgui.get_time())
     closing_since: float | None = None  # when its closing started (None: it is open, or on its way)
@@ -2173,7 +2181,7 @@ def note_buttons(i: int | None, about_band: bool, wide: bool) -> None:
         clicked = accent_button(label, ImVec2(0, height)) if is_main else imgui.button(label, ImVec2(0, height))
         if clicked and i is not None:
             SHORT_NOTE = None  # the card grows on, into the strategy's page
-            open_step(i, (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()))
+            open_strategy(i, (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size()))
         elif clicked and place is not None:
             SHORT_NOTE = None
             NAV.go(place)
@@ -2183,11 +2191,11 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
     """The note's title (and its × on a wide window), the strategy's figures and its points, then its buttons. In a
     card taller than max_height, its figures and its points scroll between its title and its buttons, and a thin
     line above the buttons says that more is below."""
-    i = note.step
+    i = note.strategy
     if note.about_band:
         title_text, points = "Measure with a different number of iterations", section_text("The band in short")
     else:
-        title_text, points = info_note() if i is None else (STEPS[i].name, step_note(i))
+        title_text, points = info_note() if i is None else (STRATEGIES[i].name, strategy_note(i))
     # The title, wrapped where it is long, left of the × on a wide window
     title_top = imgui.get_cursor_pos()
     cross_x = imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height()
@@ -2211,7 +2219,7 @@ def short_note_content(note: ShortNote, max_height: float, wide: bool) -> None:
     imgui.set_next_window_size_constraints(ImVec2(0, 0), ImVec2(imgui.FLT_MAX, text_height))
     with scrolling_area_keeping_its_width("note text", ImVec2(0, 0), imgui.ChildFlags_.auto_resize_y):
         if i is not None:
-            lack = step_lack(STEPS[i])
+            lack = strategy_lack(STRATEGIES[i])
             speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
             push_font_at(None, em_size(1.6))
             imgui.text(lack.in_short if lack else speedup)
@@ -2243,7 +2251,7 @@ def card_box(note: ShortNote, wide: bool) -> Box:
     assert place_box is not None
     place, margin = place_box, em_size(NOTE_MARGIN_EM)
     if wide:
-        is_info = note.step is None and not note.about_band
+        is_info = note.strategy is None and not note.about_band
         width = min(em_size(INFO_NOTE_EM if is_info else NOTE_EM), tracks_column[1] - tracks_column[0])
         middle = (tracks_column[0] + tracks_column[1]) / 2
     else:
@@ -2343,7 +2351,7 @@ def band(width: float, wide: bool, compact: bool) -> None:
                 if GPU is not None:  # the GPU keeps one picture: the benchmark's is computed again
                     GPU.draw(*grid(), FAST_MAX_ITER)
 
-            imgui_kit.flow_next()  # or a play: all the steps at one of these limits
+            imgui_kit.flow_next()  # or a play: all the strategies at one of these limits
             imgui.begin_group()
             if with_label:
                 imgui.align_text_to_frame_padding()
@@ -2372,7 +2380,7 @@ def band(width: float, wide: bool, compact: bool) -> None:
 
 
 def race(width: float, height: float, wide: bool, compact: bool) -> None:
-    """"What's this?", the steps' rows under their scale, and the band at the bottom of this room. Compact: as the
+    """"What's this?", the strategies' rows under their scale, and the band at the bottom of this room. Compact: as the
     compact page shows them, for all the rows to fit (COMPACT_BELOW_EM)."""
     global band_height, tracks_column
     imgui.begin_group()
@@ -2383,8 +2391,8 @@ def race(width: float, height: float, wide: bool, compact: bool) -> None:
     room = height - (imgui.get_cursor_screen_pos().y - top_left.y) - axis_height - band_height - 2 * spacing
     look = row_look(width, room, compact)
     gains_axis(look, width)
-    rows_height = len(STEPS) * look.height + (len(STEPS) - 1) * look.gap
-    step_rows(look, width, max(min(room, rows_height), look.height))
+    rows_height = len(STRATEGIES) * look.height + (len(STRATEGIES) - 1) * look.gap
+    strategy_rows(look, width, max(min(room, rows_height), look.height))
     band_top = max(imgui.get_cursor_screen_pos().y, top_left.y + height - band_height)
     imgui.set_cursor_screen_pos(ImVec2(top_left.x, band_top))
     band(width, wide, compact)
@@ -2393,9 +2401,9 @@ def race(width: float, height: float, wide: bool, compact: bool) -> None:
 
 
 DEFINITION_LINE = re.compile(r"^(?:def|class|(?:async )?function|EXPORT \w+) (\w+)")  # a function, or a class
-# In mandelbench.py, after its steps: the places of its code that a reader looks for, with their function or class
+# In mandelbench.py, after its strategies: the places of its code that a reader looks for, with their function or class
 LANDMARKS = [("Loading the C++", "load_kernel"), ("The race: the strategies in turn", "Race"),
-             ("The colors of the picture", "colors"), ("A strategy's track", "step_row"),
+             ("The colors of the picture", "colors"), ("A strategy's track", "strategy_row"),
              ("The comparison", "runs_view"), ("The whole GUI", "gui")]
 TOP_OF_FILE = "Top of the file"
 
@@ -2501,13 +2509,13 @@ class CodePlace:
 
 @cache
 def code_places(name: str, shows_texts: bool) -> list[CodePlace]:
-    """The places of a file, in the text shown. In this one: the steps' functions, named as their rows, then the
+    """The places of a file, in the text shown. In this one: the strategies' functions, named as their rows, then the
     LANDMARKS. In another one: its functions and its classes, in order."""
     lines = shown_file(name, shows_texts).text.splitlines()
     definitions = {found.group(1): k for k, line in enumerate(lines) if (found := DEFINITION_LINE.match(line))}
     if name != Path(__file__).name:
         return [CodePlace(definition, "", line) for definition, line in definitions.items()]
-    named = [(step.name, step.compute.__name__) for step in STEPS] + LANDMARKS
+    named = [(strategy.name, strategy.compute.__name__) for strategy in STRATEGIES] + LANDMARKS
     return [CodePlace(title, definition, definitions[definition]) for title, definition in named]
 
 
@@ -2935,15 +2943,15 @@ def plot_height() -> float:
 
 
 def run_aside(run: speed_runs.Run) -> float:
-    """Where a shared run's dots stand, aside of their step, the same way at each step: the dots of a step do not
-    pile up (the plot's "Dots" look)"""
+    """Where a shared run's dots stand, aside of their strategy, the same way at each strategy: the dots of a strategy
+    do not pile up (the plot's "Dots" look)"""
     return float(run.id * 0.618 % 1.0 - 0.5) * 0.5
 
 
 def run_line(label: str, speeds: list[float | None], color: tuple[float, float, float, float],
              aside: float = 0.0) -> None:
-    """A run in the plot: a line across the steps, with a dot at each, `aside` of them (on its own dots, in the
-    "Dots" look). It stops at a step that did not run."""
+    """A run in the plot: a line across the strategies, with a dot at each, `aside` of them (on its own dots, in the
+    "Dots" look). It stops at a strategy that did not run."""
     xs = np.arange(len(speeds), dtype=np.float64) + aside
     ys = np.array([speed or np.nan for speed in speeds], np.float64)
     implot.plot_line(label, xs, ys, implot.Spec(line_color=ImVec4(*color), line_weight=em_size(0.16),
@@ -2953,28 +2961,28 @@ def run_line(label: str, speeds: list[float | None], color: tuple[float, float, 
 def linear_ticks(top: float) -> list[float]:
     """From 0 to `top`, three to six round values: 0, 500 G, 1 T, 1.5 T"""
     decade = 10.0 ** np.floor(np.log10(top))
-    step = next(decade * share for share in (2, 1, 0.5, 0.2, 0.1) if top / (decade * share) >= 3)
-    return [float(tick) for tick in np.arange(0.0, top, step)]
+    strategy = next(decade * share for share in (2, 1, 0.5, 0.2, 0.1) if top / (decade * share) >= 3)
+    return [float(tick) for tick in np.arange(0.0, top, strategy)]
 
 
 def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
-    """The speeds across the steps, on a log scale, or a linear one. The shared runs are dots, or lines. This
+    """The speeds across the strategies, on a log scale, or a linear one. The shared runs are dots, or lines. This
     machine's run is a line in the accent color, and the run picked in the table a line in orange."""
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select
     is_tight = imgui.get_content_region_avail().x < em_size(RUNS_PLOT_TIGHT_EM)  # even their short names touch
     push_font_at(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
-    # The steps' names in full where the widest one fits its slot, with a space on each side
+    # The strategies' names in full where the widest one fits its slot, with a space on each side
     slot = (imgui.get_content_region_avail().x - em_size(PLOT_LEFT_AXIS_EM)) / len(speed_runs.SPEEDS)
     has_room = max(imgui.calc_text_size(name).x for name in ("Python", "Threads", "NumPy")) + em_size(1.2) <= slot
     if not implot.begin_plot("##shared runs plot", ImVec2(-1, height), flags):
         imgui.pop_font()
         return
-    steps = np.arange(len(speed_runs.SPEEDS), dtype=np.float64)
+    strategies = np.arange(len(speed_runs.SPEEDS), dtype=np.float64)
     own_speeds = [own[speed] for speed in speed_runs.SPEEDS] if own is not None else []
     implot.setup_axes("", "iterations/s" if LOOK.linear else "iterations/s, log scale",
                       implot.AxisFlags_.no_grid_lines, implot.AxisFlags_.none)
-    implot.setup_axis_limits(implot.ImAxis_.x1, -0.5, len(steps) - 0.5, implot.Cond_.always)
-    if LOOK.linear:  # up to the fastest speed shown: on this scale, the slow steps all lie on the axis
+    implot.setup_axis_limits(implot.ImAxis_.x1, -0.5, len(strategies) - 0.5, implot.Cond_.always)
+    if LOOK.linear:  # up to the fastest speed shown: on this scale, the slow strategies all lie on the axis
         fastest = max([speed or 0.0 for run in runs for speed in run.speeds] + [speed or 0.0 for speed in own_speeds])
         top = 1.05 * fastest if fastest else PLOT_SPEEDS[1]
         ticks = linear_ticks(top)
@@ -2984,8 +2992,8 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: fl
         implot.setup_axis_scale(implot.ImAxis_.y1, implot.Scale_.log10)
         implot.setup_axis_limits(implot.ImAxis_.y1, PLOT_SPEEDS[0], PLOT_SPEEDS[1], implot.Cond_.always)
     names = ["Python" if has_room else "Py", "NumPy", "JS", "C++", "Threads" if has_room else "Thr.", "Tuned", "GPU"]
-    assert len(names) == len(steps)  # ImPlot reads a name per tick, and does not check that it has one
-    implot.setup_axis_ticks(implot.ImAxis_.x1, steps.tolist(), names, False)
+    assert len(names) == len(strategies)  # ImPlot reads a name per tick, and does not check that it has one
+    implot.setup_axis_ticks(implot.ImAxis_.x1, strategies.tolist(), names, False)
     implot.setup_axis_ticks(implot.ImAxis_.y1, ticks,
                             [speed_text(tick).replace(".0", "") if tick else "0" for tick in ticks], False)
     implot.setup_legend(implot.Location_.north_west, implot.LegendFlags_.no_buttons | implot.LegendFlags_.no_menus)
@@ -2995,13 +3003,13 @@ def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: fl
         crowded = 2 if len(runs) > 300 else 1 if len(runs) > 30 else 0  # the more runs, the fainter each one
         speeds = np.array([[speed or np.nan for speed in run.speeds] for run in runs], np.float64)
         if LOOK.kind == AS_LINES:  # one call for all the lines: a NaN after each run stops its line
-            xs = np.tile(np.append(steps, np.nan), len(runs))
+            xs = np.tile(np.append(strategies, np.nan), len(runs))
             ys = np.hstack([speeds, np.full((len(runs), 1), np.nan)]).ravel()
             color = ImVec4(ink.x, ink.y, ink.z, (0.55, 0.3, 0.1)[crowded])
             implot.plot_line("Others", xs, ys, implot.Spec(line_color=color))
-        else:  # a run's dots stand a little aside of their step
+        else:  # a run's dots stand a little aside of their strategy
             aside = np.array([run_aside(run) for run in runs])
-            xs, ys = (steps[None, :] + aside[:, None]).ravel(), speeds.ravel()
+            xs, ys = (strategies[None, :] + aside[:, None]).ravel(), speeds.ravel()
             color = ImVec4(ink.x, ink.y, ink.z, (0.8, 0.55, 0.3)[crowded])
             dots = implot.Spec(marker=implot.Marker_.circle, marker_size=em_size((0.25, 0.18, 0.13)[crowded]),
                                marker_fill_color=color, marker_line_color=color, line_weight=0.0)
@@ -3036,16 +3044,16 @@ def here_marks(crowded: int) -> tuple[implot.Spec, implot.Spec]:
     return others, you
 
 
-def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int,
+def here_all_strategies(own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int,
                    height: float) -> None:
-    """You are here, on every step at once: a line per step, on a log scale from its slowest run at the left to its
-    fastest at the right (their speeds under its ends), a dot per run, and this machine's mark, with the share of the
+    """You are here, on every strategy at once: a line per strategy, on a log scale from its slowest run at the left to
+    its fastest at the right (their speeds under its ends), a dot per run, and this machine's mark, with the share of the
     other runs that it beats (and its speed, where the room allows). The run picked in the table: an orange ring on
     each line (a faint one for the run under the mouse). Under the plot, the average of these shares."""
     width = imgui.get_content_region_avail().x
     titles = SPEED_TITLES if width >= em_size(RUNS_PLOT_NAMES_EM) else SPEED_SHORT_TITLES
     with_speed = width >= em_size(HERE_SPEED_EM)
-    rows = np.arange(len(titles), dtype=np.float64)[::-1]  # the first step at the top
+    rows = np.arange(len(titles), dtype=np.float64)[::-1]  # the first strategy at the top
     shares: list[int] = []
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select | implot.Flags_.no_legend
     picked = next((run for run in runs if run.id == LOOK.picked_id), None)
@@ -3062,9 +3070,9 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
         implot.setup_axis_ticks(implot.ImAxis_.y1, rows[::-1].tolist(), titles[::-1], False)
         others_spec, you_spec = here_marks(crowded)
         xs, ys, own_xs, own_ys = [], [], [], []
-        for step, row in enumerate(rows):
-            others = [speed for run in runs if (speed := run.speeds_to_rank()[step])]
-            own = own_speeds[step] if own_speeds else None
+        for strategy, row in enumerate(rows):
+            others = [speed for run in runs if (speed := run.speeds_to_rank()[strategy])]
+            own = own_speeds[strategy] if own_speeds else None
             every = others + ([own] if own else [])
             if not every:
                 continue
@@ -3073,7 +3081,7 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
             def place(speed: float, slowest: float = slowest, fastest: float = fastest) -> float:
                 return float((np.log10(speed) - slowest) / (fastest - slowest)) if fastest > slowest else 0.5
 
-            implot.plot_line(f"##line {step}", np.array([0.0, 1.0]), np.array([row, row]),
+            implot.plot_line(f"##line {strategy}", np.array([0.0, 1.0]), np.array([row, row]),
                              implot.Spec(line_color=imgui.get_style_color_vec4(imgui.Col_.border)))
             line_ends(min(every), max(every), float(row))
             xs += [place(speed) for speed in others]
@@ -3083,7 +3091,7 @@ def here_all_steps(own_speeds: list[float | None] | None, runs: list[speed_runs.
                 own_xs.append(place(own))
                 own_ys.append(float(row))
             for k, (run, _) in enumerate(rings):
-                if speed := run.speeds_to_rank()[step]:
+                if speed := run.speeds_to_rank()[strategy]:
                     ring_xs[k].append(place(speed))
                     ring_ys[k].append(float(row))
             if share is not None and own:
@@ -3130,14 +3138,14 @@ def line_ends(slowest: float, fastest: float, row: float) -> None:
 
 
 def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
-    """You are here: this machine's place among the shared runs that pass the filters, on every step. Like with like
+    """You are here: this machine's place among the shared runs that pass the filters, on every strategy. Like with like
     at first (LOOK.like_with_like): a browser run against the browser runs, a desktop run against the desktop runs."""
     own_run = own_as_run(own) if own is not None else None
     if own_run is not None and LOOK.like_with_like:
         runs = [run for run in runs if run.runs_in == own_run.runs_in]
     own_speeds = own_run.speeds_to_rank() if own_run is not None else None
     crowded = 2 if len(runs) > 300 else 1 if len(runs) > 30 else 0  # the more runs, the fainter each one
-    here_all_steps(own_speeds, runs, crowded, height)
+    here_all_strategies(own_speeds, runs, crowded, height)
     if own_run is not None and LOOK.like_with_like:
         dimmed_text(f"Against the other {own_run.runs_in} runs only. The filters can show them all.")
 
@@ -3243,31 +3251,31 @@ def two_line_columns(width: float, shape: tuple[list[str], bool] | None = None
 
 
 def sort_titles(titles: list[str], unit_under: bool, edges: list[float]) -> None:
-    """The titles of the two-line table, one per step, each with its column's unit ("Python M/s"), in the unit's
-    color. unit_under: the unit stands under its title. A click on a title sorts by its step: the fastest first,
+    """The titles of the two-line table, one per strategy, each with its column's unit ("Python M/s"), in the unit's
+    color. unit_under: the unit stands under its title. A click on a title sorts by its strategy: the fastest first,
     then the slowest first, then no more. A triangle after the title tells the order."""
     left, line = imgui.get_cursor_pos_x(), imgui.get_text_line_height()
     draw = imgui.get_window_draw_list()
-    for step, title in enumerate(titles):
-        if step > 0:
+    for strategy, title in enumerate(titles):
+        if strategy > 0:
             imgui.same_line()
-        imgui.set_cursor_pos_x(left + edges[step])
-        corner, unit = imgui.get_cursor_screen_pos(), SPEED_UNITS_IN_TABLE[step]
-        size = ImVec2(edges[step + 1] - edges[step], (2 if unit_under else 1) * line)
-        if imgui.selectable(f"##sort {step}", False, 0, size)[0]:
-            if LOOK.sort_step != step:
-                LOOK.sort_step, LOOK.fastest_first = step, True
+        imgui.set_cursor_pos_x(left + edges[strategy])
+        corner, unit = imgui.get_cursor_screen_pos(), SPEED_UNITS_IN_TABLE[strategy]
+        size = ImVec2(edges[strategy + 1] - edges[strategy], (2 if unit_under else 1) * line)
+        if imgui.selectable(f"##sort {strategy}", False, 0, size)[0]:
+            if LOOK.sort_strategy != strategy:
+                LOOK.sort_strategy, LOOK.fastest_first = strategy, True
             elif LOOK.fastest_first:
                 LOOK.fastest_first = False
             else:
-                LOOK.sort_step = None
+                LOOK.sort_strategy = None
         # The title and its unit are drawn over the item that takes the click
         title_end = corner.x + imgui.calc_text_size(title).x
         unit_at = ImVec2(corner.x, corner.y + line) if unit_under else ImVec2(title_end + imgui.calc_text_size(" ").x,
                                                                              corner.y)
         draw.add_text(corner, unit_color(unit), title)
         draw.add_text(unit_at, unit_color(unit), f"{unit}/s")
-        if LOOK.sort_step == step:  # the triangle points down when the fastest come first
+        if LOOK.sort_strategy == strategy:  # the triangle points down when the fastest come first
             half = 0.22 * imgui.get_font_size()
             first_line_end = title_end if unit_under else unit_at.x + imgui.calc_text_size(f"{unit}/s").x
             x = first_line_end + 0.5 * SORT_MARK_EM * imgui.get_font_size()
@@ -3284,7 +3292,7 @@ class RowTexts:
     name: str  # what the machine is, given way to where it ran, at the room's width
     name_width: float
     where: str  # where it ran: its system, and its browser or its Python
-    speeds: list[tuple[int, str, float]]  # for each step with a speed: the step, its number, its bar's share
+    speeds: list[tuple[int, str, float]]  # for each strategy with a speed: the strategy, its number, its bar's share
 
 
 row_texts_kept: dict[tuple[Any, ...], RowTexts] = {}  # by run, width and font: the table lays them out once
@@ -3301,8 +3309,8 @@ def row_texts(run: speed_runs.Run, is_own: bool, width: float, fastest: tuple[fl
             row_texts_kept.clear()
         where = f", {where_it_ran(run)}"
         fitted = fitting(name, width - imgui.calc_text_size(where).x)  # the name gives way: the rest is short
-        speeds = [(step, speed_in_unit(speed, SPEED_UNITS_IN_TABLE[step]), speed_share(speed, fastest[step]))
-                  for step, speed in enumerate(run.speeds) if speed]
+        speeds = [(strategy, speed_in_unit(speed, SPEED_UNITS_IN_TABLE[strategy]),
+                   speed_share(speed, fastest[strategy])) for strategy, speed in enumerate(run.speeds) if speed]
         texts = row_texts_kept[key] = RowTexts(fitted, imgui.calc_text_size(fitted).x, where, speeds)
     return texts
 
@@ -3313,16 +3321,16 @@ def table_row_height() -> float:
 
 
 def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
-    """The runs, two lines per machine: what it is, then its speeds under the steps' titles, each over its bar. A
+    """The runs, two lines per machine: what it is, then its speeds under the strategies' titles, each over its bar. A
     title's color tells its column's unit. Nothing scrolls sideways, whatever the window's width. This machine's run
     comes first, shared or not. A click on another machine picks its run: the plot draws its line; under the mouse,
     a machine shows its frame, and the plot draws its run faintly. The table fills the room left, TABLE_LEAST_RUNS
     high at least, and ends after its last run. Under it, a line says how its bars are scaled."""
     fastest = fastest_per_column(runs, own)
     runs = list(runs)
-    if LOOK.sort_step is not None:  # else as the server lists them: the newest first
-        step = LOOK.sort_step
-        runs.sort(key=lambda run: run.speeds[step] or 0.0, reverse=LOOK.fastest_first)
+    if LOOK.sort_strategy is not None:  # else as the server lists them: the newest first
+        strategy = LOOK.sort_strategy
+        runs.sort(key=lambda run: run.speeds[strategy] or 0.0, reverse=LOOK.fastest_first)
     if own is not None:
         runs.insert(0, own_as_run(own))
 
@@ -3370,9 +3378,10 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
             texts = row_texts(run, is_own, width, fastest)
             draw_list.add_text(corner + ImVec2(0, margin), ink, texts.name)
             draw_list.add_text(corner + ImVec2(texts.name_width, margin), faint_ink, texts.where)
-            for step, number, share in texts.speeds:
-                at = corner + ImVec2(edges[step], margin + line_height)
-                speed_cell(at, edges[step + 1] - edges[step] - 2 * margin, number, share, SPEED_UNITS_IN_TABLE[step])
+            for strategy, number, share in texts.speeds:
+                at = corner + ImVec2(edges[strategy], margin + line_height)
+                cell_width = edges[strategy + 1] - edges[strategy] - 2 * margin
+                speed_cell(at, cell_width, number, share, SPEED_UNITS_IN_TABLE[strategy])
     imgui.end_child()
     imgui.pop_style_var()
     dimmed_text("Each bar is to scale within its column: the longest is the column's fastest run.")
@@ -3438,9 +3447,9 @@ def read_source(path: str) -> str | None:
 
 
 @cache
-def step_text(section: str) -> list[tuple[bool, str]]:
-    """A step's text, cut at its code blocks: its parts in order, each with whether it is code. A step's page draws
-    the prose in a column, and the code across the window."""
+def strategy_text(section: str) -> list[tuple[bool, str]]:
+    """A strategy's text, cut at its code blocks: its parts in order, each with whether it is code. A strategy's page
+    draws the prose in a column, and the code across the window."""
     markdown = section_text(section)
     parts: list[tuple[bool, str]] = []
     lines: list[str] = []
@@ -3519,7 +3528,7 @@ SNIPPET_LANGUAGES = {"python": immapp.snippets.SnippetLanguage.python, "py": imm
                      "cpp": immapp.snippets.SnippetLanguage.cpp, "glsl": immapp.snippets.SnippetLanguage.glsl,
                      "javascript": language_if_known("javascript"), "js": language_if_known("javascript"),
                      "sh": language_if_known("shell")}
-step_files_shown: dict[int, str] = {}  # per step: the file of its own that its page shows ("": its first one)
+strategy_files_shown: dict[int, str] = {}  # per strategy: the file of its own that its page shows ("": its first one)
 
 
 @dataclass
@@ -3555,27 +3564,27 @@ def code_block(code: str, language: str) -> None:
 
 
 def fenced_code_block(markdown: str) -> None:
-    """A fenced code block of a step's text (```cpp ... ```), at its full height"""
+    """A fenced code block of a strategy's text (```cpp ... ```), at its full height"""
     lines = markdown.splitlines()
     fence = lines[0][:len(lines[0]) - len(lines[0].lstrip("`"))]
     end = -1 if lines[-1].strip() == fence else len(lines)
     code_block("\n".join(lines[1:end]), lines[0].lstrip("`").strip())
 
 
-def step_header(i: int) -> None:
-    """At the top of a step's page: its picture and, beside it, its gain over plain Python, its speed, and the time of
-    its picture in the benchmark"""
-    step, result = STEPS[i], BENCHMARK.results[i]
-    width = min(em_size(STEP_CARD_EM), STEP_PICTURE_SHARE * imgui.get_content_region_avail().x)
-    if step.on_gpu and GPU is not None:
+def strategy_header(i: int) -> None:
+    """At the top of a strategy's page: its picture and, beside it, its gain over plain Python, its speed, and the time
+    of its picture in the benchmark"""
+    strategy, result = STRATEGIES[i], BENCHMARK.results[i]
+    width = min(em_size(STRATEGY_CARD_EM), STRATEGY_PICTURE_SHARE * imgui.get_content_region_avail().x)
+    if strategy.on_gpu and GPU is not None:
         imgui.image(imgui.ImTextureRef(GPU.texture_id), (width, width * HEIGHT / WIDTH))
     else:  # its picture may still fill in: the race goes on behind the page
         shown = current_race().results[i]
-        immvision.image_display(f"##page {step.name}", shown.rgb, (int(width), 0),
+        immvision.image_display(f"##page {strategy.name}", shown.rgb, (int(width), 0),
                                 refresh_image=current_race().running() is not None)
     imgui.same_line(0, em_size(1))
     imgui.begin_group()
-    lack = step_lack(step)
+    lack = strategy_lack(strategy)
     speedup, speed = card_figures(BENCHMARK, i, SPEED_UNITS[0])
     push_font_at(None, em_size(SPEEDUP_FONT))
     imgui.text(lack.in_short if lack else speedup)
@@ -3588,16 +3597,16 @@ def step_header(i: int) -> None:
     imgui.end_group()
 
 
-def step_page(i: int) -> None:
-    """A step's page, in one scroll: its picture and its figures, its four points (folded), its text with its code
+def strategy_page(i: int) -> None:
+    """A strategy's page, in one scroll: its picture and its figures, its four points (folded), its text with its code
     (open), then the files of its own, one at a time. The code shows at its full height. Its text, narrower than
     its code, starts at the same left edge."""
-    step, parts = STEPS[i], step_text(STEPS[i].section)
-    step_header(i)
+    strategy, parts = STRATEGIES[i], strategy_text(STRATEGIES[i].section)
+    strategy_header(i)
     imgui.spacing()
     if imgui.collapsing_header("In short"):
         with text_column("in short"):
-            render_points(step_note(i))
+            render_points(strategy_note(i))
     if imgui.collapsing_header("Details", imgui.TreeNodeFlags_.default_open):
         for k, (is_code, markdown) in enumerate(parts):
             if is_code:
@@ -3605,21 +3614,21 @@ def step_page(i: int) -> None:
             else:
                 with text_column(f"text {k}"):
                     rich_md.render_raw(markdown)
-        if step.on_gpu:
+        if strategy.on_gpu:
             with text_column("shader"):
                 rich_md.render("The shader, for one pixel:")
             code_block(FRAGMENT_SHADER, "glsl")
-    if step.files:
+    if strategy.files:
         imgui.spacing()
-        shown = step_files_shown.get(i) or step.files[0]
+        shown = strategy_files_shown.get(i) or strategy.files[0]
         imgui.align_text_to_frame_padding()
         imgui.text_disabled("Its files:")
         imgui.same_line()
         imgui.set_next_item_width(min(imgui.get_content_region_avail().x, em_size(16)))
-        if imgui.begin_combo("##step files", shown):
-            for name in step.files:
+        if imgui.begin_combo("##strategy files", shown):
+            for name in strategy.files:
                 if imgui.selectable(name, name == shown)[0]:
-                    step_files_shown[i] = name
+                    strategy_files_shown[i] = name
             imgui.end_combo()
         code_block(read_source(str(HERE / shown)) or "", Path(shown).suffix.lstrip("."))
 
@@ -3669,7 +3678,7 @@ def code_size_stepper(height: float) -> None:
 
 
 def reading_bar(name: str, wide: bool) -> None:
-    """At the top of a step's page: the way back to the cards, and the step's name. On a phone, its button is a
+    """At the top of a strategy's page: the way back to the cards, and the strategy's name. On a phone, its button is a
     thumb's height."""
     imgui.push_style_color(imgui.Col_.child_bg, ground(BAND_CONTRAST))
     imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
@@ -3860,23 +3869,24 @@ def tour_picture(width: float) -> None:
     callout_heights["picture"] = imgui.get_item_rect_size().y
 
 
-def step_reading(i: int, wide: bool) -> None:
-    """A step's page: its bar, then its content, which scrolls under the bar: STEP_PAGE_EM wide at most, centered"""
-    reading_bar(STEPS[i].name, wide)
-    if NAV.step is None:
+def strategy_reading(i: int, wide: bool) -> None:
+    """A strategy's page: its bar, then its content, which scrolls under the bar: STRATEGY_PAGE_EM wide at most,
+    centered"""
+    reading_bar(STRATEGIES[i].name, wide)
+    if NAV.strategy is None:
         return  # the bar's button was clicked: the cards show at the next frame
     if NAV.just_opened:
         imgui.set_next_window_scroll((0, 0))
-    with scrolling_area_keeping_its_width(f"step page {i}", ImVec2(0, 0)):
-        page_width = min(em_size(STEP_PAGE_EM), imgui.get_content_region_avail().x)
+    with scrolling_area_keeping_its_width(f"strategy page {i}", ImVec2(0, 0)):
+        page_width = min(em_size(STRATEGY_PAGE_EM), imgui.get_content_region_avail().x)
         center_next(page_width)
         imgui.begin_child("page column", ImVec2(page_width, 0), imgui.ChildFlags_.auto_resize_y)
-        step_page(i)
+        strategy_page(i)
         imgui.end_child()
 
 
 def home(wide: bool) -> None:
-    """The title, the steps' rows with their band and, on a wide window, the comparison with other machines beside
+    """The title, the strategies' rows with their band and, on a wide window, the comparison with other machines beside
     them. The rows and the band fit in the window. Over them, the short note of a tapped row."""
     compact = not wide and imgui.get_content_region_avail().y < em_size(COMPACT_BELOW_EM)
     title(compact)
@@ -3898,8 +3908,8 @@ def home(wide: bool) -> None:
 def place_content(wide: bool) -> None:
     """What the current place shows, in the room left by the bar or the rail"""
     if NAV.place == BENCHMARK_PLACE:
-        if NAV.step is not None:
-            step_reading(NAV.step, wide)
+        if NAV.strategy is not None:
+            strategy_reading(NAV.strategy, wide)
         else:
             home(wide)
     elif NAV.place == COMPARE_PLACE:
@@ -3912,7 +3922,7 @@ def place_content(wide: bool) -> None:
 
 def shows_frame_time() -> bool:
     """A text in view gives the time Python takes to build a frame: the info note"""
-    return SHORT_NOTE is not None and SHORT_NOTE.step is None and not SHORT_NOTE.about_band
+    return SHORT_NOTE is not None and SHORT_NOTE.strategy is None and not SHORT_NOTE.about_band
 
 
 def keep_frames_coming(idling: hello_imgui.FpsIdling) -> None:
@@ -3950,11 +3960,11 @@ def gui() -> None:
         OPENING = None  # another place, or the page has faded in
     # A place keeps its own scroll. A strategy's page, About and Code fill it with areas that scroll by themselves:
     # it keeps no room for a scrollbar of its own
-    scrolls_inside = NAV.step is not None or NAV.place in (ABOUT_PLACE, CODE_PLACE)
+    scrolls_inside = NAV.strategy is not None or NAV.place in (ABOUT_PLACE, CODE_PLACE)
     area = imgui_ctx.begin_child if scrolls_inside else scrolling_area_keeping_its_width
     with area(f"place {NAV.place}", ImVec2(0, height)):
         place_box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())
-        fading = OPENING is not None and NAV.step == OPENING.step
+        fading = OPENING is not None and NAV.strategy == OPENING.strategy
         if fading:
             assert OPENING is not None
             imgui.push_style_var(imgui.StyleVar_.alpha, OPENING.shown())

@@ -25,7 +25,7 @@ void main() {
 }
 """
 
-# The same loop as the other steps, for one pixel, then its color from the palette
+# The same loop as the other strategies, for one pixel, then its color from the palette
 FRAGMENT_SHADER = """uniform float u_left, u_top, u_pixel_size;
 uniform int u_max_iter;
 uniform float u_escape_radius;
