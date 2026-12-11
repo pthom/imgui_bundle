@@ -63,6 +63,7 @@ class GpuPicture:
 
     def __init__(self) -> None:
         self.picture, self.probe = Target(), Target()
+        self.small = Target()  # a small picture to read back: a tour's, in the tours' list
         self.texture_id = self.picture.texture  # with OpenGL, ImGui names a texture by OpenGL's own number
         self.vertex_array = GL.glGenVertexArrays(1)
         self.program = GL.glCreateProgram()
@@ -134,6 +135,15 @@ class GpuPicture:
             GL.glBindVertexArray(0)
             GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
             GL.glUseProgram(0)
+
+    def small_picture(self, width: int, height: int, center: tuple[float, float], pixel: float, max_iter: int,
+                      perturbation: bool, lowest: float,
+                      palette: list[tuple[float, tuple[int, int, int]]]) -> np.ndarray:
+        """A small picture of a view, with a palette, read back (it waits for the GPU): RGB, its top row first"""
+        self.draw(self.small, width, height, center, pixel, max_iter, perturbation, lowest, palette)
+        with into(self.small.framebuffer, width, height):
+            data = GL.glReadPixels(0, 0, width, height, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)
+        return np.frombuffer(data, np.uint8).reshape(height, width, 4)[:, :, :3].copy()
 
     def probe_counts(self, width: int, height: int, center: tuple[float, float], pixel: float, max_iter: int,
                      perturbation: bool) -> np.ndarray:

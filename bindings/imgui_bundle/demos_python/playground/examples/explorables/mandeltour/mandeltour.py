@@ -93,6 +93,7 @@ import ctypes
 import json
 import math
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -706,7 +707,8 @@ def proposal(tour: dict[str, Any], author: str, word: str, link: str) -> tuple[s
     (it then goes to the clipboard, and the issue asks for it), else "". """
     name = tour["name"]
     title = f"Tour proposal: {name}"
-    views_json = json.dumps({**tour, "author": author}, indent=1, ensure_ascii=False)
+    entry = {key: value for key, value in tour.items() if key not in PICTURE_KEYS}
+    views_json = json.dumps({**entry, "author": author}, indent=1, ensure_ascii=False)
     head = f"**{name}**, a tour by {author}.\n\n{word.strip() or '(A word about the tour, if you like.)'}\n\n" \
            f"Play it: {link}\n"
     data = f"\n<details><summary>Its entry, for tours.json</summary>\n\n```json\n{views_json}\n```\n</details>\n"
@@ -1141,7 +1143,10 @@ TOUR_CARD_LINES = 2  # its "What to see there": this many lines (it becomes the 
 TOUR_CARD_ALPHA = 0.94  # its ground: nearly opaque, since its fields are read over the picture
 END_CARD_EM = 30  # the end card, on a wide picture: this wide, in em
 BANNER_EM = 34  # a shared tour's banner, on a wide picture
-MENU_DESCRIPTION_EM = 22  # a tour's description in the places menu: cut to this width, at least
+TOURS_LIST_EM = 26  # the tours' list, on a wide picture: this wide, in em
+PLACES_MENU_HEIGHT = 0.75  # the places menu, at most this much of the window's height: then it scrolls
+TOUR_PICTURE_EM = (4.0, 2.5)  # a tour's picture in it, in em
+TOUR_PICTURE_PIXELS = (128, 80)  # computed at this size: twice as many pixels as shown, for sharp screens
 PROPOSE_EM = 30  # "Propose this tour…", on a wide picture
 CARD_RECT_PREF = "tour_card_rect"  # a lasting pref: where the card was moved on a desktop, and its width
 CARD_MIN_WIDTH, CARD_MAX_WIDTH = 300.0, 760.0  # the card's width, when resized by its corner
@@ -2281,23 +2286,102 @@ def truncated(text: str, width: float) -> str:
     return text.rstrip() + "…"
 
 
-def tour_menu_item(name: str, byline: str, description: str, selected: bool) -> bool:
-    """A tour in the places menu: its name, and under it, dimmed, its author and its views, then its description
-    (on one line, cut). Whether it was picked."""
+def png_bytes(rgb: np.ndarray) -> bytes:
+    """An RGB picture as a PNG file's bytes (no library: a header, the rows deflated, an end)"""
+    height, width, _ = rgb.shape
+    rows = b"".join(b"\x00" + rgb[y].tobytes() for y in range(height))  # each row: no filter, then its pixels
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + \
+        chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+
+
+def view_picture(view: dict[str, Any]) -> bytes | None:
+    """A view as a small PNG, drawn by the GPU; by the CPU beyond the GPU's depth or iterations, or without a GPU
+    (a small picture: cheap). The GPU's reference orbit is the view's meanwhile: the main picture computes its own
+    again."""
+    state = STATE
+    assert state is not None
+    w, h = TOUR_PICTURE_PIXELS
+    pixel = view["width"] / w
+    palette = str(view["palette"]) if view.get("palette") in PALETTES else state.palette
+    if GPU is None or pixel < GPU_DEEPEST_PIXEL or view["iterations"] > GPU.max_iter:
+        cpu_view = View(Decimal(view["re"]), Decimal(view["im"]), pixel, w, h, view["iterations"])
+        strategy = perturbation_strategy if pixel < WHOLE_SET[2] / 10.0 ** DOUBLE_ENDS / w else cpp_strategy
+        if KERNELS is None:
+            return None
+        return png_bytes(colors(whole(strategy(cpu_view)), view["iterations"], palette))
+    perturbation = pixel < GPU_PLAIN_PIXEL
+    max_iter = min(view["iterations"], GPU.max_iter)
+    center = (float(view["re"]), float(view["im"]))
+    if perturbation:  # the view's own reference orbit, at its center
+        GPU.set_reference(reference_orbit(View(Decimal(view["re"]), Decimal(view["im"]), pixel / 1e6, 1, 1, max_iter)))
+        state.gpu_ref = state.gpu_drawn = None
+        center = (0.0, 0.0)
+    counts = GPU.probe_counts(GPU_PROBE, max(GPU_PROBE * h // w, 1), center, view["width"] / GPU_PROBE, max_iter,
+                              perturbation)
+    escaped = counts[~np.isnan(counts)]
+    rgb = GPU.small_picture(w, h, center, pixel, max_iter, perturbation, float(escaped.min()) if escaped.size else 0.0,
+                            PALETTES[palette])
+    return png_bytes(rgb)
+
+
+TOUR_PICTURES: dict[str, Any] = {}  # each tour's picture (its last view), by its key: see tour_picture()
+PICTURE_KEYS = ("picture", "picture_of")  # a tour of mine keeps its picture: a PNG in base64, and what it shows
+
+
+def tour_picture(name: str, may_draw: bool) -> Any:
+    """A tour's picture in the tours' list: its last view, drawn once (may_draw: the GPU draws one a frame). A tour of
+    mine keeps it with it (saved); the page's are drawn once a visit. None: not drawn yet, or no GPU."""
+    tour = TOUR_INFO.get(name)
+    if tour is None or not tour["views"]:
+        return None
+    last = tour["views"][-1]
+    key = f"tour picture {name} {last['re']} {last['im']} {last['width']} {last.get('palette', '')}"
+    if key in TOUR_PICTURES:
+        return TOUR_PICTURES[key]
+    kept = tour.get("picture") if tour.get("picture_of") == key else None
+    png = base64.b64decode(kept) if kept else view_picture(last) if may_draw else None
+    if png is None:
+        return None
+    TOUR_PICTURES[key] = hello_imgui.image_and_size_from_encoded_data(png, key)
+    if not kept and my_tour(name) is tour:  # kept with my tour
+        tour["picture"], tour["picture_of"] = base64.b64encode(png).decode(), key
+        save_my_data()
+    return TOUR_PICTURES[key]
+
+
+def tour_row(name: str, description: str, byline: str, selected: bool, width: float, picture: Any) -> bool:
+    """A tour in the tours' list: its picture, its name, two lines of its description, and its author when it is
+    someone else's. Whether it was picked."""
+    style = imgui.get_style()
     line = imgui.get_text_line_height()
-    gap = imgui.get_style().item_spacing.y / 2
-    width = max(imgui.calc_text_size(name).x, imgui.calc_text_size(byline).x)
-    description = truncated(description, max(width, em_size(MENU_DESCRIPTION_EM)))
-    width = max(width, imgui.calc_text_size(description).x)
-    lines = 3 if description else 2
-    clicked = imgui.selectable(f"##tour {name}", selected, size=(width, lines * line + (lines - 1) * gap))[0]
+    thumb = imgui.ImVec2(em_size(TOUR_PICTURE_EM[0]), em_size(TOUR_PICTURE_EM[1]))
+    text_x = thumb.x + style.item_spacing.x
+    text_width = width - text_x
+    lines = wrapped_lines(description, text_width)
+    if len(lines) > 2:
+        lines = [lines[0], truncated(" ".join(lines[1:]), text_width)]
+    height = max(thumb.y, line * (1 + len(lines) + (1 if byline else 0)))
+    clicked = imgui.selectable(f"##tour {name}", selected, size=(width, height))[0]
     low = imgui.get_item_rect_min()
     draw_list = imgui.get_window_draw_list()
-    draw_list.add_text(low, imgui.get_color_u32(imgui.Col_.text), name)
-    dim = imgui.get_color_u32(imgui.Col_.text_disabled)
-    draw_list.add_text((low.x, low.y + line + gap), dim, byline)
-    if description:
-        draw_list.add_text((low.x, low.y + 2 * (line + gap)), dim, description)
+    top = low.y + (height - thumb.y) / 2
+    if picture is not None:
+        draw_list.add_image(imgui.ImTextureRef(picture.texture_id), (low.x, top), (low.x + thumb.x, top + thumb.y))
+    else:  # not drawn yet: a frame
+        draw_list.add_rect((low.x, top), (low.x + thumb.x, top + thumb.y), imgui.get_color_u32(FIELD_BORDER), 3)
+    y = low.y
+    imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, style.font_size_base)
+    draw_list.add_text((low.x + text_x, y), imgui.get_color_u32(imgui.Col_.text), truncated(name, text_width))
+    imgui.pop_font()
+    y += line
+    for text in lines:
+        draw_list.add_text((low.x + text_x, y), imgui.get_color_u32(imgui.Col_.text_disabled), text)
+        y += line
+    if byline:
+        draw_list.add_text((low.x + text_x, y), imgui.get_color_u32(GOLD), byline)
     return clicked
 
 
@@ -2305,6 +2389,8 @@ def places_menu(popup: str, place: str) -> None:
     """The tours (several views, played in turn), the places, my places, and a location to paste"""
     state = STATE
     assert state is not None
+    viewport = imgui.get_main_viewport().size
+    imgui.set_next_window_size_constraints((0, 0), (viewport.x, viewport.y * PLACES_MENU_HEIGHT))  # then it scrolls
     if not begin_popup(popup):
         return
     if not picker_known():  # the visitor found the picker: no hint for it
@@ -2312,7 +2398,10 @@ def places_menu(popup: str, place: str) -> None:
     mine = my_tours()
     my_places = MY_DATA["places"]
     places_of_mine = {view["name"] for view in my_places}
-    for title, tours in (("Tours", True), ("My tours", True), ("Places", False)):
+    room = imgui.get_main_viewport().size.x - imgui.get_window_pos().x - 2 * imgui.get_style().window_padding.x
+    width = min(em_size(TOURS_LIST_EM), room - em_size(MARGIN_EM))  # on a phone: up to the window's right margin
+    may_draw = True  # a tour's picture a frame: drawing one waits for the GPU
+    for title, tours in (("My tours", True), ("Tours", True), ("Places", False)):
         listed = [(name, zooms) for name, _point, zooms in PLACES if name not in places_of_mine and
                   (name in mine if title == "My tours" else name not in mine and (name in TOUR_INFO) == tours)]
         if listed:
@@ -2322,9 +2411,14 @@ def places_menu(popup: str, place: str) -> None:
             note = f"{len(zooms)} view{'' if len(zooms) == 1 else 's'}" if tours else ""
             if tours and deepest >= 1:
                 note += f", to 10^{deepest}"
-            description = str(TOUR_INFO.get(name, {}).get("description", ""))
-            picked = tour_menu_item(name, f"by {tour_author(name)} · {note}", description, name == place) if tours \
-                else menu_item(name, note, name == place, em_size(11))
+            if tours:
+                author = tour_author(name)
+                picture = tour_picture(name, may_draw)
+                may_draw = may_draw and picture is not None
+                picked = tour_row(name, str(TOUR_INFO[name].get("description", "")),
+                                  f"by {author}" if author != PAGE_AUTHOR else "", name == place, width, picture)
+            else:
+                picked = menu_item(name, note, name == place, em_size(11))
             if picked:
                 state.playing = len(zooms) > 1  # a tour plays from its start
                 state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)

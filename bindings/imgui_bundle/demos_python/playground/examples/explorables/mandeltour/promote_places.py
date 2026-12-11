@@ -20,6 +20,7 @@ TOURS_FILE = HERE / "tours.json"
 def promote(entries: list[dict[str, Any]], into: list[dict[str, Any]], kind: str) -> None:
     """Moves these entries (tours, or places) into that list of tours.json: in place of the entries of their names"""
     for entry in entries:
+        entry = {key: value for key, value in entry.items() if key not in ("picture", "picture_of")}  # drawn again
         name = entry["name"]
         old = next((i for i, here in enumerate(into) if here["name"] == name), None)
         if old is None:

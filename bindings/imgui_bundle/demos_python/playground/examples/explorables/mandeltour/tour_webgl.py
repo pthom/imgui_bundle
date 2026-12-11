@@ -60,6 +60,7 @@ class GpuPicture:
     def __init__(self) -> None:
         gl = self.gl = document.getElementById("canvas").getContext("webgl2")  # the context ImGui draws with
         self.picture, self.probe = Target(gl), Target(gl)
+        self.small = Target(gl)  # a small picture to read back: a tour's, in the tours' list
         self.texture_id = webgl.register_texture(self.picture.texture)
         self.vertex_array = gl.createVertexArray()  # empty: the shader needs no vertex data
         self.program = gl.createProgram()
@@ -136,6 +137,18 @@ class GpuPicture:
         gl.bindTexture(gl.TEXTURE_2D, None)
         gl.useProgram(None)
         gl.bindFramebuffer(gl.FRAMEBUFFER, None)
+
+    def small_picture(self, width: int, height: int, center: tuple[float, float], pixel: float, max_iter: int,
+                      perturbation: bool, lowest: float,
+                      palette: list[tuple[float, tuple[int, int, int]]]) -> np.ndarray:
+        """A small picture of a view, with a palette, read back (it waits for the GPU): RGB, its top row first"""
+        gl = self.gl
+        self.draw(self.small, width, height, center, pixel, max_iter, perturbation, lowest, palette)
+        pixels = Uint8Array.new(width * height * 4)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, self.small.framebuffer)
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, None)
+        return np.frombuffer(pixels.to_py(), np.uint8).reshape(height, width, 4)[:, :, :3].copy()
 
     def probe_counts(self, width: int, height: int, center: tuple[float, float], pixel: float, max_iter: int,
                      perturbation: bool) -> np.ndarray:
