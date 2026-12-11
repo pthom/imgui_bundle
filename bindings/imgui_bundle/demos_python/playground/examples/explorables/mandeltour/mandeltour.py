@@ -852,7 +852,6 @@ class State:
         self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
         self.tour_shared_at = -1e9  # when "Share this tour" was pressed
         self.propose_tour = ""  # the tour that "Propose this tour…" shows in its dialog ("": closed)
-        self.tour_to_delete = ""  # in the card's menu of tours: the tour of mine whose deletion waits for a yes
         self.proposal_word = ""  # the dialog's "A word for Pascal"
         self.picture_done = ""  # the proposal's picture: "shared", "saved", the file's path on the desktop, or its copy
         # to the clipboard: "copied", "failed", "copying" (in a browser, until the page tells)
@@ -865,6 +864,8 @@ class State:
         self.new_view = ["", "", ""]  # "Build a tour"'s fields: the tour, the step's title, what to see there
         self.tour_card_open = False  # "Build a tour"
         self.tour_card_folded = False  # on a phone: folded to one line, while the view moves and after an add
+        self.card_foot_height = em_size(3)  # the card's footer, measured at the last frame: the sections scroll above it
+        self.steps_scroll_to: int | None = None  # a step just added or brought back: the list scrolls to it
         self.card_tour = ""  # the tour the card showed at the last frame: another one drops the selection
         self.selected_step: int | None = None  # the step tapped in the card: the next Add goes after it
         self.edited_step: int | None = None  # the step whose texts are in the card's fields
@@ -1654,6 +1655,8 @@ def hex_color(color: str) -> imgui.ImVec4:
 
 
 FIELD_BORDER, FIELD_BORDER_HOVERED = hex_color("#4d525b"), hex_color("#6a7080")  # a text field's border
+STEPS_WELL = imgui.ImVec4(0, 0, 0, 0.28)  # the steps' list in "Build a tour": a darker ground, on either theme
+WARNING, DANGER = hex_color("#f2a63b"), hex_color("#e5606c")  # amber, red
 # A text of several lines wraps its long lines in its field (Dear ImGui 1.92.3, beta); its line breaks stay, and the
 # subtitles show them
 WRAPPED = imgui.InputTextFlags_.word_wrap
@@ -1937,30 +1940,59 @@ def go_to_step(tour: str, step: dict[str, Any]) -> None:
     state.go_to((*point, step["width"]), step["iterations"], tour, stop=stop)
 
 
+HELP_FILL = hex_color("#223050")  # the help's disc on a light ground: navy, its ? white
+HELP_FILL_ON_DARK = hex_color("#4d6aa8")  # on a dark ground, where navy would vanish
+
+
 def help_toggle(key: str) -> None:
-    """A ? that opens a help inside the card, or closes it: a tap works on a phone, where a tooltip does not"""
+    """A ? that opens a help inside the card, or closes it: a tap works on a phone, where a tooltip does not. A white ?
+    on a filled disc (Font Awesome's circle-question, its ? cut out over a white disc), in the accent while open."""
     state = STATE
     assert state is not None
     opened = key in state.helps_open
-    if opened:
-        imgui.push_style_color(imgui.Col_.button, ACCENT)
-    if imgui.small_button(f"?##help {key}"):
+    size = imgui.get_frame_height()
+    if imgui.invisible_button(f"##help {key}", (size, size)):
         state.helps_open ^= {key}
-    if opened:
-        imgui.pop_style_color()
+    low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+    glyph = imgui.get_font_baked().find_glyph(ord(icons_fontawesome_6.ICON_FA_CIRCLE_QUESTION))
+    glyph_w, glyph_h = glyph.x1 - glyph.x0, glyph.y1 - glyph.y0
+    center = imgui.ImVec2((low.x + high.x) / 2, (low.y + high.y) / 2)
+    ground = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+    dark = 0.3 * ground.x + 0.6 * ground.y + 0.1 * ground.z < 0.5
+    fill = ACCENT if opened or imgui.is_item_hovered() else HELP_FILL_ON_DARK if dark else HELP_FILL
+    draw_list = imgui.get_window_draw_list()
+    draw_list.add_circle_filled(center, min(glyph_w, glyph_h) * 0.42, imgui.IM_COL32(255, 255, 255, 255))
+    draw_list.add_text((center.x - glyph_w / 2 - glyph.x0, center.y - glyph_h / 2 - glyph.y0),
+                       imgui.get_color_u32(fill), icons_fontawesome_6.ICON_FA_CIRCLE_QUESTION)
 
 
 CARD_HELPS = {  # the helps of "Build a tour", opened with their ?
     "card": ["Build a tour, view by view: move to a view, give it a title and what to see there, then Add.",
-             "A tap on a step goes back to it. The next Add goes after it.",
-             f"{icons_fontawesome_6.ICON_FA_PEN} edits a step, {icons_fontawesome_6.ICON_FA_TRASH} removes it. Your "
-             "tours are in the places menu, under My tours."],
-    "tour": [f"A new tour starts empty. The menu lists your tours: {icons_fontawesome_6.ICON_FA_TRASH} deletes one.",
+             "Your tours are in the places menu, under My tours."],
+    "steps": ["A tap on a step goes back to it. The next Add goes after it.",
+              f"{icons_fontawesome_6.ICON_FA_PEN} edits a step, {icons_fontawesome_6.ICON_FA_TRASH} removes it."],
+    "tour": ["A new tour starts empty. The menu lists your tours.",
              "Edit an existing tour (advanced): a tour of the page becomes one of your tours at its first change. "
              "The page's own tour stays as it is."],
     "step": ["The title shows above the subtitles, and \"What to see there\" becomes the subtitle: two short lines "
              "read best."],
 }
+
+
+def card_section(title: str, help_key: str, note: str = "") -> None:
+    """A section of "Build a tour", under a line: its title in small capitals, its ?, a note at the right. Then its
+    help, when open."""
+    imgui.separator()
+    imgui.align_text_to_frame_padding()
+    heading(title)
+    imgui.same_line()
+    help_toggle(help_key)
+    if note:  # at the right, before the scrollbar, if any
+        imgui.same_line()
+        imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x
+                               - imgui.calc_text_size(note).x)
+        imgui.text_disabled(note)
+    card_help(help_key)
 
 
 def card_help(key: str) -> None:
@@ -1998,7 +2030,16 @@ def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | No
     style = imgui.get_style()
     row = imgui.get_frame_height()
     rows = min(len(steps), TOUR_CARD_ROWS // (2 if narrow else 1))
-    imgui.begin_child("##steps", (0, rows * row + (rows - 1) * style.item_spacing.y))
+    padding = imgui.ImVec2(em_size(0.25), em_size(0.25))
+    # A well: a darker ground and a border, so that the steps read apart from the fields around them
+    imgui.push_style_color(imgui.Col_.child_bg, STEPS_WELL)
+    imgui.push_style_color(imgui.Col_.border, FIELD_BORDER)
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.4))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, padding)
+    imgui.begin_child("##steps", (0, rows * row + (rows - 1) * style.item_spacing.y + 2 * padding.y),
+                      imgui.ChildFlags_.borders)
+    imgui.pop_style_var(2)
+    imgui.pop_style_color(2)
     draw_list = imgui.get_window_draw_list()
     actions = 2 * row + 2 * style.item_spacing.x  # the pen and the bin, at the right of a step
     remove = None
@@ -2011,8 +2052,11 @@ def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | No
             if state.selected_step is not None:
                 go_to_step(tour, step)
         low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+        if k == state.steps_scroll_to:
+            imgui.set_scroll_here_y(0.5)
+            state.steps_scroll_to = None
         if k == state.edited_step:
-            draw_list.add_rect(low, high, imgui.get_color_u32(hex_color("#f2a63b")), style.frame_rounding)
+            draw_list.add_rect(low, high, imgui.get_color_u32(WARNING), style.frame_rounding)
         if k == state.selected_step and state.edited_step is None and k < len(steps) - 1:  # the next Add goes here
             y = high.y + style.item_spacing.y / 2
             draw_list.add_line((low.x, y), (high.x + actions, y), imgui.get_color_u32(ACCENT), 2.0)
@@ -2106,6 +2150,39 @@ def card_drags() -> None:
         card_rect_remember()
 
 
+def iterations_meter() -> None:
+    """In "Build a tour": the iterations the step keeps, on a meter whose mark is a phone's GPU cap (16 000). The
+    accent, amber from 80% of it, red beyond, with what it means for a phone."""
+    state = STATE
+    assert state is not None
+    count, cap = state.max_iter, PHONE_MAX_ITER
+    color = ACCENT if count < 0.8 * cap else WARNING if count <= cap else DANGER
+    imgui.align_text_to_frame_padding()
+    imgui.text_disabled("Iterations")
+    imgui.same_line()
+    imgui.text(count_text(count))
+    imgui.same_line()
+    low = imgui.get_cursor_screen_pos()
+    width = imgui.get_content_region_avail().x
+    imgui.dummy((width, imgui.get_frame_height()))
+    full = cap * 1.5  # the meter's end: the mark at two thirds
+    y, thick = low.y + imgui.get_frame_height() / 2, em_size(0.3)
+    draw_list = imgui.get_window_draw_list()
+    draw_list.add_rect_filled((low.x, y - thick / 2), (low.x + width, y + thick / 2),
+                              imgui.get_color_u32(imgui.Col_.text, 0.15), thick / 2)
+    draw_list.add_rect_filled((low.x, y - thick / 2), (low.x + width * min(count / full, 1.0), y + thick / 2),
+                              imgui.get_color_u32(color), thick / 2)
+    mark = low.x + width * cap / full
+    draw_list.add_line((mark, y - thick * 1.5), (mark, y + thick * 1.5), imgui.get_color_u32(imgui.Col_.text, 0.7), 2)
+    if count < 0.8 * cap:
+        imgui.text_disabled(f"A phone's GPU draws up to {count_text(cap)}.")
+    else:
+        imgui.push_style_color(imgui.Col_.text, color)
+        imgui.text_wrapped(f"Close to a phone's GPU limit, {count_text(cap)}." if count <= cap else
+                           f"Over a phone's {count_text(cap)}: it draws this view on its CPU, slowly.")
+        imgui.pop_style_color()
+
+
 def card_end(top_left: imgui.ImVec2, offset: imgui.ImVec2, narrow: bool) -> float:
     """Ends the card of "Build a tour" (on a desktop, with its corner, which resizes it). Returns its bottom."""
     pos, size = imgui.get_window_pos(), imgui.get_window_size()
@@ -2115,11 +2192,13 @@ def card_end(top_left: imgui.ImVec2, offset: imgui.ImVec2, narrow: bool) -> floa
     return top_left.y + offset.y + size.y
 
 
-def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
-    """At the foot of "Build a tour": Share this tour, and Propose this tour… (greyed before a tour of mine has two
-    steps: one view is a place)"""
+def tour_card_foot(name: str, steps: list[dict[str, Any]], narrow: bool) -> None:
+    """The footer of "Build a tour", always in view: Play from step 1, Share and Propose (greyed before a tour of mine
+    has two steps: one view is a place), then Delete apart on the right, and on a phone the handle that folds the
+    card"""
     state = STATE
     assert state is not None
+    style = imgui.get_style()
     playable = len(steps) > 1
     imgui.begin_disabled(not playable)
     if accent_button(f"{icons_fontawesome_6.ICON_FA_PLAY}  Play from step 1"):  # as a visitor sees it
@@ -2127,33 +2206,64 @@ def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
         state.start_tour(name)
     imgui.end_disabled()
     ready = name in my_tours() and playable
-    same_line_if_fits(f"{SHARE_GLYPH}  Share this tour")
-    if family_button(SHARE_GLYPH, "Share this tour", ready):
+    same_line_if_fits(f"{SHARE_GLYPH}  Share")
+    if family_button(SHARE_GLYPH, "Share", ready):
         state.tour_shared_at = share_or_copy(tour_link(name), name)
-    same_line_if_fits(f"{PROPOSE_GLYPH}  Propose this tour…")
-    if family_button(PROPOSE_GLYPH, "Propose this tour…", ready):
+    same_line_if_fits(f"{PROPOSE_GLYPH}  Propose…")
+    if family_button(PROPOSE_GLYPH, "Propose…", ready):
         state.propose_tour = name
+    handle = imgui.get_frame_height() * 1.4 if narrow else 0.0  # the fold handle's width, a thumb's reach
+    right = imgui.get_window_width() - style.window_padding.x - (handle + style.item_spacing.x if narrow else 0)
+    delete = f"{icons_fontawesome_6.ICON_FA_TRASH}  Delete…"
+    if name in my_tours():
+        imgui.same_line()
+        delete_width = imgui.calc_text_size(delete).x + 2 * style.frame_padding.x
+        if right - imgui.get_cursor_pos_x() < delete_width:  # on a line of its own, at the right
+            imgui.new_line()
+            imgui.set_cursor_pos_x(right - delete_width)
+        else:
+            imgui.same_line(right - delete_width)
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
+        imgui.push_style_color(imgui.Col_.text, DANGER)
+        if imgui.button(delete):
+            imgui.open_popup("delete tour")
+        imgui.pop_style_color(2)
+        low = imgui.get_item_rect_min()
+        imgui.set_next_window_pos((imgui.get_item_rect_max().x, low.y - style.item_spacing.y), imgui.Cond_.appearing,
+                                  (1.0, 1.0))
+        confirm_tour_deletion(name, len(steps))
+    if narrow:
+        imgui.same_line(imgui.get_window_width() - style.window_padding.x - handle)
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_CHEVRON_UP}##fold", (handle, 0)):
+            state.tour_card_folded = True
     link_note(state.tour_shared_at, "Link copied: whoever opens it plays your tour", "The copy failed")
 
 
-def confirm_tour_deletion(title: str) -> None:
-    """In the card's menu of tours, in place of a tour of mine: Delete it, or Cancel. A tour of the page that I
-    edited is not deleted: my changes are, and the page's tour comes back."""
+def confirm_tour_deletion(name: str, steps: int) -> None:
+    """Above "Delete…", once pressed: Delete the tour, or Cancel (Escape or a tap outside cancels too). A tour of the
+    page that I edited is not deleted: my changes are, and the page's tour comes back."""
     state = STATE
     assert state is not None
-    of_the_page = any(tour["name"] == title for tour in TOURS_DATA["tours"])
-    imgui.text(f"Drop your changes to \"{title}\"?" if of_the_page else f"Delete \"{title}\"?")
-    imgui.text_disabled("The page's tour comes back." if of_the_page else "This cannot be undone.")
-    if accent_button("Drop them" if of_the_page else "Delete"):
-        MY_DATA["tours"] = [tour for tour in MY_DATA["tours"] if tour["name"] != title]
-        save_steps()
-        if state.new_view[0].strip() == title and not of_the_page:  # the card: a new tour
-            state.new_view = ["", "", ""]
-        state.tour_to_delete = ""
-    imgui.same_line()
+    if not begin_popup("delete tour"):
+        return
+    of_the_page = any(tour["name"] == name for tour in TOURS_DATA["tours"])
+    imgui.text(f"Drop your changes to \"{name}\"?" if of_the_page else f"Delete \"{name}\"?")
+    imgui.text_disabled("The page's tour comes back." if of_the_page else
+                        f"Its {steps} step{'' if steps == 1 else 's'} go too. This can't be undone.")
     if imgui.button("Cancel"):
-        state.tour_to_delete = ""
-    imgui.separator()
+        imgui.close_current_popup()
+    imgui.same_line()
+    for col in (imgui.Col_.button, imgui.Col_.button_hovered, imgui.Col_.button_active):
+        imgui.push_style_color(col, DANGER)
+    imgui.push_style_color(imgui.Col_.text, imgui.ImVec4(1, 1, 1, 1))
+    if imgui.button("Drop them" if of_the_page else "Delete"):
+        MY_DATA["tours"] = [tour for tour in MY_DATA["tours"] if tour["name"] != name]
+        save_steps()
+        if not of_the_page:  # the card: a new tour
+            state.new_view = ["", "", ""]
+        imgui.close_current_popup()
+    imgui.pop_style_color(4)
+    imgui.end_popup()
 
 
 def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> float:
@@ -2207,11 +2317,14 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.align_text_to_frame_padding()
         imgui.text(f"{icons_fontawesome_6.ICON_FA_MAP}  Build a tour")
         imgui.pop_font()
-        imgui.same_line()
-        imgui.text_disabled(f"zoom {depth_text(state.width)}")  # of the view that Add would add
-        imgui.same_line(imgui.get_window_width() - style.window_padding.x - close - style.item_spacing.x
-                        - imgui.calc_text_size("?").x - 2 * style.frame_padding.x)
+        imgui.same_line(imgui.get_window_width() - style.window_padding.x - 3 * close - 2 * style.item_spacing.x)
         help_toggle("card")
+        imgui.same_line()
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_CHEVRON_UP}##fold card", (close, close)):
+            state.tour_card_folded = True
+        imgui.pop_style_color()
+        imgui.set_item_tooltip("Fold the card: a tap on its title unfolds it")
     imgui.same_line(imgui.get_window_width() - style.window_padding.x - close)
     escape = imgui.is_key_pressed(imgui.Key.escape)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close card", (close, close)) or \
@@ -2221,12 +2334,15 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         state.edited_step, state.new_view[1:] = None, ["", ""]
     if folded:
         return card_end(top_left, offset, narrow)
+    # The sections scroll as one when the card is too tall for the place; the footer stays under them
+    card_most = bar_top - top_left.y - offset.y - margin - 2 * style.window_padding.y
+    body_most = card_most - (imgui.get_cursor_pos_y() - style.window_padding.y) - state.card_foot_height
+    imgui.set_next_window_size_constraints((0, 0), (imgui.FLT_MAX, max(body_most, em_size(4))))
+    imgui.begin_child("##card body", (0, 0), imgui.ChildFlags_.auto_resize_y)
     card_help("card")
 
-    imgui.text_disabled("Tour")
-    imgui.same_line()
-    help_toggle("tour")
-    card_help("tour")
+    card_section("The tour", "tour")
+    imgui.text_disabled("Name")
     field = imgui.get_content_region_avail().x
     imgui.set_next_item_width(field - close - 1)
     if state.focus_tour_name:
@@ -2254,17 +2370,9 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         mine = my_tours()
         if mine:
             heading("My tours")
-        names_width = max((imgui.calc_text_size(title).x for title in mine), default=0.0)  # the trash buttons after
         for title in mine:
-            if title == state.tour_to_delete:
-                confirm_tour_deletion(title)
-                continue
-            if imgui.selectable(f"{title}##mine", title == name, 0, (names_width, 0))[0]:
+            if imgui.selectable(title, title == name)[0]:
                 state.new_view[0] = title
-            imgui.same_line()
-            if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_TRASH}##delete {title}"):
-                state.tour_to_delete = title
-            imgui.set_item_tooltip("Delete this tour")
         page_tours = [title for title in TOUR_INFO if title not in mine]
         if page_tours and imgui.begin_menu("Edit an existing tour (advanced)"):
             for title in page_tours:
@@ -2272,8 +2380,6 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
                     state.new_view[0] = title
             imgui.end_menu()
         imgui.end_popup()
-    else:
-        state.tour_to_delete = ""
     if imgui.get_time() - state.rename_refused_at < COPIED_SECONDS:
         imgui.text_disabled("A tour by this name exists")
     if not state.renaming and state.new_view[0].strip() != name:  # typed, picked or renamed: the steps of that tour
@@ -2284,6 +2390,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     # A name of a place of one view is taken: a tour of that name would replace the place
     taken = name not in my_tours() and any(title == name and len(zooms) == 1 for title, _point, zooms in PLACES)
 
+    card_section("Its steps", "steps", f"{len(steps)} step{'' if len(steps) == 1 else 's'}" if steps else "")
     if not steps:  # a new tour: its first step can be the whole set
         imgui.push_style_color(imgui.Col_.border, ACCENT)
         imgui.begin_child("##start", (0, 0), imgui.ChildFlags_.borders | imgui.ChildFlags_.auto_resize_y)
@@ -2321,24 +2428,15 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
             MY_DATA.update(removed[0])
             save_steps()
             state.removed_step, state.selected_step, state.edited_step = None, removed[1] - 1, None
+            state.steps_scroll_to = state.selected_step
             steps = tour_steps(name)
-    tour_card_foot(name, steps)
 
-    imgui.separator()
     k, selected = state.edited_step, state.selected_step
     after = selected if selected is not None and selected < len(steps) - 1 else None  # an Add inserts after it
+    card_section("This view", "step", f"zoom {depth_text(state.width)}")  # the view that Add would add
     if k is not None:
-        form_title = f"Editing step {k + 1}"
-    else:
-        form_title = f"New step after {after + 1}: this view" if after is not None else "New step: this view"
-    imgui.text_disabled(form_title)
-    imgui.same_line()
-    help_toggle("step")
-    card_help("step")
-    imgui.text_disabled(f"{count_text(state.max_iter)} iterations")  # those the step keeps
-    if state.max_iter > PHONE_MAX_ITER:
-        imgui.text_wrapped(f"{icons_fontawesome_6.ICON_FA_TRIANGLE_EXCLAMATION} Over {count_text(PHONE_MAX_ITER)}: a "
-                           f"phone draws this view on its CPU, slowly.")
+        imgui.text_colored(WARNING, f"Editing step {k + 1}")
+    iterations_meter()
     imgui.text_disabled("Title")
     imgui.set_next_item_width(field)
     _, state.new_view[1] = imgui.input_text_with_hint("##step title", "e.g. The second minibrot", state.new_view[1])
@@ -2356,7 +2454,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
             views.insert(selected + 1 if selected is not None else len(views),
                          state.view_here(title or f"View {len(steps) + 1}", text))
             save_steps()
-            state.selected_step = selected + 1 if selected is not None else len(steps)
+            state.selected_step = state.steps_scroll_to = selected + 1 if selected is not None else len(steps)
             state.new_view[1:], state.removed_step, state.tour_card_folded = ["", ""], None, narrow
         imgui.end_disabled()
     else:
@@ -2377,6 +2475,11 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.text_wrapped(f"\"{name}\" is a place of the page: give the tour another name.")
     imgui.text_wrapped(my_places_where())
     imgui.pop_style_color()
+    imgui.end_child()
+    foot_top = imgui.get_cursor_pos_y()
+    imgui.separator()
+    tour_card_foot(name, steps, narrow)
+    state.card_foot_height = imgui.get_cursor_pos_y() - foot_top
     return card_end(top_left, offset, narrow)
 
 
