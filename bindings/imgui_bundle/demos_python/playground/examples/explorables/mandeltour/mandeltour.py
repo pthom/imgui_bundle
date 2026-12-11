@@ -1663,9 +1663,13 @@ def depth_text(width: float) -> str:
 #                             The panels over the picture, and the explanations beside it
 # ======================================================================================================================
 # The page's one theme, the speed page's: Dear ImGui Bundle's dark theme (Darcula, darker), with these colors
-THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#3a3d43", "frame_bg": "#34373d",
-                "frame_bg_hovered": "#3a3e45", "frame_bg_active": "#3a3e45", "text": "#e8e9eb",
-                "text_disabled": "#a3a8b0"}
+# The controls (buttons, sliders, fields, checkboxes) sit on translucent panels, over bright pictures and dark ones:
+# opaque grounds, darker than a panel over a bright picture, and a light 1 px border that reads over a dark one. The
+# frames are the darkest, the buttons a step lighter.
+THEME_COLORS = {"window_bg": "#1f2023", "popup_bg": "#2d3035", "border": "#6b717d", "frame_bg": "#141518",
+                "frame_bg_hovered": "#1c1e22", "frame_bg_active": "#22252a", "button": "#25282e",
+                "button_hovered": "#333740", "button_active": "#3d424b", "text": "#e8e9eb", "text_disabled": "#a3a8b0"}
+PANEL_BORDER = "#3a3d43"  # a panel's own border, darker than its controls'
 ACCENT = imgui.ImVec4(0.247, 0.478, 0.839, 1.0)  # the tour's progress, the depth on the gauge
 LIGHT_ACCENT = imgui.ImVec4(0.553, 0.702, 0.941, 1.0)  # the share family's glyphs
 GOLD = imgui.ImVec4(0.949, 0.784, 0.420, 1.0)  # a tour's credit in its title card: "a tour by ..."
@@ -1678,9 +1682,10 @@ def hex_color(color: str) -> imgui.ImVec4:
     return imgui.ImVec4(red, green, blue, 1.0)
 
 
-FIELD_BORDER, FIELD_BORDER_HOVERED = hex_color("#4d525b"), hex_color("#6a7080")  # a text field's border
+FIELD_BORDER, FIELD_BORDER_HOVERED = hex_color("#6b717d"), hex_color("#a3a8b0")  # a control's border (the theme's)
 STEPS_WELL = imgui.ImVec4(0, 0, 0, 0.28)  # the steps' list in "Build a tour": a darker ground, on either theme
 WARNING, DANGER = hex_color("#f2a63b"), hex_color("#e5606c")  # amber, red
+ADVANCED_NOTE = hex_color("#c4c8d0")  # Advanced's notes and headings: dimmer than its labels, brighter than elsewhere
 # A text of several lines wraps its long lines in its field (Dear ImGui 1.92.3, beta); its line breaks stay, and the
 # subtitles show them
 WRAPPED = imgui.InputTextFlags_.word_wrap
@@ -1702,6 +1707,7 @@ def tuned_theme() -> None:
     style = imgui.get_style()
     for name, color in THEME_COLORS.items():
         style.set_color_(getattr(imgui.Col_, name), hex_color(color))
+    style.frame_border_size = 1.0  # the controls' border
 
 
 def begin_over_picture(name: str, pos: imgui.ImVec2, size: imgui.ImVec2 | None = None,
@@ -1716,8 +1722,9 @@ def begin_over_picture(name: str, pos: imgui.ImVec2, size: imgui.ImVec2 | None =
         fit = imgui.ChildFlags_.auto_resize_x | imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_auto_resize
     elif size.y == 0:
         fit = imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.always_auto_resize
+    imgui.push_style_color(imgui.Col_.border, hex_color(PANEL_BORDER))
     imgui.begin_child(name, size or (0, 0), imgui.ChildFlags_.borders | fit)
-    imgui.pop_style_color()
+    imgui.pop_style_color(2)
 
 
 def end_over_picture() -> imgui.ImVec2:
@@ -3038,9 +3045,6 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
     imgui.push_style_var(imgui.StyleVar_.frame_padding, (imgui.get_style().frame_padding.x,
                                                          (side - imgui.get_font_size()) / 2))
     imgui.push_style_var(imgui.StyleVar_.item_spacing, (spacing, imgui.get_style().item_spacing.y))
-    imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(1, 1, 1, 0.07))
-    imgui.push_style_color(imgui.Col_.button_hovered, imgui.ImVec4(1, 1, 1, 0.13))
-    imgui.push_style_color(imgui.Col_.button_active, imgui.ImVec4(1, 1, 1, 0.2))
 
     def on_row(height: float = side) -> None:  # the next item, centered on the row
         imgui.set_cursor_pos_y(row_y + (row_height - height) / 2)
@@ -3115,13 +3119,12 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
     on_row()
     lit = state.advanced_open  # the button stays lit while its panel is open
     if lit:
-        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(1, 1, 1, 0.2))
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(ACCENT.x, ACCENT.y, ACCENT.z, 0.45))
     if icon_button("advanced", imgui.ImVec2(advanced_width, side), gear, "" if advanced_width == side else "Advanced"):
         state.advanced_open = not state.advanced_open
     if lit:
         imgui.pop_style_color()
     imgui.set_item_tooltip("The strategies, Split, the settings, and this view")
-    imgui.pop_style_color(3)
     imgui.pop_style_var(3)
 
     if help_opened:
@@ -3698,6 +3701,7 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
         begin_over_picture("##advanced", imgui.ImVec2(left, bar_top - size.y), imgui.ImVec2(right - left, 0))
     else:
         begin_over_picture("##advanced", imgui.ImVec2(right - size.x, bar_top - em_size(MARGIN_EM) - size.y))
+    imgui.push_style_color(imgui.Col_.text_disabled, ADVANCED_NOTE)
     # The explanations, which are technical: from here rather than the bar
     opened = state.notes_open
     if opened:
@@ -3778,6 +3782,7 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
               "The copy failed: the page's address is this view's link")
     if imgui.get_time() - state.place_saved_at < PLACE_SAVED_SECONDS:
         imgui.text_disabled(f"{icons_fontawesome_6.ICON_FA_CHECK}  Saved in My places, in the places menu")
+    imgui.pop_style_color()
     state.advanced_size = end_over_picture()
     if state.place_card_open:
         panel_top = bar_top - (0 if narrow else em_size(MARGIN_EM)) - size.y
