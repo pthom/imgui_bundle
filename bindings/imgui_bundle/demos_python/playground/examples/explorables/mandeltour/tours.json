@@ -461,7 +461,7 @@
      "width": 0.002447300045778468,
      "iterations": 1012,
      "title": "Entering the cusp",
-     "text": "As we zoom into the main cardoid cusp, it becomes more and more spiky"
+     "text": "As we zoom into the main cardioid cusp, it becomes more and more spiky"
     },
     {
      "re": "0.2501055489359",
@@ -469,7 +469,7 @@
      "width": 2.251627500635419e-06,
      "iterations": 11524,
      "title": "The edge of the cusp",
-     "text": "As we approach the edge of the cusp, we see that its border is filled with smaller and smaller cardoids."
+     "text": "As we approach the edge of the cusp, we see that its border is filled with smaller and smaller cardioids."
     },
     {
      "re": "0.25010589915463",
