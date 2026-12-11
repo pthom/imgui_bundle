@@ -4,7 +4,7 @@
   {
    "name": "Elephant valley",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "Down the valley at the heart's right end: elephants, a vulture, blue goats, and the elephants again, 10^18 times smaller.",
    "views": [
     {
      "re": "-0.6",
@@ -59,7 +59,7 @@
   {
    "name": "The Sun King",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "From a double spiral at the entrance of Seahorse valley to a mini Mandelbrot crowned with golden rays, at 10^28.",
    "views": [
     {
      "re": "-0.6",
@@ -138,7 +138,7 @@
   {
    "name": "Feigenbaum point",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "Each bulb carries a smaller one, about 4.669 times smaller: Feigenbaum's constant, seen twice.",
    "views": [
     {
      "re": "-1.401155189092050593",
@@ -161,7 +161,7 @@
   {
    "name": "A deep zoom around i",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "From the point i, on the very edge of the set, down to 10^287: as deep as this page goes.",
    "views": [
     {
      "re": "0",
@@ -200,7 +200,7 @@
   {
    "name": "The Fibonacci bulbs",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "Count the spokes of the bulbs around the heart: 2, 3, 5, 8, 13, 21. The Fibonacci numbers.",
    "next": "Chaos and dust",
    "views": [
     {
@@ -272,7 +272,7 @@
   {
    "name": "Needle Deep Dive",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "Down the needle's left end: an amoeba, neurons, a burning eye, and in its pupil a mini Mandelbrot.",
    "views": [
     {
      "re": "-0.60000000",
@@ -335,7 +335,7 @@
   {
    "name": "A trail of mini Mandelbrots",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "Four mini Mandelbrots down the needle: in a sunflower, in a compass rose, then in a spider's web.",
    "views": [
     {
      "re": "-0.60000000",
@@ -398,7 +398,7 @@
   {
    "name": "Chaos and dust",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "Near the golden-ratio point, the heart's edge breaks into cities, a citadel, then dust everywhere.",
    "views": [
     {
      "re": "-0.6",
@@ -445,7 +445,7 @@
   {
    "name": "The heart of the oceans",
    "author": "Pascal Thomet",
-   "description": "",
+   "description": "Into the cusp of the heart: fish flee whirlpools, and octopuses guard mini Mandelbrots, down to 10^12.",
    "views": [
     {
      "re": "-0.6",
