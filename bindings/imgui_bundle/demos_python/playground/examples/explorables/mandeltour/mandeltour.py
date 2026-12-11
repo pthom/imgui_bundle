@@ -111,6 +111,7 @@ import numpy as np
 from imgui_bundle import (em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_kit, imgui_touch, immapp, immvision,
                           rich_md)
 from tour_facts import FACTS, GROUPS, PICTURES
+from tour_shader import PHONE_MAX_ITER
 
 START_TRIP = "The Sun King"  # the tour that plays when the page opens ("": none)
 THREADS = os.cpu_count() or 4  # the bands of rows computed at once by the C++ strategies (in a browser: one)
@@ -1591,6 +1592,11 @@ def zoom_in_words(width: float) -> str:
     return f"If the whole set were as wide as the observable universe, this picture would be {thing}."
 
 
+def count_text(count: int) -> str:
+    """A count, its thousands apart: 16 000"""
+    return f"{count:,}".replace(",", " ")
+
+
 def depth_text(width: float) -> str:
     """A zoom, as a power of ten: 10^3.0"""
     return f"10^{max(math.log10(WHOLE_SET[2] / width), 0.0):.1f}"
@@ -2297,6 +2303,10 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     imgui.same_line()
     help_toggle("step")
     card_help("step")
+    imgui.text_disabled(f"{count_text(state.max_iter)} iterations")  # those the step keeps
+    if state.max_iter > PHONE_MAX_ITER:
+        imgui.text_wrapped(f"{icons_fontawesome_6.ICON_FA_TRIANGLE_EXCLAMATION} Over {count_text(PHONE_MAX_ITER)}: a "
+                           f"phone draws this view on its CPU, slowly.")
     imgui.text_disabled("Title")
     imgui.set_next_item_width(field)
     _, state.new_view[1] = imgui.input_text_with_hint("##step title", "e.g. The second minibrot", state.new_view[1])
