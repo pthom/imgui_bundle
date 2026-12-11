@@ -835,8 +835,6 @@ class State:
         self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
         self.tour_shared_at = -1e9  # when "Share this tour" was pressed
         self.propose_tour = ""  # the tour that "Propose this tour…" shows in its dialog ("": closed)
-        self.renaming = ""  # my tour that "Rename this tour…" renames ("": none)
-        self.rename_text = ""  # its new name, typed
         self.proposal_word = ""  # the dialog's "A word for Pascal"
         self.end_card_closed: tuple[str, float] | None = None  # the arrival (tour, time) whose end card was closed
         self.banner_tour = ""  # a tour opened from a link: its banner shows ("": closed)
@@ -854,6 +852,12 @@ class State:
         # the step's number, when it was removed, and its tour
         self.helps_open: set[str] = set()  # the card's helps opened with their ?
         self.focus_tour_name = False  # the card just opened on a new tour: its name field takes the keyboard
+        self.narrow = False  # the picture is a phone's, at the last frame
+        self.rename_refused_at = -1e9  # when a tour of mine was renamed to a taken name: the card says so a moment
+        self.renaming = False  # the card's name field is typing a new name for a tour of mine
+        # "Build a tour" on a desktop: where its user moved it (from the picture's top left) and its width, remembered
+        self.card_offset, self.card_width = card_rect_remembered()
+        self.card_dragged: str = ""  # "move" or "resize" while the card's grip or corner is dragged
         self.place_card_open = False  # "Save this place", above Advanced
         self.new_place = ["", ""]  # its fields: the name, a note
         self.place_card_size = imgui.ImVec2(em_size(20), em_size(8))  # measured at the last frame
@@ -998,7 +1002,7 @@ class State:
             self.remember()
         self.gesture_at = now
         self.stop, self.playing, self.dive = None, False, None  # by hand: no caption, and the trip stops
-        self.tour_card_folded = True  # on a phone, "Build a tour" folds while the view moves
+        self.tour_card_folded = self.tour_card_folded or self.narrow  # on a phone, the card folds while the view moves
 
     def remember(self) -> None:
         self.history.append((self.center_re, self.center_im, self.width, self.max_iter))
@@ -1139,6 +1143,9 @@ END_CARD_EM = 30  # the end card, on a wide picture: this wide, in em
 BANNER_EM = 34  # a shared tour's banner, on a wide picture
 MENU_DESCRIPTION_EM = 22  # a tour's description in the places menu: cut to this width, at least
 PROPOSE_EM = 30  # "Propose this tour…", on a wide picture
+CARD_RECT_PREF = "tour_card_rect"  # a lasting pref: where the card was moved on a desktop, and its width
+CARD_MIN_WIDTH, CARD_MAX_WIDTH = 300.0, 760.0  # the card's width, when resized by its corner
+CARD_CORNER_EM = 1.0  # the corner that resizes the card
 TOUR_CARD_ROWS = 8  # its steps: this many rows, then they scroll (on a phone: half as many)
 UNDO_SECONDS = 6.0  # a step removed: "Undo" shows this long
 WHOLE_STEP = ("Full Mandelbrot set", "We start from the full Mandelbrot set.")  # "Start from the whole set": step 1
@@ -1960,31 +1967,64 @@ def author_field(name: str) -> None:
         save_steps()
 
 
-def rename_row(name: str) -> None:
-    """In "Build a tour": a new name for my tour, Rename and Cancel. A name already taken is refused."""
+def card_rect_remembered() -> tuple[imgui.ImVec2, float]:
+    """Where the card of "Build a tour" was moved, and its width, as card_rect_remember() kept them (a lasting pref)"""
+    try:
+        x, y, width = (float(v) for v in hello_imgui.load_lasting_pref(CARD_RECT_PREF).split(","))
+        return imgui.ImVec2(x, y), width
+    except (ValueError, RuntimeError):
+        return imgui.ImVec2(em_size(MARGIN_EM), em_size(MARGIN_EM)), em_size(TOUR_CARD_EM)
+
+
+def card_rect_remember() -> None:
     state = STATE
     assert state is not None
-    imgui.set_next_item_width(imgui.get_content_region_avail().x)
-    _, state.rename_text = imgui.input_text_with_hint("##rename", f"A new name for \"{name}\"", state.rename_text)
-    field_border()
-    new = state.rename_text.strip()
-    taken = any(title == new for title, _point, _zooms in PLACES)
-    imgui.begin_disabled(not new or taken)
-    if accent_button(f"{icons_fontawesome_6.ICON_FA_CHECK}  Rename"):
-        tour = my_tour(name)
-        if tour is not None:
-            tour["name"] = new
-            save_steps()
-            state.new_view[0] = new
-        state.renaming, state.rename_text = "", ""
-    imgui.end_disabled()
-    imgui.same_line()
-    if imgui.button("Cancel##rename"):
-        state.renaming, state.rename_text = "", ""
-    if taken:
-        imgui.same_line()
-        imgui.align_text_to_frame_padding()
-        imgui.text_disabled("This name is taken")
+    hello_imgui.save_lasting_pref(CARD_RECT_PREF,
+                                  f"{state.card_offset.x:.0f},{state.card_offset.y:.0f},{state.card_width:.0f}")
+
+
+def card_corner(pos: imgui.ImVec2, size: imgui.ImVec2) -> None:
+    """On a desktop, the card's bottom right corner: dragged, it resizes the card (its width; its height follows its
+    content). Drawn as two short lines; the mouse alone (there is no touch on a desktop)."""
+    state = STATE
+    assert state is not None
+    grip = em_size(CARD_CORNER_EM)
+    low = imgui.ImVec2(pos.x + size.x - grip, pos.y + size.y - grip)
+    high = imgui.ImVec2(pos.x + size.x, pos.y + size.y)
+    hovered = imgui.is_mouse_hovering_rect(low, high)
+    if hovered and imgui.is_mouse_clicked(0):
+        state.card_dragged = "resize"
+    if hovered or state.card_dragged == "resize":
+        imgui.set_mouse_cursor(imgui.MouseCursor_.resize_nwse)
+    color = imgui.get_color_u32(ACCENT if hovered or state.card_dragged == "resize" else FIELD_BORDER_HOVERED)
+    draw_list = imgui.get_foreground_draw_list()
+    for k in (0.35, 0.7):
+        draw_list.add_line((high.x - grip * k, high.y - 2), (high.x - 2, high.y - grip * k), color, 1.5)
+
+
+def card_drags() -> None:
+    """While the card's grip or corner is dragged: it moves, or its width changes. On release: remembered."""
+    state = STATE
+    assert state is not None
+    if not state.card_dragged:
+        return
+    delta = imgui.get_io().mouse_delta
+    if state.card_dragged == "move":
+        state.card_offset = imgui.ImVec2(state.card_offset.x + delta.x, state.card_offset.y + delta.y)
+    else:
+        state.card_width = min(max(state.card_width + delta.x, CARD_MIN_WIDTH), CARD_MAX_WIDTH)
+    if not imgui.is_mouse_down(0):
+        state.card_dragged = ""
+        card_rect_remember()
+
+
+def card_end(top_left: imgui.ImVec2, offset: imgui.ImVec2, narrow: bool) -> float:
+    """Ends the card of "Build a tour" (on a desktop, with its corner, which resizes it). Returns its bottom."""
+    pos, size = imgui.get_window_pos(), imgui.get_window_size()
+    end_over_picture()
+    if not narrow:
+        card_corner(pos, size)
+    return top_left.y + offset.y + size.y
 
 
 def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
@@ -1992,7 +2032,16 @@ def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
     steps: one view is a place)"""
     state = STATE
     assert state is not None
-    ready = name in my_tours() and len(steps) > 1
+    playable = len(steps) > 1
+    imgui.begin_disabled(not playable)
+    if accent_button(f"{icons_fontawesome_6.ICON_FA_PLAY}  Play from step 1"):  # as a visitor sees it
+        zooms = next((zooms for title, _point, zooms in PLACES if title == name), [])
+        if zooms:
+            state.playing, state.tour_card_folded = True, True
+            state.go_to((*zooms[0][4], zooms[0][0]), zooms[0][1], name, stop=0)
+    imgui.end_disabled()
+    ready = name in my_tours() and playable
+    same_line_if_fits(f"{SHARE_GLYPH}  Share this tour")
     if family_button(SHARE_GLYPH, "Share this tour", ready):
         state.tour_shared_at = share_or_copy(tour_link(name), name)
     same_line_if_fits(f"{PROPOSE_GLYPH}  Propose this tour…")
@@ -2010,23 +2059,42 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     assert state is not None
     margin = em_size(MARGIN_EM)
     style = imgui.get_style()
-    name = state.new_view[0].strip()
+    # The tour: the name in the card's field. While that field renames a tour of mine, the tour stays.
+    name = state.card_tour if state.renaming else state.new_view[0].strip()
     steps = tour_steps(name)
     if name != state.card_tour:  # another tour: no step selected
         state.card_tour, state.selected_step, state.edited_step = name, None, None
     if state.selected_step is not None and state.selected_step >= len(steps):
         state.selected_step = None
-    width = w - 2 * margin if narrow else min(em_size(TOUR_CARD_EM), w - 2 * margin)
-    imgui.set_next_window_size_constraints((width, 0), (width, bar_top - top_left.y - 2 * margin))
-    begin_over_picture("##tour card", imgui.ImVec2(top_left.x + margin, top_left.y + margin), imgui.ImVec2(width, 0),
-                       TOUR_CARD_ALPHA)
+    if narrow:  # docked at the top, the picture's width
+        width, offset = w - 2 * margin, imgui.ImVec2(margin, margin)
+    else:  # where its user moved it, as wide as they made it, inside the picture
+        card_drags()
+        width = min(state.card_width, w - 2 * margin)
+        offset = imgui.ImVec2(min(max(state.card_offset.x, margin), w - width - margin),
+                              min(max(state.card_offset.y, margin), max(bar_top - top_left.y - em_size(6), margin)))
+    imgui.set_next_window_size_constraints((width, 0), (width, bar_top - top_left.y - offset.y - margin))
+    begin_over_picture("##tour card", imgui.ImVec2(top_left.x + offset.x, top_left.y + offset.y),
+                       imgui.ImVec2(width, 0), TOUR_CARD_ALPHA)
     close = imgui.get_frame_height()
-    folded = narrow and state.tour_card_folded
-    if folded:  # one line: a tap unfolds it
-        label = f"Building {name or 'a new tour'}, {len(steps)} step{'' if len(steps) == 1 else 's'}"
+    folded = state.tour_card_folded
+    if not narrow:  # the grip: dragged, it moves the card
         imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
-        if imgui.button(f"{label}  {icons_fontawesome_6.ICON_FA_CARET_DOWN}", (width - close * 2, 0)):
+        imgui.button(f"{icons_fontawesome_6.ICON_FA_GRIP_VERTICAL}###move card", (close * 0.7, close))
+        imgui.pop_style_color()
+        if imgui.is_item_activated():
+            state.card_dragged = "move"
+        if imgui.is_item_hovered() or state.card_dragged == "move":
+            imgui.set_mouse_cursor(imgui.MouseCursor_.resize_all)
+        imgui.same_line(0, 2)
+    if folded:  # one line: a tap unfolds it, and stops a tour that plays
+        label = f"{icons_fontawesome_6.ICON_FA_PEN}  {name or 'A new tour'}, {len(steps)} step" \
+                f"{'' if len(steps) == 1 else 's'}"
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0, 0, 0, 0))
+        if imgui.button(f"{label}###unfold", (imgui.get_content_region_avail().x - close - style.item_spacing.x, 0)):
             state.tour_card_folded = False
+            if state.playing:
+                state.pause()
         imgui.pop_style_color()
     else:
         imgui.push_font(rich_md.get_font(rich_md.MarkdownFontSpec(bold_=True)).font, imgui.get_style().font_size_base)
@@ -2046,13 +2114,13 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     elif escape:  # Escape first leaves the edit of a step
         state.edited_step, state.new_view[1:] = None, ["", ""]
     if folded:
-        return top_left.y + margin + end_over_picture().y
+        return card_end(top_left, offset, narrow)
     if narrow and state.helps_open:  # a phone: the help alone, since a finger cannot scroll the card over the picture
         for key in CARD_HELPS:
             card_help(key)
         if imgui.button(f"{icons_fontawesome_6.ICON_FA_ARROW_LEFT}  Back to the card"):
             state.helps_open = set()
-        return top_left.y + margin + end_over_picture().y
+        return card_end(top_left, offset, narrow)
     card_help("card")
 
     imgui.text_disabled("Tour")
@@ -2064,8 +2132,19 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     if state.focus_tour_name:
         imgui.set_keyboard_focus_here()
         state.focus_tour_name = False
-    _, state.new_view[0] = imgui.input_text_with_hint("##tour", "Name of the new tour", state.new_view[0])
+    tour_of_mine = my_tour(name)  # its name field renames it, when the typing ends
+    hint = "The tour's name" if tour_of_mine is not None else "Name of the new tour"
+    _, state.new_view[0] = imgui.input_text_with_hint("##tour", hint, state.new_view[0])
     field_border()
+    state.renaming = tour_of_mine is not None and imgui.is_item_active()
+    if tour_of_mine is not None and imgui.is_item_deactivated():
+        new = state.new_view[0].strip()
+        if new != name and new and not any(title == new for title, _point, _zooms in PLACES):
+            tour_of_mine["name"] = new
+            save_steps()
+        elif new != name:  # empty, or taken: the old name stays
+            state.new_view[0] = name
+            state.rename_refused_at = imgui.get_time() if new else state.rename_refused_at
     imgui.same_line(0, 1)
     if imgui.arrow_button("##pick a tour", imgui.Dir.down):
         imgui.open_popup("pick a tour")
@@ -2078,8 +2157,6 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         for title in mine:
             if imgui.selectable(title, title == name)[0]:
                 state.new_view[0] = title
-        if name in mine and imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PEN}  Rename this tour…", False)[0]:
-            state.renaming = name
         page_tours = [title for title in TOUR_INFO if title not in mine]
         if page_tours and imgui.begin_menu("Edit an existing tour (advanced)"):
             for title in page_tours:
@@ -2087,9 +2164,9 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
                     state.new_view[0] = title
             imgui.end_menu()
         imgui.end_popup()
-    if state.renaming == name:
-        rename_row(name)
-    if state.new_view[0].strip() != name:  # typed, picked or renamed: the steps of that tour
+    if imgui.get_time() - state.rename_refused_at < COPIED_SECONDS:
+        imgui.text_disabled("A tour by this name exists")
+    if not state.renaming and state.new_view[0].strip() != name:  # typed, picked or renamed: the steps of that tour
         name = state.new_view[0].strip()
         steps = tour_steps(name)
         state.card_tour, state.selected_step, state.edited_step = name, None, None
@@ -2186,7 +2263,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.text_wrapped(f"\"{name}\" is a place of the page: give the tour another name.")
     imgui.text_wrapped(my_places_where())
     imgui.pop_style_color()
-    return top_left.y + margin + end_over_picture().y
+    return card_end(top_left, offset, narrow)
 
 
 def tour_now() -> tuple[str, list[Zoom]] | None:
@@ -3394,7 +3471,7 @@ def gui() -> None:
 
     # Over the picture: the player's bar and the subtitles at the bottom, the gauge on the right (on a phone: the
     # place and the depth as chips at the top), and in a split view the strategy of each half
-    narrow = w < em_size(NARROW_EM)
+    narrow = state.narrow = w < em_size(NARROW_EM)
     margin = em_size(MARGIN_EM)
     bar_left, bar_right, bar_top = player_bar(top_left, w, h, narrow)
     advanced_panel(bar_left, bar_right, bar_top, narrow)
