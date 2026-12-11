@@ -43,10 +43,10 @@ r"""::md Manual
 * **The settings**: the iterations, and the colors.
 * **Save this place**: this view, with a name and a note. Your places are in the places menu, under "My places".
 * **Build a tour…**: a tour, view after view, each with a title and what to see there. A tap on a step goes there,
-  and the next view is added after it. The pen edits a step, the bin removes it. Your tours are in the places
-  menu, under "My tours", with their description. The tour's menu in the card renames yours, and "Edit an existing
-  tour" makes a tour of the page one of yours. Your places and tours are saved beside the demo on the desktop, and in
-  the browser on the web.
+  and the next view is added after it, with the colors chosen in Advanced. The pen edits a step, the bin removes
+  it. Your tours are in the places menu, under "My tours", with their description. The tour's menu in the card
+  renames yours, and "Edit an existing tour" makes a tour of the page one of yours. Your places and tours are saved
+  beside the demo on the desktop, and in the browser on the web.
 * **Share this view**: a link to this view (on a phone, the share sheet; with a mouse, a copy). In a browser, the
   page's address is that link too, once the view rests.
 * At the foot of **Build a tour…**, and at the end of any tour: **Share this tour**, a link that plays it, which its
@@ -455,6 +455,7 @@ SHARED_TOURS: list[dict[str, Any]] = []  # a tour opened from a link ("Share thi
 Zoom = tuple[float, int, str, str, tuple[str, str]]  # a width, iterations, a title, what to see, its point
 PLACES: list[tuple[str, tuple[str, str], list[Zoom]]] = []  # every place and tour, with its views: see load_places()
 TOUR_INFO: dict[str, dict[str, Any]] = {}  # each tour's entry (author, description, next, views), by its name
+VIEW_PALETTES: dict[tuple[str, int], str] = {}  # a tour's view (its name, its index as it plays): its palette
 
 
 def no_places() -> dict[str, Any]:
@@ -503,12 +504,17 @@ def load_places() -> None:
     whole: Zoom = (WHOLE_SET[2], 300, "The whole set", "The tour starts here: press Play, or step with the arrow keys.",
                    whole_center)
     PLACES[:] = [(WHOLE_PLACE, whole_center, [(WHOLE_SET[2], 300, "", "", whole_center)])]
+    VIEW_PALETTES.clear()
     for tour in tours:
         zooms = [view_zoom(view) for view in tour["views"]]
-        if zooms and zooms[0][0] < WHOLE_SET[2] / 2:
+        first = 1 if zooms and zooms[0][0] < WHOLE_SET[2] / 2 else 0  # the whole set comes first
+        if first:
             zooms.insert(0, whole)
         if zooms:
             PLACES.append((tour["name"], zooms[-1][4], zooms))
+        palettes = [tour.get("palette")] * first + [view.get("palette") or tour.get("palette")
+                                                    for view in tour["views"]]
+        VIEW_PALETTES.update({(tour["name"], i): palette for i, palette in enumerate(palettes) if palette})
     for place in (*TOURS_DATA["places"], *MY_DATA["places"]):
         PLACES.append((place["name"], (place["re"], place["im"]), [view_zoom(place)]))
     TOUR_INFO.clear()
@@ -584,10 +590,10 @@ MAX_SHARED_BYTES = 200_000  # a link's tour, once inflated
 
 def tour_as_text(tour: dict[str, Any]) -> str:
     """A tour, for a link: its entry in the format of tours.json, its views as rows"""
-    rows = [[view["re"], view["im"], view["width"], view["iterations"], view["title"], view["text"]]
-            for view in tour["views"]]
+    rows = [[view["re"], view["im"], view["width"], view["iterations"], view["title"], view["text"],
+             *([view["palette"]] if view.get("palette") else [])] for view in tour["views"]]
     data = json.dumps({"v": TOURS_VERSION, "name": tour["name"], "author": tour.get("author", ""),
-                       "description": tour.get("description", ""), "views": rows},
+                       "description": tour.get("description", ""), "palette": tour.get("palette", ""), "views": rows},
                       ensure_ascii=False, separators=(",", ":"))
     deflate = zlib.compressobj(9, zlib.DEFLATED, -15)  # raw deflate: no header, no checksum
     packed = deflate.compress(data.encode()) + deflate.flush()
@@ -604,7 +610,7 @@ def tour_from_text(text: str) -> dict[str, Any] | None:
             return None
         views: list[dict[str, Any]] = [
             {"re": str(row[0]), "im": str(row[1]), "width": float(row[2]), "iterations": int(row[3]),
-             "title": str(row[4]), "text": str(row[5])}
+             "title": str(row[4]), "text": str(row[5]), **({"palette": str(row[6])} if row[6:] else {})}
             for row in data["views"][:MAX_SHARED_VIEWS]]
         for view in views:
             Decimal(view["re"]), Decimal(view["im"])
@@ -612,7 +618,8 @@ def tour_from_text(text: str) -> dict[str, Any] | None:
                 return None
         name = str(data["name"]).strip()
         tour = {"name": name, "author": str(data.get("author", "")).strip(),
-                "description": str(data.get("description", "")).strip(), "views": views}
+                "description": str(data.get("description", "")).strip(), "views": views,
+                **({"palette": str(data["palette"])} if data.get("palette") else {})}
         return tour if name and views else None
     except (ValueError, ArithmeticError, KeyError, TypeError, IndexError, AttributeError, zlib.error):
         return None
@@ -945,7 +952,7 @@ class State:
         """The current view, as a view of tours.json"""
         digits = max(6, int(-math.log10(self.width)) + 8)  # enough to find the view again
         return {"re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}", "width": self.width,
-                "iterations": self.max_iter, "title": title, "text": text}
+                "iterations": self.max_iter, "title": title, "text": text, "palette": self.palette}
 
     def save_shared_tour(self) -> None:
         """The tour opened from a link joins my tours. The page's address forgets it: it is in my tours now."""
@@ -1013,7 +1020,7 @@ class State:
         self.journey_at = imgui.get_time()
         if not animate:
             self.center_re, self.center_im, self.width, self.dive = target_re, target_im, target_width, None
-            self.arrived_at = self.landed_at = self.journey_at
+            self.arrive()
             return
         self.remember()
         here, there = (self.center_re, self.center_im, self.width), (target_re, target_im, target_width)
@@ -1030,6 +1037,13 @@ class State:
             self.center_re, self.center_im, self.width = leg_end
             self.dive.pop(0)
         self.leg_start = imgui.get_time()
+
+    def arrive(self) -> None:
+        """The journey to a view has ended: the time to look at it starts, and a tour's view takes its palette"""
+        self.arrived_at = self.landed_at = imgui.get_time()
+        palette = VIEW_PALETTES.get((self.place, self.stop)) if self.stop is not None else None
+        if palette in PALETTES:  # a name this page knows
+            self.palette = palette
 
     def step(self, by: int) -> None:
         """To the next or the previous view of the place we are in"""
@@ -1218,7 +1232,8 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
             state.dive.pop(0)
             state.leg_start = imgui.get_time()
     if state.dive is not None and not state.dive:
-        state.dive, state.arrived_at, state.landed_at = None, imgui.get_time(), imgui.get_time()
+        state.dive = None
+        state.arrive()
     # Playing: once the picture of a view is complete and was shown for a while, on to the next
     if state.playing and state.dive is None:
         complete = state.all_pixels is None and state.shrinks and max(state.shrinks) == 1
