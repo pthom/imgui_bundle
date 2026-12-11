@@ -133,6 +133,9 @@
             "hides_code": true,
             "bundle_folders": [
                 "explorables/mandelbrot_engines"
+            ],
+            "bundle_exclude": [
+                "explorables/mandelbrot_engines/promote_places.py"
             ]
         },
         {

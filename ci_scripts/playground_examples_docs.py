@@ -4,7 +4,8 @@ Writes examples_docs.json next to examples.json:
 {filename: {"title": plain text, "text": markdown, "summary": markdown}}, extracted from the title and first paragraph
 of each example's docstring; the summary is the paragraph's first sentences, which the cards of the launcher and of the
 book show. Also writes the manifest.json of each bundle folder of examples.json: the files the playground downloads
-with the example (e.g. Fiatlight's saved state in fiat_settings).
+with the example (e.g. Fiatlight's saved state in fiat_settings). An example's "bundle_exclude" lists files of its
+folders that stay out of it: an author's tool beside the example (as its folders, paths from the example's source).
 Also writes the book's page of the demos (docs/book/intro/demos.md): what the demo launcher shows, as a page that people
 and AIs can read. The PDF export drops its grids of cards: the PDF gets a copy without them (intro/demos_pdf.md),
 listed by a copy of the table of contents (_toc_pdf.yml). Also writes the catalog of the C++ launcher, an asset of
@@ -151,8 +152,9 @@ def disk_path(sources: dict[str, str], served: str) -> Path:
 
 def write_manifests(examples: list[dict[str, Any]], sources: dict[str, str]) -> None:
     """The manifest of each bundle folder: its files, in its subfolders too, except the manifest, the examples
-    themselves, dot files, and what git ignores"""
-    example_paths = {disk_path(sources, f"{e.get('source', 'examples')}/{e['filename']}") for e in examples}
+    themselves, the files of their "bundle_exclude", dot files, and what git ignores"""
+    example_paths = {disk_path(sources, f"{e.get('source', 'examples')}/{f}")
+                     for e in examples for f in (e["filename"], *e.get("bundle_exclude", []))}
     folders = {disk_path(sources, f"{e.get('source', 'examples')}/{f}")
                for e in examples for f in e.get("bundle_folders", [])}
     for folder_path in sorted(folders):
