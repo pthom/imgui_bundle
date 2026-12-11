@@ -1558,6 +1558,9 @@ def hex_color(color: str) -> imgui.ImVec4:
 
 
 FIELD_BORDER, FIELD_BORDER_HOVERED = hex_color("#4d525b"), hex_color("#6a7080")  # a text field's border
+# A text of several lines wraps its long lines in its field (Dear ImGui 1.92.3, beta); its line breaks stay, and the
+# subtitles show them
+WRAPPED = imgui.InputTextFlags_.word_wrap
 
 
 def field_border() -> None:
@@ -1950,7 +1953,7 @@ def author_field(name: str) -> None:
     imgui.text_disabled("About this tour")
     lines = imgui.get_text_line_height() * TOUR_CARD_LINES + imgui.get_style().frame_padding.y * 2
     _, tour["description"] = imgui.input_text_multiline("##description", tour.get("description", ""),
-                                                        (imgui.get_content_region_avail().x, lines))
+                                                        (imgui.get_content_region_avail().x, lines), WRAPPED)
     field_border()
     if imgui.is_item_deactivated_after_edit():
         tour["description"] = tour["description"].strip()
@@ -2151,7 +2154,7 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     field_border()
     imgui.text_disabled("What to see there")
     lines = imgui.get_text_line_height() * TOUR_CARD_LINES + style.frame_padding.y * 2
-    _, state.new_view[2] = imgui.input_text_multiline("##what to see", state.new_view[2], (field, lines))
+    _, state.new_view[2] = imgui.input_text_multiline("##what to see", state.new_view[2], (field, lines), WRAPPED)
     field_border()
     title, text = state.new_view[1].strip(), state.new_view[2].strip()
     if k is None:
@@ -2799,7 +2802,7 @@ def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
         hello_imgui.save_lasting_pref(AUTHOR_PREF, state.author)
     imgui.text_disabled("A word for Pascal (optional)")
     lines = imgui.get_text_line_height() * 2 + imgui.get_style().frame_padding.y * 2
-    _, state.proposal_word = imgui.input_text_multiline("##word", state.proposal_word, (field, lines))
+    _, state.proposal_word = imgui.input_text_multiline("##word", state.proposal_word, (field, lines), WRAPPED)
     field_border()
     tour = {**TOUR_INFO[name], "author": state.author.strip()}
     steps = tour["views"]
