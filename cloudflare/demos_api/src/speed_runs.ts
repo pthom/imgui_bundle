@@ -1,4 +1,4 @@
-// The API of the runs that visitors share from the speed benchmark (the playground's explorables/python_speed).
+// The API of the runs that visitors share from the speed benchmark (the playground's explorables/mandelbench).
 //   GET  /speed_runs?version=<n>  -> the shown runs of this version of the benchmark, newest first
 //   POST /speed_runs              {version, owner, name, tag, device, system, runs_in, browser, python, processor,
 //                                  cores, threads, gpu, python_speed, numpy_speed, javascript_speed, cpp_speed,

@@ -86,7 +86,7 @@ r"""::md Info in short, in the app
 r"""::md Code view
 One Python program runs the page. The other files are what it hands the loop to.
 
-* [[python_speed.py]]: The page: its interface, the seven strategies, their timing, and its texts.
+* [[mandelbench.py]]: The page: its interface, the seven strategies, their timing, and its texts.
 * [[mandel_kernel.cpp]]: The C++ loops, simple and tuned.
 * [[build_wasm.sh]]: Compiles that C++ to WebAssembly.
 * [[mandel_loop.js]]: The JavaScript strategy.
@@ -104,7 +104,7 @@ Made by [Pascal Thomet](https://github.com/pthom) with [Dear ImGui Bundle](https
 In a browser, it runs on [Pyodide](https://pyodide.org), which brings Python to the browser via WebAssembly.
 
 This benchmark is also available in Dear ImGui Bundle's
-[playground](https://imgui-bundle.pages.dev/playground/?demo=python_speed), where you can edit and run it directly.
+[playground](https://imgui-bundle.pages.dev/playground/?demo=mandelbench), where you can edit and run it directly.
 
 You can also run this benchmark on your desktop:
 ```bash
@@ -121,7 +121,7 @@ r"""::md About, new to the set
 
 Read [its Wikipedia page](https://en.wikipedia.org/wiki/Mandelbrot_set), or watch
 [Holly Krieger explain it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I). Then
-[take a guided tour of the set](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines), down to a zoom of
+[take a guided tour of the set](https://imgui-bundle.pages.dev/playground/?demo=mandeltour), down to a zoom of
 10^28: made by the same author, with Dear ImGui Bundle.
 """
 
@@ -194,7 +194,7 @@ page: numba does not run in a browser, and Cython and mypyc would need a WebAsse
 Not very deep. A double holds about 16 digits: at a zoom of about 10^13, neighboring pixels are only a few steps of a
 double apart, and the picture breaks up. The GPU's float32 reaches that point much sooner. Beyond it, renderers use
 perturbation: one point is computed with many more digits, and the pixels around it as small differences from it.
-The [guided tour](https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines) does that, down to 10^28.
+The [guided tour](https://imgui-bundle.pages.dev/playground/?demo=mandeltour) does that, down to 10^28.
 """
 
 # ruff: noqa: E402  # the story comes first
@@ -895,7 +895,7 @@ def load_kernel() -> tuple[Any, str]:
         if sys.platform == "win32":
             setup = msvc_setup()
             if setup is None:
-                return None, "No Visual Studio found: set VISUAL_STUDIO at the top of python_speed.py."
+                return None, "No Visual Studio found: set VISUAL_STUDIO at the top of mandelbench.py."
             obj = library.with_suffix(".obj")
             command = f'{setup}cl /O2 /LD /nologo "{source}" /Fe"{library}" /Fo"{obj}"'
         else:
@@ -1269,12 +1269,12 @@ TITLE = " ".join(TITLE_LINES)
 SUBTITLE = "An impromptu benchmark"
 ROUGHLY = "\u2248"  # before a figure that compares with a speed of Python not final yet. A "~" reads as a minus when small
 THIN_SPACE = "\u2009"  # between the thousands of a count
-PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=python_speed"
+PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbench"
 ARTICLE_URL = "https://codeballads.studio/"  # the article about the first runs, linked from About: its page, once known
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
-              "examples/explorables/python_speed")
+              "examples/explorables/mandelbench")
 SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py", ".cpp", ".js", ".sh")),
-                 key=lambda name: (name != "python_speed.py", name))  # the files of the demo, this one first
+                 key=lambda name: (name != "mandelbench.py", name))  # the files of the demo, this one first
 
 
 # The page's places, with their icons: the bar at the bottom of a narrow window switches them, or the rail of a wide one
@@ -2393,7 +2393,7 @@ def race(width: float, height: float, wide: bool, compact: bool) -> None:
 
 
 DEFINITION_LINE = re.compile(r"^(?:def|class|(?:async )?function|EXPORT \w+) (\w+)")  # a function, or a class
-# In python_speed.py, after its steps: the places of its code that a reader looks for, with their function or class
+# In mandelbench.py, after its steps: the places of its code that a reader looks for, with their function or class
 LANDMARKS = [("Loading the C++", "load_kernel"), ("The race: the strategies in turn", "Race"),
              ("The colors of the picture", "colors"), ("A strategy's track", "step_row"),
              ("The comparison", "runs_view"), ("The whole GUI", "gui")]
@@ -2413,7 +2413,7 @@ class CodeView:
 
 CODE = CodeView()
 # The files of the demo, by role, in the Code view's dropdown or its list (their roles: the text "Code view")
-FILE_GROUPS = [("The page", ["python_speed.py"]), ("The C++", ["mandel_kernel.cpp", "build_wasm.sh"]),
+FILE_GROUPS = [("The page", ["mandelbench.py"]), ("The C++", ["mandel_kernel.cpp", "build_wasm.sh"]),
                ("In a browser", ["mandel_loop.js", "speed_web_workers.py", "mandel_worker.js"]),
                ("The GPU", ["speed_shader.py", "speed_webgl.py", "speed_opengl.py"]),
                ("The shared runs", ["speed_runs.py"])]
@@ -3693,7 +3693,7 @@ def reading_bar(name: str, wide: bool) -> None:
 
 # In About, in a browser only: the desktop app is there already
 DESKTOP_COMMAND = "You can also run this benchmark on your desktop:\n```bash\nuvx mandelbench\n```\n\n"
-TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbrot_engines"
+TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandeltour"
 TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines_about.jpg"
 TOUR_PICTURE_EM = 16  # the tour's picture, beside the callout's paragraph (under it, in a narrow callout: its width)
 TOUR_BESIDE_EM = 32  # a callout at least this wide, in em, has the picture beside its paragraph

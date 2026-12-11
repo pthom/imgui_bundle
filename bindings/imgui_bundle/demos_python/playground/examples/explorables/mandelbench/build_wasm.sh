@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles mandel_kernel.cpp to WebAssembly, for python_speed.py in a browser. Run it after a change to the C++,
+# Compiles mandel_kernel.cpp to WebAssembly, for mandelbench.py in a browser. Run it after a change to the C++,
 # and keep the two .wasm files beside the demo:
 #   mandel_kernel.wasm             a side module, loaded by ctypes in Pyodide (the C++ step)
 #   mandel_kernel_standalone.wasm  a standalone module, for the Web Workers (the C++ on all the cores, mandel_worker.js)

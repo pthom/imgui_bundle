@@ -7,7 +7,7 @@ tours.json is tracked by git: the promoted tours ship with the tour.
 
 A tour already in tours.json (edited with "Edit an existing tour") is replaced where it is, and keeps its author when
 the new views name none. Some tours also have zooms in
-mandelbrot_engines.py (BUILT_IN_PLACES): a zoom whose texts were edited is replaced at load time, but a zoom that was
+mandeltour.py (BUILT_IN_PLACES): a zoom whose texts were edited is replaced at load time, but a zoom that was
 moved or removed comes back, and is to be removed there by hand.
 """
 import json

@@ -1,4 +1,4 @@
-"""Web Workers for mandelbrot_engines.py, in a browser: the C++ loops on all the cores of the machine.
+"""Web Workers for mandeltour.py, in a browser: the C++ loops on all the cores of the machine.
 
 In a browser, Python has one thread. But the page can start Web Workers, one per core but one: each runs
 mandel_workers.js, which loads the same C++ compiled as a standalone WebAssembly module, and computes bands of rows.

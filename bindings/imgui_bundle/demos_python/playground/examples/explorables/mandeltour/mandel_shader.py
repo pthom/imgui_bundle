@@ -1,4 +1,4 @@
-"""The tour's shader for mandelbrot_engines.py: each pixel's count and its color, computed on the GPU.
+"""The tour's shader for mandeltour.py: each pixel's count and its color, computed on the GPU.
 
 WebGL in a browser (mandel_webgl.py) and OpenGL on the desktop (mandel_opengl.py) compile the same text: only its
 first line differs, which names the version of GLSL. Both compute in float32:

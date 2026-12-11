@@ -9,4 +9,4 @@ include/
 *.so.*
 
 # The views a user adds in the Mandelbrot engines demo
-demos_python/playground/examples/explorables/mandelbrot_engines/my_places.json
+demos_python/playground/examples/explorables/mandeltour/my_places.json

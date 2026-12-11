@@ -1,4 +1,4 @@
-// A Web Worker of mandelbrot_engines.py, in a browser: it runs the C++ loops of mandel_kernels.cpp, compiled as a
+// A Web Worker of mandeltour.py, in a browser: it runs the C++ loops of mandel_kernels.cpp, compiled as a
 // standalone WebAssembly module (mandel_kernels_standalone.wasm), on its own core.
 //
 // Messages it receives:

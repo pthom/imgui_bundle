@@ -586,7 +586,15 @@ function githubUrl(source, filename) {
 
 // A short name in a ?demo= link ("rotor_dashboard", "rotor_dashboard.py", "explorables/rotor_dashboard"): the file of
 // the only catalog entry whose path ends that way; otherwise the name as given
+// Demos renamed after their links went out: an old link (?demo=python_speed, or its full path) opens the new name
+const RENAMED_DEMOS = {python_speed: 'mandelbench', mandelbrot_engines: 'mandeltour'};
+
 function resolveDemoName(name) {
+    if (name)
+        name = name.split('/').map(part => {
+            const stem = part.replace(/\.py$/, '');
+            return RENAMED_DEMOS[stem] ? part.replace(stem, RENAMED_DEMOS[stem]) : part;
+        }).join('/');
     if (examplesMetadata.some(e => e.filename === name)) return name;
     const stem = name.replace(/\.py$/, '');
     const matches = examplesMetadata.filter(e => {

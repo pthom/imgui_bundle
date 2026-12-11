@@ -1,4 +1,4 @@
-"""The GPU for mandelbrot_engines.py, in a browser: the whole picture in a WebGL2 fragment shader (mandel_shader.py),
+"""The GPU for mandeltour.py, in a browser: the whole picture in a WebGL2 fragment shader (mandel_shader.py),
 at each frame.
 
 The shader computes each pixel's count and its color, into a texture that ImGui shows.

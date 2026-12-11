@@ -1,9 +1,9 @@
-// The shell of a demo's own page (../python_speed/): the demo runs in a canvas that takes the whole window, with a
+// The shell of a demo's own page (../mandelbench/): the demo runs in a canvas that takes the whole window, with a
 // loading screen meanwhile. Nothing of the playground shows, but the page reuses its loader (the wheel's name is
 // there only) and the demo's files, where the playground serves them.
 //
 // A page declares its demo, then includes the playground's loader, its canvas setup, and this file:
-//     <script>const DEMO = {folder: 'explorables/python_speed', file: 'python_speed.py', firstVisitBytes: 14.8e6};</script>
+//     <script>const DEMO = {folder: 'explorables/mandelbench', file: 'mandelbench.py', firstVisitBytes: 14.8e6};</script>
 //     <script src="../playground/js/pyodide_loader.js"></script>
 //     <script src="../playground/js/emscripten_canvas.js"></script>
 //     <script src="../demo_page/demo_page.js"></script>
@@ -123,7 +123,7 @@ async function startDemoPage() {
         if (!pyodide) return;  // it failed, and said why (displayError)
         await passCanvasToPyodide();  // ../playground/js/emscripten_canvas.js
         updateProgress(0, 'Loading the demo…');
-        window.loaderDive?.showPythonLine();  // a page with a dive on its loading screen (../python_speed/)
+        window.loaderDive?.showPythonLine();  // a page with a dive on its loading screen (../mandelbench/)
         await installDemoFolder();
         console.log(`Bytes counted before the demo starts: ${Math.round(countedBytes)} (DEMO.firstVisitBytes, on a first visit)`);
         await window.loaderHold?.();  // a loading screen that the visitor may hold, to read (../mandeltour/)

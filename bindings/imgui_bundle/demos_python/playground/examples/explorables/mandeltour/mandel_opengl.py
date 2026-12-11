@@ -1,4 +1,4 @@
-"""The GPU for mandelbrot_engines.py, on the desktop: the same shader as in a browser (mandel_shader.py), through
+"""The GPU for mandeltour.py, on the desktop: the same shader as in a browser (mandel_shader.py), through
 OpenGL, in the app's own context.
 
 The shader computes each pixel's count and its color, into a texture that ImGui shows.

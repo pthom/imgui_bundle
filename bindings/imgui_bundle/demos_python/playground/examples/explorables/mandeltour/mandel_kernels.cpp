@@ -1,4 +1,4 @@
-// The hot loops of mandelbrot_engines.py: plain C++, no library, no Dear ImGui. Python calls them through ctypes.
+// The hot loops of mandeltour.py: plain C++, no library, no Dear ImGui. Python calls them through ctypes.
 // Each function fills the rows [row0, row1) of two images of w x h pixels:
 //   count[i]: the number of iterations before |z| > 16 (max_iter when the point never escapes)
 //   size2[i]: |z|^2 at that step (Python uses it to smooth the colors)

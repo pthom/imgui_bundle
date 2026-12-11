@@ -1,4 +1,4 @@
-"""The GPU strategy's shader for python_speed.py: the same loop as the other strategies, for one pixel. It checks the
+"""The GPU strategy's shader for mandelbench.py: the same loop as the other strategies, for one pixel. It checks the
 escape once per 32 iterations, then finds the exact iteration of the escape.
 
 WebGL in a browser (speed_webgl.py) and OpenGL on the desktop (speed_opengl.py) compile the same text: only its

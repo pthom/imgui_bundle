@@ -1261,10 +1261,6 @@ Fly to famous values of c, and zoom into both pictures: near each point, the two
 ::::
 
 ::::{card}
-:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg
-:alt: A guided tour of the Mandelbrot set, down to 10^30
-:::
-
 ### A guided tour of the Mandelbrot set, down to 10^30
 
 Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28.
@@ -1275,15 +1271,11 @@ The Sun King plays when the page opens: zoom and drag to explore on your own, or
 
 *Uses: ImmVision, ImGuiKit, ImGuiTouch, browser APIs*
 
-{span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
+{span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandeltour/mandeltour.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandeltour/mandeltour.py)
 
 ::::
 
 ::::{card}
-:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
-:alt: How fast can Python and your computer be? An impromptu benchmark
-:::
-
 ### How fast can Python and your computer be? An impromptu benchmark
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores, on the GPU and, in a browser, in JavaScript.
@@ -1294,7 +1286,7 @@ Each strategy's track shows its speed, and how many times faster than plain Pyth
 
 *Uses: ImPlot, ImmVision, code editor, ImGuiKit, browser APIs*
 
-{span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/python_speed/python_speed.py)
+{span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbench/mandelbench.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbench/mandelbench.py)
 
 ::::
 

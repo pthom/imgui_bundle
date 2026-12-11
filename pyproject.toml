@@ -246,7 +246,7 @@ ignore_missing_imports = true
 
 # tiny_nn, julia_points, grok_train, narrator, mandel_web_workers, mandel_webgl, mandel_opengl, mandel_shader,
 # mandel_facts, speed_web_workers, speed_webgl, speed_opengl, speed_shader, speed_runs: sibling
-# modules of the neural_spiral, julia_map, grokking, mandelbrot_engines and python_speed explorables (imported from
+# modules of the neural_spiral, julia_map, grokking, mandeltour and mandelbench explorables (imported from
 # their folder, not on mypy's path)
 [[tool.mypy.overrides]]
 module = ["tiny_nn", "julia_points", "grok_train", "narrator", "mandel_web_workers", "speed_web_workers",

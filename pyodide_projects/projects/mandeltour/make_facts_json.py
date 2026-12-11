@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-TOUR = HERE.parents[2] / "bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines"
+TOUR = HERE.parents[2] / "bindings/imgui_bundle/demos_python/playground/examples/explorables/mandeltour"
 sys.path.insert(0, str(TOUR))
 import mandel_facts  # noqa: E402
 

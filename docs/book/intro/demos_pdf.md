@@ -1050,11 +1050,6 @@ each point, the two sets look alike.
 
 ### A guided tour of the Mandelbrot set, down to 10^30
 
-:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbrot_engines.jpg
-:alt: A guided tour of the Mandelbrot set, down to 10^30
-:width: 400px
-:::
-
 Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28. The Sun King plays when the
 page opens: zoom and drag to explore on your own, or pick another tour.
 The GPU draws the tour at 60 frames per second. Four strategies on the CPU compute the same pictures:
@@ -1065,14 +1060,9 @@ beside its code.
 
 *Uses: ImmVision, ImGuiKit, ImGuiTouch, browser APIs*
 
-[Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbrot_engines/mandelbrot_engines.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines/mandelbrot_engines.py)
+[Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandeltour/mandeltour.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandeltour/mandeltour.py)
 
 ### How fast can Python and your computer be? An impromptu benchmark
-
-:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/python_speed.jpg
-:alt: How fast can Python and your computer be? An impromptu benchmark
-:width: 400px
-:::
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on
 all the cores, on the GPU and, in a browser, in JavaScript. Each strategy's track shows its speed, and how many
@@ -1083,7 +1073,7 @@ opens its page, with its code. The band under the tracks runs them all again, at
 
 *Uses: ImPlot, ImmVision, code editor, ImGuiKit, browser APIs*
 
-[Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/python_speed/python_speed.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/python_speed/python_speed.py)
+[Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbench/mandelbench.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbench/mandelbench.py)
 
 ### A tiny neural network learns two spirals
 

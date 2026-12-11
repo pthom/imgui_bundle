@@ -1,9 +1,9 @@
-// mandel_kernel.cpp: the C++ strategies of python_speed.py. Two versions of the Mandelbrot loop:
+// mandel_kernel.cpp: the C++ strategies of mandelbench.py. Two versions of the Mandelbrot loop:
 // - mandelbrot(): one pixel at a time, the same loops as plain Python. Used by "C++" and "C++ N threads".
 // - mandelbrot_lanes(): 4 or 8 pixels together, with no branch inside the loop. Used by "C++ tuned".
 //
 // Both fill two NumPy arrays, through pointers. They are plain C++: no library, no Dear ImGui.
-// On the desktop, python_speed.py compiles this file into a small library at its first run (mandelbench ships it
+// On the desktop, mandelbench.py compiles this file into a small library at its first run (mandelbench ships it
 // prebuilt), and calls it with ctypes.
 // In a browser, build_wasm.sh compiles it to WebAssembly beforehand.
 #include <cmath>

@@ -363,7 +363,7 @@ playground_screenshots *names:
     python ci_scripts/playground_screenshots.py {{names}}
 
 # Playground: a Python demo in a window of a phone's size, its phone layout on the desktop
-# (`just phone_size bindings/.../python_speed.py 322x571`; default 402x714)
+# (`just phone_size bindings/.../mandelbench.py 322x571`; default 402x714)
 [group('pyodide')]
 phone_size demo size="402x714":
     python ci_scripts/run_at_phone_size.py {{demo}} {{size}}
@@ -376,7 +376,7 @@ playground_mandelbrot_wasm:
     #!/usr/bin/env bash
     set -euo pipefail
     source ~/emsdk/emsdk_env.sh > /dev/null
-    cd bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbrot_engines
+    cd bindings/imgui_bundle/demos_python/playground/examples/explorables/mandeltour
     em++ -O3 -std=c++20 -sSIDE_MODULE=1 -fPIC mandel_kernels.cpp -o mandel_kernels.wasm
     # The same, standalone: for the Web Workers (mandel_workers.js)
     em++ -O3 -std=c++20 mandel_kernels.cpp -o mandel_kernels_standalone.wasm --no-entry -sSTANDALONE_WASM \
@@ -428,7 +428,7 @@ pyodide_setup_recipe_clone:
 #
 #   imgui-bundle.pages.dev/                      landing page (links)
 #   imgui-bundle.pages.dev/playground/           pyodide playground
-#   imgui-bundle.pages.dev/python_speed/         a demo on its own page (with ../demo_page/, their shell)
+#   imgui-bundle.pages.dev/mandelbench/         a demo on its own page (with ../demo_page/, their shell)
 #   imgui-bundle.pages.dev/mandeltour/           the Mandelbrot tour on its own page (same shell)
 #   imgui-bundle.pages.dev/min_pyodide_app/      minimal pyodide sample
 #   imgui-bundle.pages.dev/local_wheels/         shared wheel (referenced as ../local_wheels/)
@@ -515,12 +515,12 @@ cf_stage:
     # projects/local_wheels/ ships both the wheel (gitignored) and a tracked
     # index.html landing page served at imgui-bundle.pages.dev/local_wheels/.
     rsync -a pyodide_projects/projects/local_wheels/ {{_CF_STAGING}}/local_wheels/
-    # The demos with a page of their own (python_speed/, mandeltour/), and their shell (demo_page/). They load the
+    # The demos with a page of their own (mandelbench/, mandeltour/), and their shell (demo_page/). They load the
     # playground's loader, the wheel of local_wheels/ and the demo's files from the playground: they hold no copy
     # of them.
-    rm -rf {{_CF_STAGING}}/demo_page {{_CF_STAGING}}/python_speed {{_CF_STAGING}}/mandeltour
+    rm -rf {{_CF_STAGING}}/demo_page {{_CF_STAGING}}/mandelbench {{_CF_STAGING}}/mandeltour
     rsync -a pyodide_projects/projects/demo_page/ {{_CF_STAGING}}/demo_page/
-    rsync -a pyodide_projects/projects/python_speed/ {{_CF_STAGING}}/python_speed/
+    rsync -a pyodide_projects/projects/mandelbench/ {{_CF_STAGING}}/mandelbench/
     python pyodide_projects/projects/mandeltour/make_facts_json.py  # the loader's facts, from the tour's table
     rsync -a --exclude='make_facts_json.py' pyodide_projects/projects/mandeltour/ {{_CF_STAGING}}/mandeltour/
     #

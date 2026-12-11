@@ -1,6 +1,6 @@
 // The tour's loading screen: a fact about the Mandelbrot set, with a picture, while Python loads.
 // The facts, their sources and the pictures' credits come from the tour's own table (mandel_facts.py, beside
-// mandelbrot_engines.py), through facts.json (make_facts_json.py): the app's Facts page shows the same ones.
+// mandeltour.py), through facts.json (make_facts_json.py): the app's Facts page shows the same ones.
 // The loader shows the ranked facts (the top 10), with its own sharper copies of the pictures (pics/, WebP).
 //
 // A load starts on a random fact, not the last visit's. Each fact stays as long as it takes to read, then the next
@@ -13,7 +13,7 @@ const WORDS_PER_SECOND = 4.5;  // a fact stays this long to read, MIN_FACT_MS at
 const MIN_FACT_MS = 3000;
 const LAST_FACT_KEY = 'mandeltour_last_fact';  // localStorage: the id of the fact a visit started with
 const HOLD_LABEL = 'Pause';  // the button that holds the fact, and the loader (after a pause glyph, drawn in CSS)
-const TOUR_FILES = '../playground/examples/explorables/mandelbrot_engines';  // the app's pictures: the fallback
+const TOUR_FILES = '../playground/examples/explorables/mandeltour';  // the app's pictures: the fallback
 
 // How the loader frames a picture, beyond its file and credit (keyed by the table's picture ids)
 const PICTURE_LOOKS = {

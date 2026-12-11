@@ -1,4 +1,4 @@
-"""The GPU for python_speed.py, on the desktop: the same loop in an OpenGL fragment shader (speed_shader.py).
+"""The GPU for mandelbench.py, on the desktop: the same loop in an OpenGL fragment shader (speed_shader.py).
 
 The GPU runs the shader once per pixel, on thousands of pixels at once, and writes the colors into a texture.
 ImGui shows that texture as an image: the picture never comes back to Python.
