@@ -1,4 +1,4 @@
-// mandel_kernel.cpp: the C++ strategies of mandelbench.py. Two versions of the Mandelbrot loop:
+// bench_kernel.cpp: the C++ strategies of mandelbench.py. Two versions of the Mandelbrot loop:
 // - mandelbrot(): one pixel at a time, the same loops as plain Python. Used by "C++" and "C++ N threads".
 // - mandelbrot_lanes(): 4 or 8 pixels together, with no branch inside the loop. Used by "C++ tuned".
 //

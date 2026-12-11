@@ -1,5 +1,5 @@
-// A Web Worker of mandelbench.py, in a browser: it runs the C++ of mandel_kernel.cpp, compiled as a standalone
-// WebAssembly module (mandel_kernel_standalone.wasm), on its own core.
+// A Web Worker of mandelbench.py, in a browser: it runs the C++ of bench_kernel.cpp, compiled as a standalone
+// WebAssembly module (bench_kernel_standalone.wasm), on its own core.
 //
 // Messages it receives:
 //   {wasm}                                                  the module, once

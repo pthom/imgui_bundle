@@ -1,15 +1,15 @@
-"""The GPU for mandelbench.py, in a browser: the same loop in a WebGL2 fragment shader (speed_shader.py).
+"""The GPU for mandelbench.py, in a browser: the same loop in a WebGL2 fragment shader (bench_shader.py).
 
 The GPU runs the shader once per pixel, on thousands of pixels at once, and writes the colors into a texture.
 ImGui shows that texture as an image (imgui_bundle.webgl.register_texture): the picture never comes back to Python.
-Its twin on the desktop: speed_opengl.py.
+Its twin on the desktop: bench_opengl.py.
 """
 import time
 
 from imgui_bundle import webgl
 from js import Uint8Array, document  # type: ignore
 
-from speed_shader import FRAGMENT_SHADER, VERTEX_SHADER, WEBGL_HEADER
+from bench_shader import FRAGMENT_SHADER, VERTEX_SHADER, WEBGL_HEADER
 
 
 TILES = 8  # the timing draws up to TILES x TILES pictures side by side, into one large texture, then waits once

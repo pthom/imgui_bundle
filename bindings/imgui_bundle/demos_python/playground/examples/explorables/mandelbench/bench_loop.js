@@ -1,4 +1,4 @@
-// The JavaScript strategy of mandelbench.py: the same two loops as mandel_kernel.cpp, in plain JavaScript.
+// The JavaScript strategy of mandelbench.py: the same two loops as bench_kernel.cpp, in plain JavaScript.
 // No WebAssembly, no library: the browser compiles this function while it runs (its JIT).
 // It fills two typed arrays of width x height:
 //   iterations[i]: the number of iterations before |z| > 16 (maxIter when the pixel never escapes)

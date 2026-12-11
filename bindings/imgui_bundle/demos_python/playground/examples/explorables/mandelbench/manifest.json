@@ -1,13 +1,13 @@
 [
-  "build_wasm.sh",
-  "mandel_kernel.cpp",
-  "mandel_kernel.wasm",
-  "mandel_kernel_standalone.wasm",
-  "mandel_loop.js",
-  "mandel_worker.js",
-  "speed_opengl.py",
-  "speed_runs.py",
-  "speed_shader.py",
-  "speed_web_workers.py",
-  "speed_webgl.py"
+  "bench_kernel.cpp",
+  "bench_kernel.wasm",
+  "bench_kernel_standalone.wasm",
+  "bench_loop.js",
+  "bench_opengl.py",
+  "bench_runs.py",
+  "bench_shader.py",
+  "bench_web_workers.py",
+  "bench_webgl.py",
+  "bench_worker.js",
+  "build_wasm.sh"
 ]

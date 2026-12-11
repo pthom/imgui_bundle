@@ -1,8 +1,8 @@
-"""The GPU for mandelbench.py, on the desktop: the same loop in an OpenGL fragment shader (speed_shader.py).
+"""The GPU for mandelbench.py, on the desktop: the same loop in an OpenGL fragment shader (bench_shader.py).
 
 The GPU runs the shader once per pixel, on thousands of pixels at once, and writes the colors into a texture.
 ImGui shows that texture as an image: the picture never comes back to Python.
-Its twin in a browser: speed_webgl.py.
+Its twin in a browser: bench_webgl.py.
 
 It needs PyOpenGL (pip install PyOpenGL), and an app that draws with OpenGL: the default of Dear ImGui Bundle.
 """
@@ -17,7 +17,7 @@ if os.getenv("XDG_SESSION_TYPE") == "wayland" and not os.getenv("PYOPENGL_PLATFO
 
 import OpenGL.GL as GL  # noqa: E402
 
-from speed_shader import FRAGMENT_SHADER, OPENGL_HEADER, VERTEX_SHADER  # noqa: E402
+from bench_shader import FRAGMENT_SHADER, OPENGL_HEADER, VERTEX_SHADER  # noqa: E402
 
 
 TILES = 8  # the timing draws up to TILES x TILES pictures side by side, into one large texture, then waits once

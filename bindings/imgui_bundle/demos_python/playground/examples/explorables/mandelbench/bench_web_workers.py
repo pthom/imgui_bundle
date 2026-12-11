@@ -1,7 +1,7 @@
 """Web Workers for mandelbench.py, in a browser: C++ N threads and C++ tuned, on all the cores.
 
 In a browser, Python has one thread. But the page can start Web Workers, one per core but one: each one runs
-mandel_worker.js, which loads the same C++ compiled as a standalone WebAssembly module, and computes bands of rows.
+bench_worker.js, which loads the same C++ compiled as a standalone WebAssembly module, and computes bands of rows.
 The bands come back as messages, between two frames, and are copied into the picture's arrays.
 """
 from pathlib import Path
@@ -13,7 +13,7 @@ from pyodide.ffi import create_proxy, to_js  # type: ignore
 
 HERE = Path(__file__).parent
 # The time in microseconds since 1970, as a string: Safari can corrupt a fractional number read from Python.
-# The workers send theirs the same way (mandel_worker.js): their clock is the same.
+# The workers send theirs the same way (bench_worker.js): their clock is the same.
 NOW_US = Function.new("return String(Math.round((performance.timeOrigin + performance.now()) * 1000))")
 
 
@@ -46,9 +46,9 @@ class WorkerPool:
         self.job: Job | None = None
         self.job_id = 0
         self.on_message = create_proxy(self.received)
-        script = (HERE / "mandel_worker.js").read_text()
+        script = (HERE / "bench_worker.js").read_text()
         script_url = URL.createObjectURL(Blob.new([script], js_object({"type": "text/javascript"})))
-        wasm_bytes = (HERE / "mandel_kernel_standalone.wasm").read_bytes()
+        wasm_bytes = (HERE / "bench_kernel_standalone.wasm").read_bytes()
         wasm = Uint8Array.new(len(wasm_bytes))
         wasm.assign(wasm_bytes)
         self.workers = []

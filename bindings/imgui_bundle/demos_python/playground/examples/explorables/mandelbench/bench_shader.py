@@ -1,7 +1,7 @@
 """The GPU strategy's shader for mandelbench.py: the same loop as the other strategies, for one pixel. It checks the
 escape once per 32 iterations, then finds the exact iteration of the escape.
 
-WebGL in a browser (speed_webgl.py) and OpenGL on the desktop (speed_opengl.py) compile the same text: only its
+WebGL in a browser (bench_webgl.py) and OpenGL on the desktop (bench_opengl.py) compile the same text: only its
 first lines differ, which name the version of GLSL.
 Neither has 64-bit floats here: the shader computes in float32, which is enough for the whole set.
 """

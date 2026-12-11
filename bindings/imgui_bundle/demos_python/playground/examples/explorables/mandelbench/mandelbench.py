@@ -8,7 +8,7 @@ opens its page, with its code. The band under the tracks runs them all again, at
 One Python program runs everything: it draws the interface, starts each strategy and times it. Only the loop over the
 pixels changes hands.
 
-The C++ (mandel_kernel.cpp) knows nothing of the GUI: it fills two numpy arrays, and Python shows them. So it needs
+The C++ (bench_kernel.cpp) knows nothing of the GUI: it fills two numpy arrays, and Python shows them. So it needs
 nothing from the imgui-bundle wheel: no headers, no matching version, no build against it. Python loads it with
 ctypes, from its standard library.
 
@@ -17,11 +17,11 @@ vswhere.exe, or set VISUAL_STUDIO below). A real project builds it once with CMa
 app's own wheel (or as a nanobind module, for a typed API).
 
 In a browser (Pyodide), the C++ is compiled beforehand to WebAssembly (build_wasm.sh), and it runs on all the cores
-in Web Workers (speed_web_workers.py, mandel_worker.js). One more strategy runs there only: a plain JavaScript function
-(mandel_loop.js).
+in Web Workers (bench_web_workers.py, bench_worker.js). One more strategy runs there only: a plain JavaScript function
+(bench_loop.js).
 
-The GPU strategy is a shader (speed_shader.py): WebGL runs it in a browser (speed_webgl.py), OpenGL on the desktop
-(speed_opengl.py, which needs PyOpenGL: pip install PyOpenGL).
+The GPU strategy is a shader (bench_shader.py): WebGL runs it in a browser (bench_webgl.py), OpenGL on the desktop
+(bench_opengl.py, which needs PyOpenGL: pip install PyOpenGL).
 
 This file is its own narrative (narrative programming, see imgui_rich_md): the ::md sections below are the texts
 of the short notes and of the strategies' pages, next to the code they explain.
@@ -87,15 +87,15 @@ r"""::md Code view
 One Python program runs the page. The other files are what it hands the loop to.
 
 * [[mandelbench.py]]: The page: its interface, the seven strategies, their timing, and its texts.
-* [[mandel_kernel.cpp]]: The C++ loops, simple and tuned.
+* [[bench_kernel.cpp]]: The C++ loops, simple and tuned.
 * [[build_wasm.sh]]: Compiles that C++ to WebAssembly.
-* [[mandel_loop.js]]: The JavaScript strategy.
-* [[speed_web_workers.py]]: Starts one Web Worker per core but one, and hands them strips of the picture.
-* [[mandel_worker.js]]: What each Web Worker runs.
-* [[speed_shader.py]]: The GPU strategy's shader.
-* [[speed_webgl.py]]: Runs the shader with WebGL.
-* [[speed_opengl.py]]: Runs the shader with OpenGL.
-* [[speed_runs.py]]: The shared runs: sending yours, listing the others.
+* [[bench_loop.js]]: The JavaScript strategy.
+* [[bench_web_workers.py]]: Starts one Web Worker per core but one, and hands them strips of the picture.
+* [[bench_worker.js]]: What each Web Worker runs.
+* [[bench_shader.py]]: The GPU strategy's shader.
+* [[bench_webgl.py]]: Runs the shader with WebGL.
+* [[bench_opengl.py]]: Runs the shader with OpenGL.
+* [[bench_runs.py]]: The shared runs: sending yours, listing the others.
 """
 
 r"""::md About
@@ -221,7 +221,7 @@ import numpy as np
 from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_color_text_edit,
                           imgui_ctx, imgui_kit, immapp, immvision, implot, rich_md)
 
-import speed_runs
+import bench_runs
 
 WIDTH, HEIGHT = 480, 320  # the picture that every strategy computes, in pixels
 CENTER, VIEW_WIDTH = (-0.6, 0.0), 3.4  # the part of the plane it shows: its center, and its width
@@ -505,10 +505,10 @@ r"""::md Cpp
 > The C++ stays small: a few dozen lines, no library, no interface. It fills two arrays, and Python does the rest.
 
 ##### **The C++ function**
-The same two loops as plain Python, in `mandel_kernel.cpp`. C++ has complex numbers, but this
+The same two loops as plain Python, in `bench_kernel.cpp`. C++ has complex numbers, but this
 loop writes z as x and y, and compares |z| with 16 without a square root: the fewest operations per iteration.
 
-![[mandel_kernel.cpp#One pixel at a time]]
+![[bench_kernel.cpp#One pixel at a time]]
 
 ##### **The call**
 Python passes the addresses of two NumPy arrays. The C++ writes into them directly, with no copy.
@@ -635,7 +635,7 @@ with 14.
 ::code
 """
 def workers_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int, lanes: bool = False) -> Progress:
-    """In a browser: the same C++ in Web Workers (speed_web_workers.py). The bands come back between two frames.
+    """In a browser: the same C++ in Web Workers (bench_web_workers.py). The bands come back between two frames.
     lanes: with the C++ function that computes 4 or 8 pixels together (the strategy "C++ tuned")"""
     left, top, pixel_size = grid()
     rows = np.linspace(0, HEIGHT, 4 * WORKERS.size + 1).astype(int).tolist()  # 4 bands per worker
@@ -658,10 +658,10 @@ r"""::md Web Workers in short
 """
 
 
-# Its Compiler Explorer link holds today's mandel_kernel.cpp (ARM64 clang -O3, one pane): remake it after a change
+# Its Compiler Explorer link holds today's bench_kernel.cpp (ARM64 clang -O3, one pane): remake it after a change
 r"""::md Max
 ##### **The C++ function**
-`mandelbrot_lanes()`, the second function of `mandel_kernel.cpp`. Same arguments, same results as
+`mandelbrot_lanes()`, the second function of `bench_kernel.cpp`. Same arguments, same results as
 the first one, but it computes 4 or 8 neighboring pixels together.
 
 ##### **What to look for**
@@ -673,7 +673,7 @@ the first one, but it computes 4 or 8 neighboring pixels together.
   AVX2.
 * `if (!any_active)` ends the group when all its pixels have escaped.
 
-![[mandel_kernel.cpp#Several pixels at once]]
+![[bench_kernel.cpp#Several pixels at once]]
 
 ##### **The call**
 It is the call of C++ N threads, with this function in place of the first one:
@@ -786,7 +786,7 @@ reaches the GPU through JavaScript, as this page does.
 ::code
 """
 def gpu_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
-    """The same loop in a shader (speed_shader.py). The GPU computes the pixels at once, into a texture that ImGui
+    """The same loop in a shader (bench_shader.py). The GPU computes the pixels at once, into a texture that ImGui
     shows: the picture never comes back to Python, and the arrays stay empty."""
     left, top, pixel_size = grid()
     GPU.draw_timed(left, top, pixel_size, max_iter, GPU_TIMING_SECONDS)
@@ -812,7 +812,7 @@ No WebAssembly, no library: the browser's
 loop, line for line. JavaScript has no complex numbers, so z is written as x and y, and |z| is compared without a
 square root.
 
-![[mandel_loop.js]]
+![[bench_loop.js]]
 
 ##### **Why the JIT does well here**
 Every value in the loop is a number, and the arrays are typed arrays. Since the types
@@ -829,7 +829,7 @@ Chrome has V8, Firefox SpiderMonkey, and Safari JavaScriptCore. Try this page in
 ::code
 """
 def javascript_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
-    """In a browser: the same loops in plain JavaScript (mandel_loop.js), which fills two typed arrays"""
+    """In a browser: the same loops in plain JavaScript (bench_loop.js), which fills two typed arrays"""
     left, top, pixel_size = grid()
     JS_LOOP(left, top, pixel_size, WIDTH, HEIGHT, max_iter, JS_ITERATIONS, JS_LAST_ABS_Z)
     JS_ITERATIONS.assign_to(iterations)
@@ -879,16 +879,16 @@ def msvc_setup() -> str | None:
 
 # ::code Compile
 def load_kernel() -> tuple[Any, str]:
-    """Compiles mandel_kernel.cpp (once: again when it changes), and loads it. Returns the library and "", or
+    """Compiles bench_kernel.cpp (once: again when it changes), and loads it. Returns the library and "", or
     None and the reason. In a browser: the WebAssembly module that build_wasm.sh compiled."""
-    source = HERE / "mandel_kernel.cpp"
+    source = HERE / "bench_kernel.cpp"
     # One library per version of the file, and per platform (an ARM64 and an x64 Python can share a machine)
-    name = f"mandel_kernel_{int(source.stat().st_mtime)}_{sysconfig.get_platform()}_native"
+    name = f"bench_kernel_{int(source.stat().st_mtime)}_{sysconfig.get_platform()}_native"
     extension = ".dll" if sys.platform == "win32" else ".so"
     library = Path(tempfile.gettempdir()) / (name + extension)
-    prebuilt = HERE / ("mandel_kernel_prebuilt" + extension)  # shipped by a package of this demo: nothing to compile
+    prebuilt = HERE / ("bench_kernel_prebuilt" + extension)  # shipped by a package of this demo: nothing to compile
     if IN_BROWSER:
-        library = HERE / "mandel_kernel.wasm"
+        library = HERE / "bench_kernel.wasm"
     elif prebuilt.exists():
         library = prebuilt
     elif not library.exists():
@@ -916,26 +916,26 @@ def load_kernel() -> tuple[Any, str]:
 KERNEL, KERNEL_ERROR = load_kernel()
 POOL = ThreadPoolExecutor(NB_THREADS)  # its threads start at the first call (never, in a browser)
 WORKERS: Any = None  # in a browser: the Web Workers
-JS_LOOP: Any = None  # in a browser: the function of mandel_loop.js, and the two arrays it fills
+JS_LOOP: Any = None  # in a browser: the function of bench_loop.js, and the two arrays it fills
 JS_ITERATIONS: Any = None
 JS_LAST_ABS_Z: Any = None
 if IN_BROWSER:
     from js import Float32Array, Function, Int32Array  # type: ignore
-    from speed_web_workers import WorkerPool
+    from bench_web_workers import WorkerPool
 
     WORKERS = WorkerPool()
-    JS_LOOP = Function.new((HERE / "mandel_loop.js").read_text() + "\nreturn mandelbrot;")()
+    JS_LOOP = Function.new((HERE / "bench_loop.js").read_text() + "\nreturn mandelbrot;")()
     JS_ITERATIONS, JS_LAST_ABS_Z = Int32Array.new(WIDTH * HEIGHT), Float32Array.new(WIDTH * HEIGHT)
 
-from speed_shader import FRAGMENT_SHADER  # noqa: E402
+from bench_shader import FRAGMENT_SHADER  # noqa: E402
 
 GPU: Any = None  # the GPU strategy's shader and its texture. Made at the first frame: see make_gpu()
 GPU_ERROR = ""  # why this machine has no GPU strategy ("": it has one)
 try:
     if IN_BROWSER:
-        from speed_webgl import GpuPicture
+        from bench_webgl import GpuPicture
     else:
-        from speed_opengl import GpuPicture  # the same class, with OpenGL
+        from bench_opengl import GpuPicture  # the same class, with OpenGL
 except ImportError:
     GPU_ERROR = "pip install PyOpenGL"
 
@@ -971,7 +971,7 @@ def make_all_cores_strategy() -> Strategy:
     """The C++ on all the cores: Web Workers in a browser, threads on the desktop"""
     if IN_BROWSER:
         return Strategy(f"C++, {WORKERS.size} threads", workers_strategy, "Web Workers",
-                    ["speed_web_workers.py", "mandel_worker.js"], needs_cpp=True,
+                    ["bench_web_workers.py", "bench_worker.js"], needs_cpp=True,
                     own_time=lambda: float(WORKERS.job.seconds()))
     return Strategy(f"C++, {NB_THREADS} threads", threads_strategy, "Threads", needs_cpp=True)
 
@@ -1001,14 +1001,14 @@ def python_sample(result: "Result", max_iter: int) -> Progress:
 STRATEGIES = [  # from the slowest to the fastest
     Strategy("Plain Python", python_strategy, "Python", benchmark_max_iter=SLOW_MAX_ITER),
     Strategy("NumPy", numpy_strategy, "NumPy", benchmark_max_iter=SLOW_MAX_ITER),
-    Strategy("C++", cpp_strategy, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows mandel_kernel.cpp
+    Strategy("C++", cpp_strategy, "Cpp", ["build_wasm.sh"], needs_cpp=True),  # its text shows bench_kernel.cpp
     make_all_cores_strategy(),
     make_tuned_strategy(),
 ]
 if IN_BROWSER:  # one more strategy, at its place
-    STRATEGIES.insert(2, Strategy("JavaScript", javascript_strategy, "JavaScript"))  # its text shows mandel_loop.js
+    STRATEGIES.insert(2, Strategy("JavaScript", javascript_strategy, "JavaScript"))  # its text shows bench_loop.js
 STRATEGIES.append(Strategy("GPU", gpu_strategy, "GPU",
-                           ["speed_webgl.py" if IN_BROWSER else "speed_opengl.py", "speed_shader.py"],
+                           ["bench_webgl.py" if IN_BROWSER else "bench_opengl.py", "bench_shader.py"],
                            on_gpu=True, own_time=lambda: float(GPU.seconds)))
 PYTHON = 0  # plain Python's place in STRATEGIES: the speedups compare with its speed
 
@@ -1215,9 +1215,9 @@ def current_race() -> Race:
     return PLAY or BENCHMARK
 
 
-RUNS = speed_runs.SharedRuns(BENCHMARK_VERSION)  # the runs that visitors shared, and the way to share this machine's
-AUTOMATION = speed_runs.Automation()  # for a script that drives the page: what it asks, and what it is told
-MACHINE: dict[str, Any] = {}  # what the page can tell of this machine (speed_runs.machine): found once
+RUNS = bench_runs.SharedRuns(BENCHMARK_VERSION)  # the runs that visitors shared, and the way to share this machine's
+AUTOMATION = bench_runs.Automation()  # for a script that drives the page: what it asks, and what it is told
+MACHINE: dict[str, Any] = {}  # what the page can tell of this machine (bench_runs.machine): found once
 # A strategy's speed in a shared run, by the strategy's section
 SHARED_SPEED = {"Python": "python_speed", "NumPy": "numpy_speed", "JavaScript": "javascript_speed",
                 "Cpp": "cpp_speed", "Threads": "threads_speed", "Web Workers": "threads_speed",
@@ -1241,7 +1241,7 @@ class RunsLook:
     sort_strategy: int | None = None  # the table: the strategy whose speed sorts it (None: the newest run first)
     fastest_first: bool = True  # the table: the order of a sort
 
-    def shows(self, run: speed_runs.Run) -> bool:
+    def shows(self, run: bench_runs.Run) -> bool:
         """This run passes the filters"""
         is_mobile = run.device != "computer"
         of_device = self.device == 0 or is_mobile == (DEVICE_FILTERS[self.device] == "Mobile")
@@ -1260,9 +1260,9 @@ def own_run() -> dict[str, Any] | None:
         return None
     if not MACHINE:
         threads = WORKERS.size if IN_BROWSER else NB_THREADS
-        MACHINE.update(speed_runs.machine(threads, GPU.renderer() if GPU is not None else ""))
+        MACHINE.update(bench_runs.machine(threads, GPU.renderer() if GPU is not None else ""))
     speeds = {SHARED_SPEED[strategy.section]: BENCHMARK.speed(i) for i, strategy in enumerate(STRATEGIES)}
-    return MACHINE | {speed: speeds.get(speed) for speed in speed_runs.SPEEDS}
+    return MACHINE | {speed: speeds.get(speed) for speed in bench_runs.SPEEDS}
 
 
 # ======================================================================================================================
@@ -1370,7 +1370,7 @@ def address_of(place: int, strategy: int | None) -> str:
 
 def open_page_link(name: str) -> None:
     """A link to a page in a text, a wikilink: [[numpy|NumPy]] opens that strategy's page here, [[compare|Compare]]
-    a view, [[mandel_kernel.cpp]] that file in Code. (Not a markdown link: a callback of ours for those would take
+    a view, [[bench_kernel.cpp]] that file in Code. (Not a markdown link: a callback of ours for those would take
     from the web links the browser's own tap handler, without which Safari blocks their new tab.)"""
     global SHORT_NOTE
     if name in SOURCES:
@@ -2421,10 +2421,10 @@ class CodeView:
 
 CODE = CodeView()
 # The files of the demo, by role, in the Code view's dropdown or its list (their roles: the text "Code view")
-FILE_GROUPS = [("The page", ["mandelbench.py"]), ("The C++", ["mandel_kernel.cpp", "build_wasm.sh"]),
-               ("In a browser", ["mandel_loop.js", "speed_web_workers.py", "mandel_worker.js"]),
-               ("The GPU", ["speed_shader.py", "speed_webgl.py", "speed_opengl.py"]),
-               ("The shared runs", ["speed_runs.py"])]
+FILE_GROUPS = [("The page", ["mandelbench.py"]), ("The C++", ["bench_kernel.cpp", "build_wasm.sh"]),
+               ("In a browser", ["bench_loop.js", "bench_web_workers.py", "bench_worker.js"]),
+               ("The GPU", ["bench_shader.py", "bench_webgl.py", "bench_opengl.py"]),
+               ("The shared runs", ["bench_runs.py"])]
 TEXT_BLOCK_START = re.compile(r'^r"""::md (.+)$')  # a ::md text, as this file writes it
 COMMENT_MARKS = {".py": "#", ".sh": "#", ".cpp": "//", ".js": "//"}
 FILES_MENU_MAX_PX = 430.0  # the file dropdown, open on a phone: it scrolls past this height
@@ -2687,9 +2687,9 @@ def keep_tag_characters(typed: imgui.InputTextCallbackData) -> int:
     """The callback of the tag's text input, for each character typed and at each frame: it keeps the characters
     that a tag may hold, and no more of them than a tag's length"""
     if typed.event_flag == imgui.InputTextFlags_.callback_char_filter:
-        return 0 if speed_runs.clean_tag(chr(typed.event_char)) else 1  # 1 drops the character
-    if typed.buf_text_len > speed_runs.MAX_TAG:
-        typed.delete_chars(speed_runs.MAX_TAG, typed.buf_text_len - speed_runs.MAX_TAG)
+        return 0 if bench_runs.clean_tag(chr(typed.event_char)) else 1  # 1 drops the character
+    if typed.buf_text_len > bench_runs.MAX_TAG:
+        typed.delete_chars(bench_runs.MAX_TAG, typed.buf_text_len - bench_runs.MAX_TAG)
     return 0
 
 
@@ -2766,18 +2766,18 @@ def participate_fields(own: dict[str, Any]) -> None:
     """What the box holds, open: what the page tells of the machine, its name (the page's guess, which the visitor
     may change) and a tag, what is sent, and the button that sends it. The fields wait while a run is on its way."""
     part = PARTICIPATION
-    dimmed_text(speed_runs.machine_text(own))
+    dimmed_text(bench_runs.machine_text(own))
     if IN_BROWSER:  # a browser tells little of its machine
         dimmed_text("The name below is your browser's guess: it may name a similar chip (an M1 for an M4), and fewer "
                     "cores than you have. Edit it if you know better.")
     imgui.begin_disabled(RUNS.sending is not None)
-    guess = speed_runs.run_from_json(own | {"id": 0, "name": "", "created": ""}).hardware_name()
+    guess = bench_runs.run_from_json(own | {"id": 0, "name": "", "created": ""}).hardware_name()
     name_width, tag_width = em_size(16), em_size(9)
     side_by_side = name_width + tag_width + imgui.get_style().item_spacing.x <= imgui.get_content_region_avail().x
     imgui.set_next_item_width(min(imgui.get_content_region_avail().x, name_width))
     was_typed, typed = imgui.input_text_with_hint("##machine", "a name for this machine", RUNS.name or guess)
     if was_typed:  # emptied, or typed back as it was: the guess, which the list builds by itself
-        RUNS.name = "" if typed.strip() in ("", guess) else typed.strip()[:speed_runs.MAX_TYPED_NAME]
+        RUNS.name = "" if typed.strip() in ("", guess) else typed.strip()[:bench_runs.MAX_TYPED_NAME]
     if side_by_side:
         imgui.same_line()
     imgui.set_next_item_width(tag_width)
@@ -2871,7 +2871,7 @@ def filters_text(shown: int, total: int) -> str:
             f"{LOOK.system or 'every system'}{searched}.")
 
 
-def filters_sheet(runs: list[speed_runs.Run], wide: bool, chip_corner: ImVec2) -> None:
+def filters_sheet(runs: list[bench_runs.Run], wide: bool, chip_corner: ImVec2) -> None:
     """The filters, in a sheet over the comparison: by device, browser and system, and a search. On a narrow window,
     it rises from the bottom of the place, over a shade. On a wide one, it drops from its chip. "Done", or a tap
     out of it, closes it."""
@@ -2926,7 +2926,7 @@ def filters_sheet(runs: list[speed_runs.Run], wide: bool, chip_corner: ImVec2) -
     imgui.end_popup()
 
 
-def plot_height_over_table(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> float:
+def plot_height_over_table(own: dict[str, Any] | None, runs: list[bench_runs.Run]) -> float:
     """The plot's height over the table: RUNS_PLOT_EM, and with few runs, the room the table leaves, up to twice that"""
     push_font_at(None, imgui.get_font_size() * RUNS_TABLE_FONT)
     table = (len(runs) + (own is not None) + 2) * table_row_height()  # its runs, and about two rows for its titles
@@ -2942,7 +2942,7 @@ def plot_height() -> float:
     return float(np.clip(room, em_size(RUNS_PLOT_EM), em_size(2 * RUNS_PLOT_EM)))
 
 
-def run_aside(run: speed_runs.Run) -> float:
+def run_aside(run: bench_runs.Run) -> float:
     """Where a shared run's dots stand, aside of their strategy, the same way at each strategy: the dots of a strategy
     do not pile up (the plot's "Dots" look)"""
     return float(run.id * 0.618 % 1.0 - 0.5) * 0.5
@@ -2965,20 +2965,20 @@ def linear_ticks(top: float) -> list[float]:
     return [float(tick) for tick in np.arange(0.0, top, strategy)]
 
 
-def runs_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
+def runs_plot(own: dict[str, Any] | None, runs: list[bench_runs.Run], height: float) -> None:
     """The speeds across the strategies, on a log scale, or a linear one. The shared runs are dots, or lines. This
     machine's run is a line in the accent color, and the run picked in the table a line in orange."""
     flags = implot.Flags_.no_inputs | implot.Flags_.no_menus | implot.Flags_.no_box_select
     is_tight = imgui.get_content_region_avail().x < em_size(RUNS_PLOT_TIGHT_EM)  # even their short names touch
     push_font_at(None, imgui.get_font_size() * (RUNS_TABLE_FONT if is_tight else 1.0))
     # The strategies' names in full where the widest one fits its slot, with a space on each side
-    slot = (imgui.get_content_region_avail().x - em_size(PLOT_LEFT_AXIS_EM)) / len(speed_runs.SPEEDS)
+    slot = (imgui.get_content_region_avail().x - em_size(PLOT_LEFT_AXIS_EM)) / len(bench_runs.SPEEDS)
     has_room = max(imgui.calc_text_size(name).x for name in ("Python", "Threads", "NumPy")) + em_size(1.2) <= slot
     if not implot.begin_plot("##shared runs plot", ImVec2(-1, height), flags):
         imgui.pop_font()
         return
-    strategies = np.arange(len(speed_runs.SPEEDS), dtype=np.float64)
-    own_speeds = [own[speed] for speed in speed_runs.SPEEDS] if own is not None else []
+    strategies = np.arange(len(bench_runs.SPEEDS), dtype=np.float64)
+    own_speeds = [own[speed] for speed in bench_runs.SPEEDS] if own is not None else []
     implot.setup_axes("", "iterations/s" if LOOK.linear else "iterations/s, log scale",
                       implot.AxisFlags_.no_grid_lines, implot.AxisFlags_.none)
     implot.setup_axis_limits(implot.ImAxis_.x1, -0.5, len(strategies) - 0.5, implot.Cond_.always)
@@ -3044,7 +3044,7 @@ def here_marks(crowded: int) -> tuple[implot.Spec, implot.Spec]:
     return others, you
 
 
-def here_all_strategies(own_speeds: list[float | None] | None, runs: list[speed_runs.Run], crowded: int,
+def here_all_strategies(own_speeds: list[float | None] | None, runs: list[bench_runs.Run], crowded: int,
                    height: float) -> None:
     """You are here, on every strategy at once: a line per strategy, on a log scale from its slowest run at the left to
     its fastest at the right (their speeds under its ends), a dot per run, and this machine's mark, with the share of the
@@ -3059,7 +3059,7 @@ def here_all_strategies(own_speeds: list[float | None] | None, runs: list[speed_
     picked = next((run for run in runs if run.id == LOOK.picked_id), None)
     hovered = next((run for run in runs if run.id == LOOK.hovered_id and run is not picked), None)
     marked = ((hovered, HOVERED_ALPHA), (picked, 1.0))  # the rings' runs, and how opaque they are
-    rings: list[tuple[speed_runs.Run, float]] = [(run, alpha) for run, alpha in marked if run is not None]
+    rings: list[tuple[bench_runs.Run, float]] = [(run, alpha) for run, alpha in marked if run is not None]
     ring_xs: list[list[float]] = [[] for _ in rings]
     ring_ys: list[list[float]] = [[] for _ in rings]
     if implot.begin_plot("##you are here", ImVec2(-1, height), flags):
@@ -3137,7 +3137,7 @@ def line_ends(slowest: float, fastest: float, row: float) -> None:
     under_line(speed_text(fastest), 1.0, row, -1)
 
 
-def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: float) -> None:
+def here_plot(own: dict[str, Any] | None, runs: list[bench_runs.Run], height: float) -> None:
     """You are here: this machine's place among the shared runs that pass the filters, on every strategy. Like with like
     at first (LOOK.like_with_like): a browser run against the browser runs, a desktop run against the desktop runs."""
     own_run = own_as_run(own) if own is not None else None
@@ -3150,9 +3150,9 @@ def here_plot(own: dict[str, Any] | None, runs: list[speed_runs.Run], height: fl
         dimmed_text(f"Against the other {own_run.runs_in} runs only. The filters can show them all.")
 
 
-def own_as_run(own: dict[str, Any]) -> speed_runs.Run:
+def own_as_run(own: dict[str, Any]) -> bench_runs.Run:
     """This machine's run as a row of the table, where it comes first, shared or not"""
-    return speed_runs.run_from_json(own | {"id": 0, "name": RUNS.name, "tag": RUNS.tag, "created": ""})
+    return bench_runs.run_from_json(own | {"id": 0, "name": RUNS.name, "tag": RUNS.tag, "created": ""})
 
 
 def fitting(text: str, width: float) -> str:
@@ -3169,7 +3169,7 @@ def fitting(text: str, width: float) -> str:
     return text[:kept].rstrip() + "..."
 
 
-def where_it_ran(run: speed_runs.Run) -> str:
+def where_it_ran(run: bench_runs.Run) -> str:
     """Under or after a machine's name: its system, and its browser or its Python"""
     return f"{run.system}, {run.browser or f'Python {run.python}'}"
 
@@ -3201,14 +3201,14 @@ def speed_share(speed: float, fastest: float) -> float:
 fastest_kept: dict[tuple[Any, ...], tuple[float, ...]] = {}  # by list of runs shown and this machine's run
 
 
-def fastest_per_column(runs: list[speed_runs.Run], own: dict[str, Any] | None) -> tuple[float, ...]:
+def fastest_per_column(runs: list[bench_runs.Run], own: dict[str, Any] | None) -> tuple[float, ...]:
     """The fastest speed of each column among the runs shown, this machine's included: the bars' scale. The
     filters change the runs shown, and so the scale."""
     own_speeds = tuple(own_as_run(own).speeds) if own is not None else ()
     key = (id(runs), len(runs), own_speeds)
     if key not in fastest_kept:
         fastest_kept.clear()  # one list at a time
-        columns = len(speed_runs.SPEEDS)
+        columns = len(bench_runs.SPEEDS)
         every = [run.speeds for run in runs] + ([list(own_speeds)] if own_speeds else [])
         fastest_kept[key] = tuple(max((speeds[k] or 0.0 for speeds in every), default=0.0) for k in range(columns))
     return fastest_kept[key]
@@ -3298,7 +3298,7 @@ class RowTexts:
 row_texts_kept: dict[tuple[Any, ...], RowTexts] = {}  # by run, width and font: the table lays them out once
 
 
-def row_texts(run: speed_runs.Run, is_own: bool, width: float, fastest: tuple[float, ...]) -> RowTexts:
+def row_texts(run: bench_runs.Run, is_own: bool, width: float, fastest: tuple[float, ...]) -> RowTexts:
     """A machine's texts in the table, as kept until its run, the table's width, its font or the bars' scale (the
     fastest run of each column) changes"""
     name = ("You: " if is_own else "") + run.shown_name()
@@ -3320,7 +3320,7 @@ def table_row_height() -> float:
     return imgui.get_text_line_height() + speed_cell_height() + 0.5 * imgui.get_font_size()
 
 
-def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> None:
+def runs_two_lines(own: dict[str, Any] | None, runs: list[bench_runs.Run]) -> None:
     """The runs, two lines per machine: what it is, then its speeds under the strategies' titles, each over its bar. A
     title's color tells its column's unit. Nothing scrolls sideways, whatever the window's width. This machine's run
     comes first, shared or not. A click on another machine picks its run: the plot draws its line; under the mouse,
@@ -3387,10 +3387,10 @@ def runs_two_lines(own: dict[str, Any] | None, runs: list[speed_runs.Run]) -> No
     dimmed_text("Each bar is to scale within its column: the longest is the column's fastest run.")
 
 
-runs_shown_kept: dict[tuple[Any, ...], tuple[list[speed_runs.Run], list[speed_runs.Run]]] = {}  # by list and filters
+runs_shown_kept: dict[tuple[Any, ...], tuple[list[bench_runs.Run], list[bench_runs.Run]]] = {}  # by list and filters
 
 
-def runs_shown() -> tuple[list[speed_runs.Run], list[speed_runs.Run]]:
+def runs_shown() -> tuple[list[bench_runs.Run], list[bench_runs.Run]]:
     """The shared runs but this machine's former one (its present run shows), and those of them that pass the filters:
     kept until the list or a filter changes"""
     key = (id(RUNS.runs), len(RUNS.runs), RUNS.own_id, LOOK.device, LOOK.runs_in, LOOK.system, LOOK.search)
