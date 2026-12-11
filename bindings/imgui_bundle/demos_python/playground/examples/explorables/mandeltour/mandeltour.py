@@ -1126,7 +1126,7 @@ ALL_BLACK_LIMIT = 50000  # the automatic iterations stop here when no pixel esca
 HANDLE_EM = 1.8  # the split view's handle: this far from the top of the picture, in em (on a phone: at mid-height)
 GESTURE_PAUSE = 0.5  # seconds without a move of the view: the next wheel or drag is a new step for Back
 PAN_SECONDS = 0.9  # a journey between two views of the same width: a slide (or a pause, when they are the same)
-PLAY_SECONDS = 5.0  # playing a place's views: the time to look at each, once its picture is complete
+PLAY_SECONDS = 5.0  # playing a tour: the time to look at each view, once its picture is complete (more for a long text)
 PLAY_WHOLE_SECONDS = 1.5  # and at the whole set, where a trip starts
 READING_CHARS_PER_SECOND = 15.0  # a text shown while a tour plays stays this long: the usual pace of subtitles
 
@@ -1134,6 +1134,13 @@ READING_CHARS_PER_SECOND = 15.0  # a text shown while a tour plays stays this lo
 def reading_seconds(text: str) -> float:
     """The time to read a text, while a tour plays"""
     return 1.5 + len(text) / READING_CHARS_PER_SECOND
+
+
+def view_seconds(place: str, stop: int | None, width: float) -> float:
+    """While a tour plays: how long a view stays, to look at it and read its subtitle"""
+    views = next((zooms for name, _point, zooms in PLACES if name == place), [])
+    story = views[stop][3] if stop is not None and stop < len(views) else ""
+    return max(PLAY_WHOLE_SECONDS if width >= WHOLE_SET[2] else PLAY_SECONDS, reading_seconds(story))
 
 
 def tour_description(name: str) -> str:
@@ -1287,8 +1294,7 @@ def picture(size: imgui.ImVec2) -> tuple[imgui.ImVec2, int, int]:
         elif state.intro:  # the tour's name and description, then its first view's subtitle
             if imgui.get_time() - state.arrived_at > max(PLAY_SECONDS, reading_seconds(tour_description(state.place))):
                 state.end_intro()
-        elif imgui.get_time() - state.arrived_at > (PLAY_WHOLE_SECONDS if state.width >= WHOLE_SET[2]
-                                                     else PLAY_SECONDS):
+        elif imgui.get_time() - state.arrived_at > view_seconds(state.place, state.stop, state.width):
             before = state.stop
             state.step(1)
             state.playing = state.stop != before  # the last view: the trip is over
