@@ -169,7 +169,7 @@
      "width": 1e-08,
      "iterations": 600,
      "title": "On the very edge",
-     "text": "i is in the Mandelbrot set, but on its edge: there is no black area around it. Its orbit settles into a cycle of two values: 0 → i → −1+i → −i → −1+i → −i..."
+     "text": "i is in the Mandelbrot set, but on its edge: there is no black area around it. Its orbit settles into a cycle of two values: 0, i, −1+i, −i, −1+i, −i..."
     },
     {
      "re": "0",
