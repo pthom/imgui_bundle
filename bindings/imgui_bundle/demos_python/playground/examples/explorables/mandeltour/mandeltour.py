@@ -44,8 +44,9 @@ r"""::md Manual
 * **Save this place**: this view, with a name and a note. Your places are in the places menu, under "My places".
 * **Build a tour…**: a tour, view after view, each with a title and what to see there. A tap on a step goes there,
   and the next view is added after it. The pen edits a step, the bin removes it. Your tours are in the places
-  menu, under "My tours". "Edit an existing tour" makes a tour of the page one of yours. Your places and tours are saved
-  beside the demo on the desktop, and in the browser on the web.
+  menu, under "My tours", with their description. The tour's menu in the card renames yours, and "Edit an existing
+  tour" makes a tour of the page one of yours. Your places and tours are saved beside the demo on the desktop, and in
+  the browser on the web.
 * **Share this view**: a link to this view (on a phone, the share sheet; with a mouse, a copy). In a browser, the
   page's address is that link too, once the view rests.
 * At the foot of **Build a tour…**, and at the end of any tour: **Share this tour**, a link that plays it, which its
@@ -87,6 +88,7 @@ r"""::md Controls
 
 # ruff: noqa: E402  # the story comes first
 import base64
+import copy
 import ctypes
 import json
 import math
@@ -434,82 +436,46 @@ STRATEGIES = [
            cpp_region="Perturbation"),
 ]
 
-# Places to visit: a name, a point (re, im), and its zooms: the width of the view, the iterations, a short name,
-# and what to see there. The digits of a point limit its zooms: 110 digits for a zoom of 10^100.
-SEAHORSE = ("-0.743916538692433356599334896378352022720811393898656056544159"
-            "34462016366377146254866440653871761911999857422",
-            "0.131688791359494617577789121421345189627001256552777831155761"
-            "33333081667103570998513450421077334266471040041")
-BUILT_IN_PLACES = [
-    ("The whole set", WHOLE_SET[:2], [(WHOLE_SET[2], 300, "", "")]),
-    ("Elephant valley", ("0.275", "0.0068"), [
-        (WHOLE_SET[2], 300, "The whole set",
-         "This tour starts from the whole set, then dives into the valley at its right end, near the cusp of the "
-         "heart shape.")]),
-    ("The Sun King", ("-0.7453", "0.1127"), [
-        (WHOLE_SET[2], 300, "The whole set",
-         "This tour starts from the whole set, then dives into the valley between its two largest bulbs."),
-        (6.5e-4, 2000, "The double spiral", "A spiral made of spirals, at the entrance of Seahorse valley.")]),
-    ("Feigenbaum point", ("-1.401155189092050593", "0"), [
-        (0.06, 2000, "bulbs", "Each bulb carries a smaller one, about 4.669 times smaller: Feigenbaum's constant."),
-        (6e-5, 6000, "the same, 1000 times smaller", "A thousand times closer: the cascade of bulbs goes on.")]),
-    ("Seahorse valley", SEAHORSE, [
-        (3e-9, 3000, "spirals",
-         "Spirals within spirals. C++ in double starts to drift here: compare it with the perturbation.")]),
-    ("A deep zoom around i", ("0", "1"), [  # the point c = i
-        (1e-8, 600, "On the very edge",
-         "i is in the Mandelbrot set, but on its edge: there is no black area around it. Its orbit settles into a "
-         "cycle of two values: 0 → i → −1+i → −i → −1+i → −i..."),
-        (1e-13, 800, "The end of doubles",
-         "Around 10^13, doubles (the usual 64-bit floats) run out of digits: computed directly, neighboring pixels "
-         "would look the same. Perturbation takes over, and we go much deeper: down to 10^287."),
-        (1e-57, 1200, "An easy target for a deep zoom",
-         "Near i, the number of iterations grows slowly (near a mini Mandelbrot, it explodes), so a deep zoom stays "
-         "cheap. The tree repeats forever: zoom in 5.66 times, turn by 45°, and you see it again. A proton next "
-         "to the observable universe is only a zoom of about 10^42."),
-        (1e-287, 2000, "The end of the road",
-         "Perturbation keeps a double's 16 digits at any depth. But a double can't hold numbers below about "
-         "10^-308, so the pixels' tiny differences would vanish. This is as deep as this page goes.")]),
-    ("The neck where π hides", ("-0.75", "0.05"), [
-        (0.3, 1000, "The neck where π hides",
-         "At c = -0.75 + ε·i, the number of steps before z escapes gives a good approximation of π. "
-         "For ε = 0.00001, we have 314 160 steps. As ε gets smaller, we get more digits of π!")]),
-]
-
-
-# The tours made with "Build a tour" (by Pascal Thomet): views in the format of my_places.json. promote_places.py
-# moves a tour of my places into this file.
+# The page's tours and places, in tours.json (version 2): each tour has its name, its author, a description, the
+# tour that follows it ("next"), then its views in order; each place is one view. A view: its center (re, im, as
+# text: their digits limit the zoom, 110 digits for 10^100), its width, its iterations, a title, and what to see there.
+# "Build a tour" makes tours of the same form (my_places.json), and promote_places.py moves them here.
 TOURS_FILE = HERE / "tours.json"
-BUILT_IN_VIEWS: list[dict[str, Any]] = json.loads(TOURS_FILE.read_text(encoding="utf-8"))
+TOURS_VERSION = 2  # a file of another version (an older form) is not read
+TOURS_DATA: dict[str, Any] = json.loads(TOURS_FILE.read_text(encoding="utf-8"))
+WHOLE_PLACE = "The whole set"  # the first place, in code: where the page and the tours start
 
-# My places: the views of my tours ("Build a tour") and my places ("Save this place"). On the desktop, in a file
-# beside this one (git ignores it); in a browser, in its local storage (a lasting pref of hello_imgui), since the
-# page's files are lost at a reload.
+# My tours and my places ("Build a tour", "Save this place"), in the same form. On the desktop, in a file beside this
+# one (git ignores it); in a browser, in its local storage (a lasting pref of hello_imgui), since the page's files
+# are lost at a reload.
 MY_PLACES_FILE = HERE / "my_places.json"
 MY_PLACES_PREF = "my_places"
-MY_VIEWS: list[dict[str, Any]] = []  # a name, a point, a width, iterations, two texts, for each view, in its order
-PLACE_KIND = "place"  # a view's "kind" when saved with "Save this place": one view, not a step of a tour
-Zoom = tuple[float, int, str, str, tuple[str, str]]  # a width, iterations, a short name, what to see, its point
-PLACES: list[tuple[str, tuple[str, str], list[Zoom]]] = []  # the built-in places and mine, see load_places()
-NEXT_TOURS: dict[tuple[str, float], str] = {}  # a view (its tour, its width) that offers a next tour: its "next"
-SHARED_VIEWS: list[dict[str, Any]] = []  # a tour opened from a link ("Share this tour"), not saved: its views
-TOUR_AUTHORS: dict[str, str] = {}  # a tour's author, by the tour's name ("author" in its views)
+MY_DATA: dict[str, Any] = {}  # {"version", "tours", "places"}: see read_my_data()
+SHARED_TOURS: list[dict[str, Any]] = []  # a tour opened from a link ("Share this tour"), not saved: none or one
+Zoom = tuple[float, int, str, str, tuple[str, str]]  # a width, iterations, a title, what to see, its point
+PLACES: list[tuple[str, tuple[str, str], list[Zoom]]] = []  # every place and tour, with its views: see load_places()
+TOUR_INFO: dict[str, dict[str, Any]] = {}  # each tour's entry (author, description, next, views), by its name
 
 
-def read_my_views() -> list[dict[str, Any]]:
-    """My places, as saved by save_my_views()"""
+def no_places() -> dict[str, Any]:
+    return {"version": TOURS_VERSION, "tours": [], "places": []}
+
+
+def read_my_data() -> dict[str, Any]:
+    """My tours and places, as saved by save_my_data(). None, when nothing of this version is saved."""
     try:
         if IN_BROWSER:  # the lasting prefs exist once the app runs: load_places() runs again at the first frame
             text = hello_imgui.load_lasting_pref(MY_PLACES_PREF) if imgui.get_current_context() else ""
         else:
             text = MY_PLACES_FILE.read_text(encoding="utf-8") if MY_PLACES_FILE.exists() else ""
-        return json.loads(text) if text else []
+        data = json.loads(text) if text else None
     except Exception:  # noqa: BLE001  # nothing readable: no places of mine
-        return []
+        data = None
+    return data if isinstance(data, dict) and data.get("version") == TOURS_VERSION else no_places()
 
 
-def save_my_views(views: list[dict[str, Any]]) -> None:
-    text = json.dumps(views, indent=1, ensure_ascii=False) + "\n"
+def save_my_data() -> None:
+    text = json.dumps(MY_DATA, indent=1, ensure_ascii=False) + "\n"
     if IN_BROWSER:
         hello_imgui.save_lasting_pref(MY_PLACES_PREF, text)
     else:
@@ -521,44 +487,32 @@ def my_places_where() -> str:
     return "Saved in this browser" if IN_BROWSER else f"Saved in {MY_PLACES_FILE}"
 
 
-def is_my_place(view: dict[str, Any]) -> bool:
-    return view.get("kind") == PLACE_KIND
+def view_zoom(view: dict[str, Any]) -> Zoom:
+    return view["width"], view["iterations"], view["title"], view["text"], (view["re"], view["im"])
 
 
 def load_places() -> None:
-    """Fills PLACES: the built-in places, the built-in views, then mine. A view named as a place is one more zoom
-    of that place (with its own point); another name is a new place. A tour of mine replaces the built-in tour of
-    its name ("Edit an existing tour" copies it), and keeps the order of its steps."""
+    """Fills PLACES: the whole set, the page's tours, mine, a tour opened from a link, then the page's places and
+    mine. A tour of mine replaces the page's tour of its name ("Edit an existing tour" copies it). A tour that does
+    not start at the whole set gets it as its first view."""
+    MY_DATA.clear()
+    MY_DATA.update(read_my_data())
+    mine = {tour["name"] for tour in MY_DATA["tours"]}
+    tours = [tour for tour in TOURS_DATA["tours"] if tour["name"] not in mine] + MY_DATA["tours"] + SHARED_TOURS
     whole_center = (WHOLE_SET[0], WHOLE_SET[1])
-    MY_VIEWS[:] = read_my_views()
-    mine = {view["name"] for view in MY_VIEWS} - {BUILT_IN_PLACES[0][0]}
-    places = {name: (point, [(*zoom, whole_center if zoom[0] >= WHOLE_SET[2] else point) for zoom in zooms])
-              for name, point, zooms in BUILT_IN_PLACES if name not in mine}
-    for view in BUILT_IN_VIEWS:
-        if view["name"] in mine:
-            continue
-        point = (view["re"], view["im"])
-        zooms = places.setdefault(view["name"], (point, []))[1]
-        # A promoted edit of a tour replaces the zoom of this file it was copied from
-        zooms[:] = [zoom for zoom in zooms if (zoom[0], zoom[4]) != (view["width"], point)]
-        zooms.append((view["width"], view["iterations"], view["short"], view["sentence"], point))
-        zooms.sort(key=lambda zoom: -zoom[0])  # the widest view first
-    for view in (*MY_VIEWS, *SHARED_VIEWS):
-        point = (view["re"], view["im"])
-        zooms = places.setdefault(view["name"], (point, []))[1]
-        zooms.append((view["width"], view["iterations"], view["short"], view["sentence"], point))
     whole: Zoom = (WHOLE_SET[2], 300, "The whole set", "The tour starts here: press Play, or step with the arrow keys.",
-                   (WHOLE_SET[0], WHOLE_SET[1]))
-    for _point, zooms in places.values():  # a trip (several views) starts at the whole set
-        if len(zooms) > 1 and zooms[0][0] < WHOLE_SET[2] / 2:
+                   whole_center)
+    PLACES[:] = [(WHOLE_PLACE, whole_center, [(WHOLE_SET[2], 300, "", "", whole_center)])]
+    for tour in tours:
+        zooms = [view_zoom(view) for view in tour["views"]]
+        if zooms and zooms[0][0] < WHOLE_SET[2] / 2:
             zooms.insert(0, whole)
-    PLACES[:] = [(name, point, zooms) for name, (point, zooms) in places.items()]
-    NEXT_TOURS.clear()
-    NEXT_TOURS.update({(view["name"], view["width"]): view["next"] for view in (*BUILT_IN_VIEWS, *MY_VIEWS)
-                       if "next" in view})
-    TOUR_AUTHORS.clear()
-    TOUR_AUTHORS.update({view["name"]: view["author"] for view in (*BUILT_IN_VIEWS, *MY_VIEWS, *SHARED_VIEWS)
-                         if view.get("author")})
+        if zooms:
+            PLACES.append((tour["name"], zooms[-1][4], zooms))
+    for place in (*TOURS_DATA["places"], *MY_DATA["places"]):
+        PLACES.append((place["name"], (place["re"], place["im"]), [view_zoom(place)]))
+    TOUR_INFO.clear()
+    TOUR_INFO.update({tour["name"]: tour for tour in tours})
 
 
 load_places()
@@ -628,65 +582,78 @@ MAX_SHARED_VIEWS = 100
 MAX_SHARED_BYTES = 200_000  # a link's tour, once inflated
 
 
-def tour_as_text(name: str, author: str, views: list[dict[str, Any]]) -> str:
-    """A tour, for a link"""
-    rows = [[view["re"], view["im"], view["width"], view["iterations"], view["short"], view["sentence"]]
-            for view in views]
-    data = json.dumps({"name": name, "author": author, "views": rows}, ensure_ascii=False, separators=(",", ":"))
+def tour_as_text(tour: dict[str, Any]) -> str:
+    """A tour, for a link: its entry in the format of tours.json, its views as rows"""
+    rows = [[view["re"], view["im"], view["width"], view["iterations"], view["title"], view["text"]]
+            for view in tour["views"]]
+    data = json.dumps({"v": TOURS_VERSION, "name": tour["name"], "author": tour.get("author", ""),
+                       "description": tour.get("description", ""), "views": rows},
+                      ensure_ascii=False, separators=(",", ":"))
     deflate = zlib.compressobj(9, zlib.DEFLATED, -15)  # raw deflate: no header, no checksum
     packed = deflate.compress(data.encode()) + deflate.flush()
     return base64.urlsafe_b64encode(packed).rstrip(b"=").decode()
 
 
-def tour_from_text(text: str) -> list[dict[str, Any]]:
-    """A link's tour, as views in the format of my_places.json. Empty: the text is not one."""
+def tour_from_text(text: str) -> dict[str, Any] | None:
+    """A link's tour, as an entry of tours.json. None: the text is not one (or a link of an older version)."""
     try:
         inflate = zlib.decompressobj(-15)
         data = json.loads(inflate.decompress(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)),
                                              MAX_SHARED_BYTES))
-        name, author = str(data["name"]).strip(), str(data.get("author", "")).strip()
+        if data.get("v") != TOURS_VERSION:
+            return None
         views: list[dict[str, Any]] = [
-            {"name": name, "author": author, "re": str(row[0]), "im": str(row[1]), "width": float(row[2]),
-             "iterations": int(row[3]), "short": str(row[4]), "sentence": str(row[5])}
+            {"re": str(row[0]), "im": str(row[1]), "width": float(row[2]), "iterations": int(row[3]),
+             "title": str(row[4]), "text": str(row[5])}
             for row in data["views"][:MAX_SHARED_VIEWS]]
         for view in views:
             Decimal(view["re"]), Decimal(view["im"])
             if not 10.0 ** -DEEPEST < view["width"] < 8 or not 1 <= view["iterations"] <= MAX_LINK_ITERATIONS:
-                return []
-        return views if name else []
-    except (ValueError, ArithmeticError, KeyError, TypeError, IndexError, zlib.error):
-        return []
+                return None
+        name = str(data["name"]).strip()
+        tour = {"name": name, "author": str(data.get("author", "")).strip(),
+                "description": str(data.get("description", "")).strip(), "views": views}
+        return tour if name and views else None
+    except (ValueError, ArithmeticError, KeyError, TypeError, IndexError, AttributeError, zlib.error):
+        return None
 
 
 def open_shared_tour() -> tuple[str, bool]:
-    """In a browser: the tour of the page's address, if any. Returns its name ("": none), and whether it is new: one
-    of the tours here, unchanged, is that tour; a new one joins the places (not saved), and a name already taken
-    gets " (shared)"."""
-    views = tour_from_text(str(js.URLSearchParams.new(js.location.search).get(TOUR_PARAM) or ""))
-    if not views:
+    """In a browser: the tour of the page's address, if any. Returns its name ("": none, or a link that cannot be
+    read), and whether it is new: one of the tours here, unchanged, is that tour; a new one joins the places (not
+    saved), and a name already taken gets " (shared)"."""
+    tour = tour_from_text(str(js.URLSearchParams.new(js.location.search).get(TOUR_PARAM) or ""))
+    if tour is None:
         return "", False
-    name = str(views[0]["name"])
-    here = next((zooms for title, _point, zooms in PLACES if title == name), None)
-    if here is not None and [(zoom[0], zoom[4]) for zoom in here] == [(v["width"], (v["re"], v["im"])) for v in views]:
-        return name, False
+    here = TOUR_INFO.get(tour["name"])
+    same = [(view["width"], view["re"], view["im"]) for view in tour["views"]]
+    if here is not None and [(view["width"], view["re"], view["im"]) for view in here["views"]] == same:
+        return tour["name"], False
     if here is not None:
-        name += " (shared)"
-    SHARED_VIEWS[:] = [{**view, "name": name} for view in views]
+        tour["name"] += " (shared)"
+    SHARED_TOURS[:] = [tour]
     load_places()
-    return name, True
+    return tour["name"], True
+
+
+def link_cannot_open() -> bool:
+    """In a browser: the page's address has a tour that cannot be read (a link of an older version of the tour)"""
+    text = str(js.URLSearchParams.new(js.location.search).get(TOUR_PARAM) or "")
+    return bool(text) and tour_from_text(text) is None
 
 
 def tour_author(name: str) -> str:
-    """Who made a tour: its views' "author"; else a visitor's tour is anonymous, and the page's are Pascal's"""
-    if name in TOUR_AUTHORS:
-        return TOUR_AUTHORS[name]
-    visitors = set(my_tours()) | {view["name"] for view in SHARED_VIEWS}
+    """Who made a tour: its "author"; else a visitor's tour is anonymous, and the page's are Pascal's"""
+    author = str(TOUR_INFO.get(name, {}).get("author", ""))
+    if author:
+        return author
+    visitors = set(my_tours()) | {tour["name"] for tour in SHARED_TOURS}
     return ANONYMOUS if name in visitors else PAGE_AUTHOR
 
 
 def tour_link(name: str) -> str:
     """The link that plays a tour (in a browser, on this page; on the desktop, on the tour's page)"""
-    return link_to(TOUR_PARAM, tour_as_text(name, TOUR_AUTHORS.get(name, ""), tour_steps(name)), drop=(VIEW_PARAM,))
+    return link_to(TOUR_PARAM, tour_as_text(TOUR_INFO[name]), drop=(VIEW_PARAM,))
 
 
 def family_button(glyph: str, text: str, enabled: bool = True) -> bool:
@@ -726,20 +693,20 @@ def link_note(shared_at: float, copied: str, failed: str) -> None:
         imgui.text_disabled(failed)
 
 
-def proposal(name: str, author: str, word: str, views: list[dict[str, Any]], link: str) -> tuple[str, str]:
+def proposal(tour: dict[str, Any], author: str, word: str, link: str) -> tuple[str, str]:
     """A new issue in the tour's repository, prefilled: the tour's name, its author, the visitor's word, its link, and
-    its views in the format of tours.json. Returns the issue's address, and the views' JSON when it does not fit in
-    the address (it then goes to the clipboard, and the issue asks for it), else "". """
+    its entry for tours.json. Returns the issue's address, and the entry's JSON when it does not fit in the address
+    (it then goes to the clipboard, and the issue asks for it), else "". """
+    name = tour["name"]
     title = f"Tour proposal: {name}"
-    views_json = json.dumps([{**{key: value for key, value in view.items() if key != "kind"}, "author": author}
-                             for view in views], indent=1, ensure_ascii=False)
+    views_json = json.dumps({**tour, "author": author}, indent=1, ensure_ascii=False)
     head = f"**{name}**, a tour by {author}.\n\n{word.strip() or '(A word about the tour, if you like.)'}\n\n" \
            f"Play it: {link}\n"
-    data = f"\n<details><summary>Its views, for tours.json</summary>\n\n```json\n{views_json}\n```\n</details>\n"
+    data = f"\n<details><summary>Its entry, for tours.json</summary>\n\n```json\n{views_json}\n```\n</details>\n"
     url = f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + data)}"
     if len(views_json) <= PROPOSAL_DATA_LIMIT and len(url) <= ISSUE_URL_LIMIT:
         return url, ""
-    asked = "\nIts views, for tours.json: paste them here (they are in your clipboard).\n"
+    asked = "\nIts entry, for tours.json: paste it here (it is in your clipboard).\n"
     return f"{ISSUE_URL}?title={urllib.parse.quote(title)}&body={urllib.parse.quote(head + asked)}", views_json
 
 
@@ -861,6 +828,8 @@ class State:
         self.copied_at = -1e9  # when "Copy link" was pressed: its outcome shows a moment
         self.tour_shared_at = -1e9  # when "Share this tour" was pressed
         self.propose_tour = ""  # the tour that "Propose this tour…" shows in its dialog ("": closed)
+        self.renaming = ""  # my tour that "Rename this tour…" renames ("": none)
+        self.rename_text = ""  # its new name, typed
         self.proposal_word = ""  # the dialog's "A word for Pascal"
         self.end_card_closed: tuple[str, float] | None = None  # the arrival (tour, time) whose end card was closed
         self.banner_tour = ""  # a tour opened from a link: its banner shows ("": closed)
@@ -874,7 +843,7 @@ class State:
         self.card_tour = ""  # the tour the card showed at the last frame: another one drops the selection
         self.selected_step: int | None = None  # the step tapped in the card: the next Add goes after it
         self.edited_step: int | None = None  # the step whose texts are in the card's fields
-        self.removed_step: tuple[list[dict[str, Any]], int, float, str] | None = None  # for Undo: my views before,
+        self.removed_step: tuple[dict[str, Any], int, float, str] | None = None  # for Undo: my tours and places before,
         # the step's number, when it was removed, and its tour
         self.helps_open: set[str] = set()  # the card's helps opened with their ?
         self.focus_tour_name = False  # the card just opened on a new tour: its name field takes the keyboard
@@ -931,6 +900,7 @@ class State:
         # A tour from a link: it plays, with a banner. A new one is not saved yet (shared_tour).
         shared, is_new = open_shared_tour() if IN_BROWSER else ("", False)
         self.shared_tour, self.banner_tour = shared if is_new else "", shared
+        self.old_link = IN_BROWSER and link_cannot_open()  # its banner says so
         opening = shared or START_TRIP
         trip = next((zooms for name, _point, zooms in PLACES if name == opening), None)
         if IN_BROWSER and self.go_to_link(view_in_address()):  # a link to a view: the page opens on it, paused
@@ -971,18 +941,17 @@ class State:
             self.all_pixels = AllPixels(side, strategy.compute(full), self.computed, time.perf_counter())
             debug(f"all the pixels: {strategy.name} {w}x{h} workers={WORKERS.size if WORKERS is not None else 0}")
 
-    def view_here(self, name: str, short: str, sentence: str) -> dict[str, Any]:
-        """The current view, in the format of my_places.json"""
+    def view_here(self, title: str, text: str) -> dict[str, Any]:
+        """The current view, as a view of tours.json"""
         digits = max(6, int(-math.log10(self.width)) + 8)  # enough to find the view again
-        view = {"name": name, "re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}",
-                "width": self.width, "iterations": self.max_iter, "short": short, "sentence": sentence}
-        return {**view, "author": self.author} if self.author else view
+        return {"re": f"{self.center_re:.{digits}f}", "im": f"{self.center_im:.{digits}f}", "width": self.width,
+                "iterations": self.max_iter, "title": title, "text": text}
 
     def save_shared_tour(self) -> None:
         """The tour opened from a link joins my tours. The page's address forgets it: it is in my tours now."""
-        MY_VIEWS.extend(SHARED_VIEWS)
-        save_my_views(MY_VIEWS)
-        SHARED_VIEWS.clear()
+        MY_DATA["tours"].extend(SHARED_TOURS)
+        SHARED_TOURS.clear()
+        save_my_data()
         load_places()
         if IN_BROWSER:
             js.history.replaceState(js.history.state, "", link_to(TOUR_PARAM, ""))
@@ -990,8 +959,8 @@ class State:
 
     def save_place(self, name: str, note: str) -> None:
         """The current view joins my places, alone: "Save this place" """
-        MY_VIEWS.append({**self.view_here(name, "", note), "kind": PLACE_KIND})
-        save_my_views(MY_VIEWS)
+        MY_DATA["places"].append({"name": name, **self.view_here(name, note)})
+        save_my_data()
         load_places()
         self.place = name
 
@@ -1154,6 +1123,7 @@ TOUR_CARD_LINES = 2  # its "What to see there": this many lines (it becomes the 
 TOUR_CARD_ALPHA = 0.94  # its ground: nearly opaque, since its fields are read over the picture
 END_CARD_EM = 30  # the end card, on a wide picture: this wide, in em
 BANNER_EM = 34  # a shared tour's banner, on a wide picture
+MENU_DESCRIPTION_EM = 22  # a tour's description in the places menu: cut to this width, at least
 PROPOSE_EM = 30  # "Propose this tour…", on a wide picture
 TOUR_CARD_ROWS = 8  # its steps: this many rows, then they scroll (on a phone: half as many)
 UNDO_SECONDS = 6.0  # a step removed: "Undo" shows this long
@@ -1771,7 +1741,12 @@ def where_we_are() -> str:
 
 def my_tours() -> list[str]:
     """My tours: their names, in the order they were made. A tour of the page that I edited is one of them."""
-    return list(dict.fromkeys(view["name"] for view in MY_VIEWS if not is_my_place(view)))
+    return [tour["name"] for tour in MY_DATA["tours"]]
+
+
+def my_tour(name: str) -> dict[str, Any] | None:
+    """My tour of that name: its entry, to change it in place (then save_steps())"""
+    return next((tour for tour in MY_DATA["tours"] if tour["name"] == name), None)
 
 
 def accent_button(label: str) -> bool:
@@ -1793,25 +1768,35 @@ def same_line_if_fits(label: str) -> None:
         imgui.new_line()
 
 
-def tour_steps(tour: str) -> list[dict[str, Any]]:
-    """A tour's steps, as views: those of my tour, or those of a tour of the page, or none (a new tour)"""
-    if tour in my_tours():
-        return [view for view in MY_VIEWS if view["name"] == tour and not is_my_place(view)]
-    zooms = next((zooms for name, _point, zooms in PLACES[1:] if name == tour and len(zooms) > 1), [])
-    return [{"name": tour, "re": point[0], "im": point[1], "width": width, "iterations": max_iter, "short": short,
-             "sentence": story} for width, max_iter, short, story, point in zooms]
+def tour_steps(name: str) -> list[dict[str, Any]]:
+    """A tour's steps, as views: those of my tour, or those of another tour as it plays (its first view the whole
+    set), or none (a new tour)"""
+    tour = my_tour(name)
+    if tour is not None:
+        return list(tour["views"])
+    zooms = next((zooms for title, _point, zooms in PLACES[1:] if title == name and name in TOUR_INFO), [])
+    return [{"re": point[0], "im": point[1], "width": width, "iterations": max_iter, "title": title, "text": text}
+            for width, max_iter, title, text, point in zooms]
 
 
-def editable_steps(tour: str) -> list[int]:
-    """The places of a tour's steps in MY_VIEWS, to change them. A tour of the page is first copied into my tours,
-    where it replaces the page's one: the page's tour itself never changes."""
-    if tour not in my_tours():
-        MY_VIEWS.extend(tour_steps(tour))
-    return [i for i, view in enumerate(MY_VIEWS) if view["name"] == tour and not is_my_place(view)]
+def editable_views(name: str, author: str) -> list[dict[str, Any]]:
+    """The views of my tour of that name, to change them in place (then save_steps()). Another tour of the page is
+    first copied into my tours, where it replaces the page's one: the page's tour itself never changes. A new name
+    makes a new tour, by this author."""
+    tour = my_tour(name)
+    if tour is None:
+        info = TOUR_INFO.get(name, {})
+        tour = {"name": name, "author": info.get("author", author), "description": info.get("description", ""),
+                **({"next": info["next"]} if "next" in info else {}), "views": tour_steps(name)}
+        MY_DATA["tours"].append(tour)
+    views: list[dict[str, Any]] = tour["views"]
+    return views
 
 
 def save_steps() -> None:
-    save_my_views(MY_VIEWS)
+    """Saves my tours and places, and the places' list follows. A tour of mine with no view left is no more."""
+    MY_DATA["tours"] = [tour for tour in MY_DATA["tours"] if tour["views"]]
+    save_my_data()
     load_places()
 
 
@@ -1894,7 +1879,7 @@ def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | No
     remove = None
     imgui.push_style_var(imgui.StyleVar_.selectable_text_align, (0, 0.5))
     for k, step in enumerate(steps):
-        label = f"{k + 1}. {step['short'] or 'The whole set'}##step {k}"
+        label = f"{k + 1}. {step['title'] or 'The whole set'}##step {k}"
         row_size = (imgui.get_content_region_avail().x - actions, row)
         if imgui.selectable(label, k == state.selected_step, size=row_size)[0]:
             state.selected_step = None if k == state.selected_step else k
@@ -1909,7 +1894,7 @@ def steps_list(tour: str, steps: list[dict[str, Any]], narrow: bool) -> int | No
         imgui.same_line()
         if imgui.button(f"{icons_fontawesome_6.ICON_FA_PEN}##edit {k}", (row, row)):
             state.edited_step = state.selected_step = k
-            state.new_view[1:] = [step["short"], step["sentence"]]
+            state.new_view[1:] = [step["title"], step["text"]]
             go_to_step(tour, step)
         imgui.same_line()
         if imgui.button(f"{icons_fontawesome_6.ICON_FA_TRASH}##remove {k}", (row, row)):
@@ -1928,11 +1913,45 @@ def author_field(name: str) -> None:
     changed, state.author = imgui.input_text_with_hint("##author", "Credited as: A tour by …", state.author)
     if changed:
         hello_imgui.save_lasting_pref(AUTHOR_PREF, state.author)
-    if imgui.is_item_deactivated_after_edit() and name in my_tours():
-        for view in MY_VIEWS:
-            if view["name"] == name and not is_my_place(view):
-                view["author"] = state.author.strip()
+    tour = my_tour(name)
+    if imgui.is_item_deactivated_after_edit() and tour is not None:
+        tour["author"] = state.author.strip()
         save_steps()
+    if tour is None:
+        return
+    imgui.text_disabled("About this tour")
+    lines = imgui.get_text_line_height() * TOUR_CARD_LINES + imgui.get_style().frame_padding.y * 2
+    _, tour["description"] = imgui.input_text_multiline("##description", tour.get("description", ""),
+                                                        (imgui.get_content_region_avail().x, lines))
+    if imgui.is_item_deactivated_after_edit():
+        tour["description"] = tour["description"].strip()
+        save_steps()
+
+
+def rename_row(name: str) -> None:
+    """In "Build a tour": a new name for my tour, Rename and Cancel. A name already taken is refused."""
+    state = STATE
+    assert state is not None
+    imgui.set_next_item_width(imgui.get_content_region_avail().x)
+    _, state.rename_text = imgui.input_text_with_hint("##rename", f"A new name for \"{name}\"", state.rename_text)
+    new = state.rename_text.strip()
+    taken = any(title == new for title, _point, _zooms in PLACES)
+    imgui.begin_disabled(not new or taken)
+    if accent_button(f"{icons_fontawesome_6.ICON_FA_CHECK}  Rename"):
+        tour = my_tour(name)
+        if tour is not None:
+            tour["name"] = new
+            save_steps()
+            state.new_view[0] = new
+        state.renaming, state.rename_text = "", ""
+    imgui.end_disabled()
+    imgui.same_line()
+    if imgui.button("Cancel##rename"):
+        state.renaming, state.rename_text = "", ""
+    if taken:
+        imgui.same_line()
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled("This name is taken")
 
 
 def tour_card_foot(name: str, steps: list[dict[str, Any]]) -> None:
@@ -2025,14 +2044,18 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         for title in mine:
             if imgui.selectable(title, title == name)[0]:
                 state.new_view[0] = title
-        page_tours = [title for title, _point, zooms in PLACES[1:] if len(zooms) > 1 and title not in mine]
+        if name in mine and imgui.selectable(f"{icons_fontawesome_6.ICON_FA_PEN}  Rename this tour…", False)[0]:
+            state.renaming = name
+        page_tours = [title for title in TOUR_INFO if title not in mine]
         if page_tours and imgui.begin_menu("Edit an existing tour (advanced)"):
             for title in page_tours:
                 if imgui.selectable(title, False)[0]:
                     state.new_view[0] = title
             imgui.end_menu()
         imgui.end_popup()
-    if state.new_view[0].strip() != name:  # typed or picked: the steps of that tour
+    if state.renaming == name:
+        rename_row(name)
+    if state.new_view[0].strip() != name:  # typed, picked or renamed: the steps of that tour
         name = state.new_view[0].strip()
         steps = tour_steps(name)
         state.card_tour, state.selected_step, state.edited_step = name, None, None
@@ -2046,8 +2069,9 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.text_wrapped("Start from the whole set: step 1 shows it, then move and add the next view.")
         if accent_button(f"{icons_fontawesome_6.ICON_FA_HOUSE}  Add the whole set as step 1"):
             name = name if name and not taken else new_tour_name()
-            MY_VIEWS.append({"name": name, "re": WHOLE_SET[0], "im": WHOLE_SET[1], "width": WHOLE_SET[2],
-                             "iterations": 300, "short": WHOLE_STEP[0], "sentence": WHOLE_STEP[1]})
+            MY_DATA["tours"].append({"name": name, "author": state.author.strip(), "description": "", "views": [
+                {"re": WHOLE_SET[0], "im": WHOLE_SET[1], "width": WHOLE_SET[2], "iterations": 300,
+                 "title": WHOLE_STEP[0], "text": WHOLE_STEP[1]}]})
             save_steps()
             state.new_view[0] = state.card_tour = name
             steps, state.selected_step, state.removed_step, taken = tour_steps(name), 0, None, False
@@ -2057,9 +2081,8 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     else:
         remove = steps_list(name, steps, narrow)
         if remove is not None:  # at once, with Undo for a moment
-            before = [dict(view) for view in MY_VIEWS]
-            positions = editable_steps(name)
-            del MY_VIEWS[positions[remove]]
+            before = copy.deepcopy(MY_DATA)
+            del editable_views(name, state.author.strip())[remove]
             save_steps()
             state.removed_step = (before, remove + 1, imgui.get_time(), name)
             state.selected_step = index_after_removal(state.selected_step, remove)
@@ -2073,7 +2096,8 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         imgui.text_disabled(f"Step {removed[1]} removed")
         imgui.same_line()
         if imgui.button(f"{icons_fontawesome_6.ICON_FA_ROTATE_LEFT}  Undo"):
-            MY_VIEWS[:] = removed[0]
+            MY_DATA.clear()
+            MY_DATA.update(removed[0])
             save_steps()
             state.removed_step, state.selected_step, state.edited_step = None, removed[1] - 1, None
             steps = tour_steps(name)
@@ -2096,14 +2120,14 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
     imgui.text_disabled("What to see there")
     lines = imgui.get_text_line_height() * TOUR_CARD_LINES + style.frame_padding.y * 2
     _, state.new_view[2] = imgui.input_text_multiline("##what to see", state.new_view[2], (field, lines))
-    short, sentence = state.new_view[1].strip(), state.new_view[2].strip()
+    title, text = state.new_view[1].strip(), state.new_view[2].strip()
     if k is None:
         imgui.begin_disabled(not name or taken)
         add = f"Add after {after + 1}" if after is not None else "Add this view"
         if accent_button(f"{icons_fontawesome_6.ICON_FA_PLUS}  {add}"):
-            positions = editable_steps(name)
-            at = positions[selected] + 1 if selected is not None else positions[-1] + 1 if positions else len(MY_VIEWS)
-            MY_VIEWS.insert(at, state.view_here(name, short or f"View {len(steps) + 1}", sentence))
+            views = editable_views(name, state.author.strip())
+            views.insert(selected + 1 if selected is not None else len(views),
+                         state.view_here(title or f"View {len(steps) + 1}", text))
             save_steps()
             state.selected_step = selected + 1 if selected is not None else len(steps)
             state.new_view[1:], state.removed_step, state.tour_card_folded = ["", ""], None, narrow
@@ -2116,9 +2140,8 @@ def tour_card(top_left: imgui.ImVec2, w: int, narrow: bool, bar_top: float) -> f
         moved = imgui.button(use_label)  # the step moves to the view in the picture, with its texts
         same_line_if_fits("Cancel")
         if saved or moved:
-            positions = editable_steps(name)
-            texts = {"short": short or f"View {k + 1}", "sentence": sentence}
-            MY_VIEWS[positions[k]].update(state.view_here(name, **texts) if moved else texts)
+            texts = {"title": title or f"View {k + 1}", "text": text}
+            editable_views(name, state.author.strip())[k].update(state.view_here(**texts) if moved else texts)
             save_steps()
         if imgui.button("Cancel") or saved or moved:
             state.edited_step, state.new_view[1:], state.removed_step = None, ["", ""], None
@@ -2143,16 +2166,32 @@ def view_label(view: Zoom) -> str:
     return f"Zoom 10^{math.floor(math.log10(zoom))}: {view[2]}" if zoom >= 1e6 else f"Zoom {zoom:.0f}: {view[2]}"
 
 
-def tour_menu_item(name: str, byline: str, selected: bool) -> bool:
-    """A tour in the places menu: its name, and under it, dimmed, its author and its views. Whether it was picked."""
+def truncated(text: str, width: float) -> str:
+    """The text, cut with "…" to fit this width"""
+    if imgui.calc_text_size(text).x <= width:
+        return text
+    while text and imgui.calc_text_size(text + "…").x > width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def tour_menu_item(name: str, byline: str, description: str, selected: bool) -> bool:
+    """A tour in the places menu: its name, and under it, dimmed, its author and its views, then its description
+    (on one line, cut). Whether it was picked."""
     line = imgui.get_text_line_height()
     gap = imgui.get_style().item_spacing.y / 2
     width = max(imgui.calc_text_size(name).x, imgui.calc_text_size(byline).x)
-    clicked = imgui.selectable(f"##tour {name}", selected, size=(width, 2 * line + gap))[0]
+    description = truncated(description, max(width, em_size(MENU_DESCRIPTION_EM)))
+    width = max(width, imgui.calc_text_size(description).x)
+    lines = 3 if description else 2
+    clicked = imgui.selectable(f"##tour {name}", selected, size=(width, lines * line + (lines - 1) * gap))[0]
     low = imgui.get_item_rect_min()
     draw_list = imgui.get_window_draw_list()
     draw_list.add_text(low, imgui.get_color_u32(imgui.Col_.text), name)
-    draw_list.add_text((low.x, low.y + line + gap), imgui.get_color_u32(imgui.Col_.text_disabled), byline)
+    dim = imgui.get_color_u32(imgui.Col_.text_disabled)
+    draw_list.add_text((low.x, low.y + line + gap), dim, byline)
+    if description:
+        draw_list.add_text((low.x, low.y + 2 * (line + gap)), dim, description)
     return clicked
 
 
@@ -2165,11 +2204,11 @@ def places_menu(popup: str, place: str) -> None:
     if not picker_known():  # the visitor found the picker: no hint for it
         remember_picker_known()
     mine = my_tours()
-    my_places = [view for view in MY_VIEWS if is_my_place(view)]
+    my_places = MY_DATA["places"]
     places_of_mine = {view["name"] for view in my_places}
     for title, tours in (("Tours", True), ("My tours", True), ("Places", False)):
         listed = [(name, zooms) for name, _point, zooms in PLACES if name not in places_of_mine and
-                  (name in mine if title == "My tours" else name not in mine and (len(zooms) > 1) == tours)]
+                  (name in mine if title == "My tours" else name not in mine and (name in TOUR_INFO) == tours)]
         if listed:
             heading(title)
         for name, zooms in listed:  # a tour of mine is listed from its first view
@@ -2177,7 +2216,8 @@ def places_menu(popup: str, place: str) -> None:
             note = f"{len(zooms)} view{'' if len(zooms) == 1 else 's'}" if tours else ""
             if tours and deepest >= 1:
                 note += f", to 10^{deepest}"
-            picked = tour_menu_item(name, f"by {tour_author(name)} · {note}", name == place) if tours \
+            description = str(TOUR_INFO.get(name, {}).get("description", ""))
+            picked = tour_menu_item(name, f"by {tour_author(name)} · {note}", description, name == place) if tours \
                 else menu_item(name, note, name == place, em_size(11))
             if picked:
                 state.playing = len(zooms) > 1  # a tour plays from its start
@@ -2191,8 +2231,8 @@ def places_menu(popup: str, place: str) -> None:
                 imgui.close_current_popup()
             imgui.same_line()
             if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_TRASH}##{view['name']}"):
-                MY_VIEWS.remove(view)
-                save_my_views(MY_VIEWS)
+                my_places.remove(view)
+                save_my_data()
                 load_places()
             imgui.set_item_tooltip("Remove this place")
         imgui.end_menu()
@@ -2578,7 +2618,7 @@ def end_card(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> bo
     if not shows:
         return False
     tour = state.place
-    next_name = NEXT_TOURS.get((tour, views[-1][0]), "")
+    next_name = str(TOUR_INFO.get(tour, {}).get("next", ""))
     next_views = next((zooms for name, _point, zooms in PLACES if name == next_name), None)
     margin = em_size(MARGIN_EM)
     width = w - 2 * margin if narrow else min(em_size(END_CARD_EM), w - 2 * margin)
@@ -2590,6 +2630,11 @@ def end_card(top_left: imgui.ImVec2, w: int, bar_top: float, narrow: bool) -> bo
     centered_text(tour, imgui.get_style_color_vec4(imgui.Col_.text))
     imgui.pop_font()
     centered_text(f"a tour by {tour_author(tour)}", GOLD)
+    description = str(TOUR_INFO.get(tour, {}).get("description", ""))
+    if description:
+        imgui.push_style_color(imgui.Col_.text, imgui.get_style_color_vec4(imgui.Col_.text_disabled))
+        imgui.text_wrapped(description)
+        imgui.pop_style_color()
     imgui.spacing()
     push_thumb_padding(narrow)
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_ROTATE_RIGHT}  Replay"):
@@ -2628,11 +2673,32 @@ def centered_text(text: str, color: imgui.ImVec4) -> None:
     imgui.text_colored(color, text)
 
 
+def old_link_banner(top_left: imgui.ImVec2, w: int, narrow: bool) -> float:
+    """At the top, for a tour's link that cannot be read (of an older version of the tour): a note, and x"""
+    state = STATE
+    assert state is not None
+    margin = em_size(MARGIN_EM)
+    width = w - 2 * margin if narrow else min(em_size(BANNER_EM), w - 2 * margin)
+    begin_over_picture("##old link", imgui.ImVec2(top_left.x + (w - width) / 2, top_left.y + margin),
+                       imgui.ImVec2(width, 0), TOUR_CARD_ALPHA)
+    close = imgui.get_frame_height()
+    imgui.push_text_wrap_pos(imgui.get_window_width() - imgui.get_style().window_padding.x - close - margin)
+    imgui.text_wrapped("This tour's link comes from an older version of the page: it cannot be opened. Ask its "
+                       "author for a new one.")
+    imgui.pop_text_wrap_pos()
+    imgui.same_line(imgui.get_window_width() - imgui.get_style().window_padding.x - close)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close old link", (close, close)):
+        state.old_link = False
+    return top_left.y + margin + end_over_picture().y
+
+
 def shared_banner(top_left: imgui.ImVec2, w: int, narrow: bool) -> float:
     """At the top, for a tour opened from a link: "<tour>", "a tour by <author>, shared with you", Save to my tours
     (a new tour), and x. Once saved: "Saved in My tours", a moment. Returns its bottom (the top, when it is closed)."""
     state = STATE
     assert state is not None
+    if state.old_link:
+        return old_link_banner(top_left, w, narrow)
     saved = imgui.get_time() - state.shared_saved_at < SAVED_SECONDS
     if not state.banner_tour or (not state.shared_tour and state.shared_saved_at > 0 and not saved):
         state.banner_tour = ""
@@ -2700,10 +2766,10 @@ def propose_dialog(top_left: imgui.ImVec2, w: int, narrow: bool) -> None:
     imgui.text_disabled("A word for Pascal (optional)")
     lines = imgui.get_text_line_height() * 2 + imgui.get_style().frame_padding.y * 2
     _, state.proposal_word = imgui.input_text_multiline("##word", state.proposal_word, (field, lines))
-    steps = tour_steps(name)
-    author = state.author.strip() or ANONYMOUS
-    link = link_to(TOUR_PARAM, tour_as_text(name, state.author.strip(), steps), drop=(VIEW_PARAM,))
-    url, data_apart = proposal(name, author, state.proposal_word, steps, link)
+    tour = {**TOUR_INFO[name], "author": state.author.strip()}
+    steps = tour["views"]
+    link = link_to(TOUR_PARAM, tour_as_text(tour), drop=(VIEW_PARAM,))
+    url, data_apart = proposal(tour, state.author.strip() or ANONYMOUS, state.proposal_word, link)
     if accent_button(f"Open GitHub  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}"):
         if data_apart:  # the issue asks for it: it goes to the clipboard
             imgui.set_clipboard_text(data_apart)
@@ -3298,7 +3364,8 @@ def gui() -> None:
     top = shared_banner(top_left, w, narrow)
     if state.tour_card_open:  # "Build a tour", over the chips on a phone
         top = tour_card(top_left, w, narrow, bar_top)
-    if narrow and not state.tour_card_open and not state.place_card_open and not state.banner_tour:
+    top_free = not state.tour_card_open and not state.place_card_open and not state.banner_tour and not state.old_link
+    if narrow and top_free:  # the chips: nothing else at the top
         depth_left = depth_chip(right, top_left.y)
         top = tour_chip(top_left, depth_left - margin)
         if state.gauge_open:  # opened from the depth chip, over the picture, with the zoom in words beside it
