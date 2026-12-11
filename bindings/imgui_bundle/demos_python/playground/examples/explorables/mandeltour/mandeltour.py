@@ -37,6 +37,8 @@ r"""::md Manual
 * **?**: how to move around, in short.
 
 **Advanced** (the gear)
+* **How it works**: the explanations, beside the picture (on a phone, instead of it): the equation, how each strategy
+  works, and its code.
 * **The strategy**: Automatic, or one of the strategies, with its time.
 * **Split**: a second strategy draws the right part of the picture. Drag the divider; each side has its own menu at
   its top.
@@ -2994,7 +2996,7 @@ def play_button(diameter: float, playing: bool) -> bool:
 
 
 def help_button(side: float) -> bool:
-    """A circled question mark, as the book's and the gear's icons"""
+    """A circled question mark, as the gear's icon"""
     clicked = imgui.button("##help", (side, side))
     lit_frame()
     center = (imgui.get_item_rect_min() + imgui.get_item_rect_max()) * 0.5
@@ -3008,7 +3010,7 @@ def help_button(side: float) -> bool:
 def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[float, float, float]:
     """At the bottom, as a video player, on one row where every item is centered. In a tour: the steps' line, then
     back, previous, play, next and the step. Then the place (a menu; on a phone, the chip at the top left), the
-    zoom, the help, the explanations, and Advanced. Returns the bar's left, right and top."""
+    zoom, the help, and Advanced. Returns the bar's left, right and top."""
     state = STATE
     assert state is not None
     margin = em_size(MARGIN_EM)
@@ -3089,7 +3091,7 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
         if has_title_card(place):
             title_card_button(place)
 
-    # At the right end: the zoom, the help, the explanations, Advanced. What does not fit is left out, or shorter.
+    # At the right end: the zoom, the help, Advanced. What does not fit is left out, or shorter.
     zoom = f"zoom {depth_text(state.width)}"
     gear = icons_fontawesome_6.ICON_FA_GEAR
     advanced_width = imgui.calc_text_size(f"{gear}  Advanced").x + 2 * imgui.get_style().frame_padding.x
@@ -3098,7 +3100,7 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
     show_zoom = not narrow and advanced_width + 2 * side + imgui.calc_text_size(zoom).x + 4 * spacing <= free
     if narrow or advanced_width + 2 * side + 3 * spacing > free:
         advanced_width = side  # the gear alone
-    right_items = (imgui.calc_text_size(zoom).x + spacing if show_zoom else 0) + 2 * (side + spacing) + advanced_width
+    right_items = (imgui.calc_text_size(zoom).x + spacing if show_zoom else 0) + side + spacing + advanced_width
     imgui.set_cursor_pos_x(max(width - padding.x - right_items, imgui.get_cursor_pos_x()))
     if show_zoom:
         on_row()
@@ -3109,11 +3111,6 @@ def player_bar(top_left: imgui.ImVec2, w: int, h: int, narrow: bool) -> tuple[fl
     on_row()
     help_opened = toggle_popup(help_button(side), "help")
     imgui.set_item_tooltip("How to move around")
-    imgui.same_line()
-    on_row()
-    if icon_button("explanations", imgui.ImVec2(side, side), icons_fontawesome_6.ICON_FA_BOOK_OPEN):
-        state.notes_open = not state.notes_open
-    imgui.set_item_tooltip("The explanations: the equation, how each strategy works, and its code")
     imgui.same_line()
     on_row()
     lit = state.advanced_open  # the button stays lit while its panel is open
@@ -3701,6 +3698,20 @@ def advanced_panel(left: float, right: float, bar_top: float, narrow: bool) -> N
         begin_over_picture("##advanced", imgui.ImVec2(left, bar_top - size.y), imgui.ImVec2(right - left, 0))
     else:
         begin_over_picture("##advanced", imgui.ImVec2(right - size.x, bar_top - em_size(MARGIN_EM) - size.y))
+    # The explanations, which are technical: from here rather than the bar
+    opened = state.notes_open
+    if opened:
+        imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(ACCENT.x, ACCENT.y, ACCENT.z, 0.45))
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_BOOK_OPEN}  How it works"):
+        state.notes_open = not state.notes_open
+    if opened:
+        imgui.pop_style_color()
+    what = "the equation, the strategies, their code"
+    imgui.same_line()
+    if imgui.get_content_region_avail().x < imgui.calc_text_size(what).x:
+        imgui.new_line()
+    imgui.align_text_to_frame_padding()
+    imgui.text_disabled(what)
     heading("Strategy")
     if state.other is None:
         menu_button(strategy_label(), "strategy")
