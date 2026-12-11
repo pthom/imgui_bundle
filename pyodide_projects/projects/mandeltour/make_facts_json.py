@@ -1,4 +1,4 @@
-"""Writes facts.json, the loader's facts, from the tour's own table (tour_facts.py): the app and the loader show the
+"""Writes facts.js, the loader's facts, from the tour's own table (tour_facts.py): the app and the loader show the
 same texts, sources and credits.
 
     python pyodide_projects/projects/mandeltour/make_facts_json.py
@@ -30,9 +30,11 @@ def main() -> None:
              for fact in ranked]
     pictures = {picture_id: {"file": picture.file, "credit": picture.credit}
                 for picture_id, picture in tour_facts.PICTURES.items()}
-    text = json.dumps({"facts": facts, "pictures": pictures}, ensure_ascii=False, indent=1) + "\n"
-    (HERE / "facts.json").write_text(text, encoding="utf-8")
-    print(f"Wrote {HERE / 'facts.json'}: {len(facts)} facts, {len(pictures)} pictures")
+    table = json.dumps({"facts": facts, "pictures": pictures}, ensure_ascii=False, indent=1)
+    # A script, not a JSON file: the page loads it in its head, so the first fact is known before anything else loads
+    text = f"// Made by make_facts_json.py from tour_facts.py: do not edit\nwindow.TOUR_FACTS = {table};\n"
+    (HERE / "facts.js").write_text(text, encoding="utf-8")
+    print(f"Wrote {HERE / 'facts.js'}: {len(facts)} facts, {len(pictures)} pictures")
 
 
 if __name__ == "__main__":

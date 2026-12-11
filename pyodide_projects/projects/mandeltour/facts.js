@@ -1,4 +1,5 @@
-{
+// Made by make_facts_json.py from tour_facts.py: do not edit
+window.TOUR_FACTS = {
  "facts": [
   {
    "id": "U1",
@@ -237,4 +238,4 @@
    "credit": "Picture: the Julia set of Douady's rabbit, c = -0.1226 + 0.7449i (our render)"
   }
  }
-}
+};

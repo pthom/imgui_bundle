@@ -119,6 +119,7 @@ async function startDemoPage() {
             updateProgress(0, NO_WEBGL2);
             return;
         }
+        await window.loaderBeforeDownloads?.();  // a loading screen whose first picture comes first (../mandeltour/)
         await loadPyodideAndPackages();  // the playground's loader (../playground/js/pyodide_loader.js)
         if (!pyodide) return;  // it failed, and said why (displayError)
         await passCanvasToPyodide();  // ../playground/js/emscripten_canvas.js

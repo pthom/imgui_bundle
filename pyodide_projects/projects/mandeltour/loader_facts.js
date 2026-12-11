@@ -1,7 +1,11 @@
 // The tour's loading screen: a fact about the Mandelbrot set, with a picture, while Python loads.
 // The facts, their sources and the pictures' credits come from the tour's own table (tour_facts.py, beside
-// mandeltour.py), through facts.json (make_facts_json.py): the app's Facts page shows the same ones.
+// mandeltour.py), through facts.js (make_facts_json.py): the app's Facts page shows the same ones.
 // The loader shows the ranked facts (the top 10), with its own sharper copies of the pictures (pics/, WebP).
+//
+// It loads in the page's head, after facts.js: the first fact is picked at once, and its picture is fetched before
+// Pyodide's files (window.loaderBeforeDownloads, awaited by demo_page.js), so that it shows within a second or two
+// on a slow network. The page calls startFacts() once the loader's elements exist.
 //
 // A load starts on a random fact, not the last visit's. Each fact stays as long as it takes to read, then the next
 // comes. A tap on the fact skips it. "Pause" holds it, with arrows for the others: when Python is ready
@@ -14,6 +18,7 @@ const MIN_FACT_MS = 3000;
 const LAST_FACT_KEY = 'mandeltour_last_fact';  // localStorage: the id of the fact a visit started with
 const HOLD_LABEL = 'Pause';  // the button that holds the fact, and the loader (after a pause glyph, drawn in CSS)
 const TOUR_FILES = '../playground/examples/explorables/mandeltour';  // the app's pictures: the fallback
+const FIRST_PICTURE_WAIT_MS = 8000;  // Pyodide's downloads wait for the first picture this long at most (slow 3G)
 
 // How the loader frames a picture, beyond its file and credit (keyed by the table's picture ids)
 const PICTURE_LOOKS = {
@@ -25,8 +30,9 @@ const PICTURE_LOOKS = {
 const SHORT_GROUPS = {'The set itself': 'The set', 'Its history': 'History', 'Surprises': 'Surprise'};
 const NECK_COUNTS = [['0.01', '315'], ['0.001', `3${TS}143`], ['0.0001', `31${TS}417`], ['0.00001', `314${TS}160`]];
 
-let FACTS = [];  // facts.json's ranked facts, one per rank (B1 and B8 share a rank: one of them, at random)
-let PICTURES = {};  // facts.json's pictures: {file, credit}, by id
+let FACTS = [];  // facts.js's ranked facts, one per rank (B1 and B8 share a rank: one of them, at random)
+let PICTURES = {};  // facts.js's pictures: {file, credit}, by id
+let FIRST = 0;  // the fact a load starts with
 
 const facts = {
     current: 0,
@@ -37,6 +43,7 @@ const facts = {
     starting: false,  // the tour starts: no more holding
     startTour: null,  // resolves window.loaderHold's promise
     printout: '',
+    printoutLoaded: Promise.resolve(),  // the printout's text, fetched with the first picture
 };
 
 function readMs(fact) {
@@ -199,29 +206,51 @@ function onePerRank(facts) {
     return [...byRank.values()].map(same => same[Math.floor(Math.random() * same.length)]);
 }
 
+function fetchFirstPicture() {
+    // The first fact's picture (with a high priority), and the printout's text. Resolves once both are in.
+    const printout = Object.values(PICTURES).find(picture => picture.file.endsWith('.txt'));
+    facts.printoutLoaded = !printout ? Promise.resolve() : fetch(loaderCopy(printout.file))
+        .then(response => response.text())
+        .then(text => { facts.printout = text.replace(/^\s*\n+|\n+\s*$/g, ''); })  // the blank lines around it
+        .catch(() => { facts.printout = ''; });
+    const picture = PICTURES[FACTS[FIRST].picture];
+    const imageLoaded = !picture || picture.file.endsWith('.txt') ? Promise.resolve() : new Promise(resolve => {
+        const image = new Image();
+        image.fetchPriority = 'high';
+        image.onload = image.onerror = resolve;
+        image.src = loaderCopy(picture.file);
+    });
+    return Promise.all([imageLoaded, facts.printoutLoaded]);
+}
+
+// Called by demo_page.js before it starts Pyodide's downloads: they wait for the first picture, a few seconds at most
+let firstPictureLoaded = Promise.resolve();
+window.loaderBeforeDownloads = () => Promise.race([
+    firstPictureLoaded, new Promise(resolve => setTimeout(resolve, FIRST_PICTURE_WAIT_MS))]);
+
+// Called by the page once the loader's elements exist
 async function startFacts() {
     document.getElementById('read-bar').addEventListener('click', onReadBar);
     document.getElementById('fact').addEventListener('click', event => {
         if (!event.target.closest('a')) showFact(facts.current + 1);  // a tap skips the fact, not on its source link
     });
     showReadBar();
-    try {
-        const table = await (await fetch('facts.json')).json();
-        FACTS = onePerRank(table.facts);
-        PICTURES = table.pictures;
-    } catch (error) {  // no facts: the loader shows its title and its progress only
-        console.error('The facts did not load:', error);
+    if (!FACTS.length) {  // no facts: the loader shows its title and its progress only
         for (const id of ['fact-picture', 'read-bar']) document.getElementById(id).hidden = true;
         return;
     }
-    const printout = Object.values(PICTURES).find(picture => picture.file.endsWith('.txt'));
-    try {  // 1.6 KB: fetched before the first fact, whichever it is
-        const text = printout ? await (await fetch(loaderCopy(printout.file))).text() : '';
-        facts.printout = text.replace(/^\s*\n+|\n+\s*$/g, '');  // the blank lines around it
-    } catch (error) { facts.printout = ''; }
+    await facts.printoutLoaded;
     keepFactHeight();
     window.addEventListener('resize', keepFactHeight);
-    showFact(firstFact());
+    showFact(FIRST);
 }
 
-startFacts();
+// In the head: the facts, the first pick, and its picture's download, before anything else
+if (window.TOUR_FACTS) {
+    FACTS = onePerRank(window.TOUR_FACTS.facts);
+    PICTURES = window.TOUR_FACTS.pictures;
+    FIRST = firstFact();
+    firstPictureLoaded = fetchFirstPicture();
+} else {
+    console.error('The facts did not load (facts.js)');
+}
