@@ -1261,6 +1261,10 @@ Fly to famous values of c, and zoom into both pictures: near each point, the two
 ::::
 
 ::::{card}
+:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandeltour.jpg
+:alt: A guided tour of the Mandelbrot set, down to 10^30
+:::
+
 ### A guided tour of the Mandelbrot set, down to 10^30
 
 Tours deep into the Mandelbrot set, with a story at each view, down to a zoom of 10^28.
@@ -1276,6 +1280,10 @@ The Sun King plays when the page opens: zoom and drag to explore on your own, or
 ::::
 
 ::::{card}
+:::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbench.jpg
+:alt: How fast can Python and your computer be? An impromptu benchmark
+:::
+
 ### How fast can Python and your computer be? An impromptu benchmark
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores, on the GPU and, in a browser, in JavaScript.
