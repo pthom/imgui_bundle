@@ -2,64 +2,9 @@
  "version": 2,
  "tours": [
   {
-   "name": "Elephant valley",
-   "author": "Pascal Thomet",
-   "description": "Down the valley at the heart's right end: elephants, a vulture, blue goats, and the elephants again, 10^18 times smaller.",
-   "views": [
-    {
-     "re": "-0.6",
-     "im": "0",
-     "width": 3.4,
-     "iterations": 300,
-     "title": "The whole set",
-     "text": "This tour starts from the whole set, then dives into the valley at its right end, near the cusp of the heart shape."
-    },
-    {
-     "re": "0.27493485230",
-     "im": "0.00619910634",
-     "width": 0.0007502998990046598,
-     "iterations": 2000,
-     "title": "Playful elephants",
-     "text": "Elephants walk in a line along the right side of the set, trunks curled up."
-    },
-    {
-     "re": "0.27490961665873",
-     "im": "0.00627086059034",
-     "width": 8.651031794249195e-07,
-     "iterations": 2000,
-     "title": "A vulture",
-     "text": "A vulture's head, facing right: a spiral for its eye, a hooked beak below it, and a long bare neck."
-    },
-    {
-     "re": "0.274909745695731252",
-     "im": "0.006270935898013176",
-     "width": 1.5510735245575236e-11,
-     "iterations": 2000,
-     "title": "A queue of blue goats",
-     "text": "Blue goats wait in a long queue that winds into the center of a spiral."
-    },
-    {
-     "re": "0.2749097456961807107890920",
-     "im": "0.0062709358989466025573247",
-     "width": 1.5391152149831903e-18,
-     "iterations": 2000,
-     "title": "The eternal staircase",
-     "text": "A spiral staircase seen from above: its steps wind down forever."
-    },
-    {
-     "re": "0.27490974569618071077444993133",
-     "im": "0.00627093589894660255562656416",
-     "width": 1.979314857118276e-22,
-     "iterations": 2000,
-     "title": "The elephants again",
-     "text": "The elephants come back, 10^18 times smaller, and a goat has joined them."
-    }
-   ]
-  },
-  {
    "name": "The Sun King",
    "author": "Pascal Thomet",
-   "description": "From a double spiral at the entrance of Seahorse valley to a mini Mandelbrot crowned with golden rays, at 10^28.",
+   "description": "From a double spiral at the entrance of Seahorse valley to a crowned mini Mandelbrot, at 10^28.",
    "views": [
     {
      "re": "-0.6",
@@ -136,9 +81,64 @@
    ]
   },
   {
+   "name": "Elephant valley",
+   "author": "Pascal Thomet",
+   "description": "Down the valley at the heart's right end: a zoo of animals appears at different zoom levels.",
+   "views": [
+    {
+     "re": "-0.6",
+     "im": "0",
+     "width": 3.4,
+     "iterations": 300,
+     "title": "The whole set",
+     "text": "This tour starts from the whole set, then dives into the valley at its right end, near the cusp of the heart shape."
+    },
+    {
+     "re": "0.27493485230",
+     "im": "0.00619910634",
+     "width": 0.0007502998990046598,
+     "iterations": 2000,
+     "title": "Playful elephants",
+     "text": "Elephants walk in a line along the right side of the set, trunks curled up."
+    },
+    {
+     "re": "0.27490961665873",
+     "im": "0.00627086059034",
+     "width": 8.651031794249195e-07,
+     "iterations": 2000,
+     "title": "A vulture",
+     "text": "A vulture's head, facing right: a spiral for its eye, a hooked beak below it, and a long bare neck."
+    },
+    {
+     "re": "0.274909745695731252",
+     "im": "0.006270935898013176",
+     "width": 1.5510735245575236e-11,
+     "iterations": 2000,
+     "title": "A queue of blue goats",
+     "text": "Blue goats wait in a long queue that winds into the center of a spiral."
+    },
+    {
+     "re": "0.2749097456961807107890920",
+     "im": "0.0062709358989466025573247",
+     "width": 1.5391152149831903e-18,
+     "iterations": 2000,
+     "title": "The eternal staircase",
+     "text": "A spiral staircase seen from above: its steps wind down forever."
+    },
+    {
+     "re": "0.27490974569618071077444993133",
+     "im": "0.00627093589894660255562656416",
+     "width": 1.979314857118276e-22,
+     "iterations": 2000,
+     "title": "The elephants again",
+     "text": "The elephants come back, 10^18 times smaller, and a goat has joined them."
+    }
+   ]
+  },
+  {
    "name": "Feigenbaum point",
    "author": "Pascal Thomet",
-   "description": "Each bulb carries a smaller one, about 4.669 times smaller: Feigenbaum's constant, measured on the picture.",
+   "description": "Each bulb carries a smaller one, about 4.669 times smaller: Feigenbaum's constant.",
    "views": [
     {
      "re": "-1.401155189092050593",
@@ -200,7 +200,7 @@
   {
    "name": "The Fibonacci bulbs",
    "author": "Pascal Thomet",
-   "description": "Count the spokes of the bulbs around the heart: 2, 3, 5, 8, 13, 21. The Fibonacci numbers.",
+   "description": "Count the bulbs' antennas in this tour: they follow the Fibonacci sequence (2, 3, 5, 8, 13, 21...)",
    "next": "Chaos and dust",
    "views": [
     {
@@ -272,7 +272,7 @@
   {
    "name": "Needle Deep Dive",
    "author": "Pascal Thomet",
-   "description": "Down the needle's left end: an amoeba, neurons, a burning eye, and in its pupil a mini Mandelbrot.",
+   "description": "A burning eye is hidden in the very tip of the needle.",
    "views": [
     {
      "re": "-0.60000000",
@@ -335,7 +335,7 @@
   {
    "name": "A trail of mini Mandelbrots",
    "author": "Pascal Thomet",
-   "description": "Four mini Mandelbrots down the needle: in a sunflower, in a compass rose, then in a spider's web.",
+   "description": "Follow the trail of mini Mandelbrots hidden in the needle.",
    "views": [
     {
      "re": "-0.60000000",
@@ -398,7 +398,7 @@
   {
    "name": "Chaos and dust",
    "author": "Pascal Thomet",
-   "description": "Near the golden-ratio point, the heart's edge breaks into cities, a citadel, then dust everywhere.",
+   "description": "Patterns emerge in the chaos around the golden-ratio point (angle 1/φ²).",
    "views": [
     {
      "re": "-0.6",
@@ -445,7 +445,7 @@
   {
    "name": "The heart of the oceans",
    "author": "Pascal Thomet",
-   "description": "Into the cusp of the heart: fish flee whirlpools, and octopuses guard mini Mandelbrots, down to 10^12.",
+   "description": "An ocean of species hidden in the cusp of the heart.",
    "views": [
     {
      "re": "-0.6",
