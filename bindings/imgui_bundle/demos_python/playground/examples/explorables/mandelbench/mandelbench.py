@@ -3611,7 +3611,7 @@ def strategy_header(i: int) -> None:
     if result.best and not lack:
         dimmed_text(f"the picture in {seconds_text(result.best)}")
     imgui.pop_text_wrap_pos()
-    if strategy.section in START_NAMES and not lack:  # the strategies of Your turn
+    if (strategy.section in START_NAMES or strategy.needs_cpp) and not lack:  # the strategies of Your turn
         imgui.spacing()
         try_to_beat_button(i)
     imgui.end_group()
@@ -3932,6 +3932,9 @@ Your version must compute the same picture: this will be checked.
 "Download as a script" gives a single Python file, ready for you to begin coding. Edit it in your editor, run it,
 profile it (using cProfile for example). It checks your picture, and compares your time with the official versions on
 your machine.
+
+In the C++ track, "Download as a C++ file" gives a single C++ file: its first lines say how to compile it (clang, gcc,
+MSVC) and how to profile it.
 
 **Reading**\
 Each track has a few links to get you started, and to learn how code gets faster.
@@ -4521,13 +4524,19 @@ def ask_first(text: str, action: Callable[[], None], track: Track) -> None:
 
 
 def try_to_beat(i: int) -> None:
-    """"Try to beat it", on a strategy's page: its track, with its official code"""
+    """"Try to beat it", on a strategy's page: its track, with its official code. Every C++ page opens the C++ track,
+    from the simple C++: on 1 thread from the page of the C++ on one core, else on all the cores"""
     start_your_turn()
     for k, track in enumerate(YOUR_TURN.tracks):
-        if i in track.starts:
+        cpp_page = STRATEGIES[i].needs_cpp and track.name == bench_challenge.CPP_TRACK
+        if i in track.starts or cpp_page:
             YOUR_TURN.shown = k
-            ask_first(f"Start from the official {AGAINST_NAMES[STRATEGIES[i].section]}? Your code here will be "
-                      "replaced.", functools.partial(load_official, track, track.starts.index(i)), track)
+            start = track.starts.index(i) if i in track.starts else 0
+            if cpp_page:
+                track.one_thread = STRATEGIES[i].section == "Cpp"
+                bench_runs.save_pref(f"your_turn_one_thread_{track.name}", "1" if track.one_thread else "0")
+            ask_first(f"Start from the official {AGAINST_NAMES[STRATEGIES[track.starts[start]].section]}? Your code "
+                      "here will be replaced.", functools.partial(load_official, track, start), track)
     NAV.go(YOUR_TURN_PLACE)
 
 
