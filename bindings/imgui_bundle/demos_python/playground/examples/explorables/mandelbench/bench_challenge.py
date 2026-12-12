@@ -526,12 +526,10 @@ class ShaderRun:
                 break  # the other views would not change the verdict: its time is still taken, as Python's is
         start = time.perf_counter()
         while time.perf_counter() - start < GLSL_WARM_UP_SECONDS:
-            self.time_both(count=False)
-            yield
+            yield from self.time_both(count=False)
         for k in range(GLSL_ROUNDS):
             self.progress = (len(views) + k / GLSL_ROUNDS) / rounds
-            self.time_both(count=True)
-            yield
+            yield from self.time_both(count=True)
 
     def check_view(self, i: int) -> bool:
         """A view's counts, read back and checked. False: the shader is too slow to go on"""
@@ -551,18 +549,26 @@ class ShaderRun:
                                for j in sorted(self.counts)]  # in the views' order
         return True
 
-    def time_both(self, count: bool) -> None:
-        """The official shader, then the visitor's, each timed as the benchmark times the GPU"""
+    def time_both(self, count: bool) -> Iterator[None]:
+        """The official shader, then the visitor's, each timed as the benchmark times the GPU: a step per frame, while
+        a browser's fences signal"""
         left, top, pixel_size = self.views[0].grid()
-        official = self.gpu.draw_timed(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS,
+        timing = self.gpu.start_timing(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS,
                                        framebuffer=self.official_framebuffer)
-        yours = self.gpu.draw_timed(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS, self.shaders,
-                                    self.framebuffer)
+        while not timing.advance():
+            yield
+        official = timing.seconds
+        timing = self.gpu.start_timing(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS, self.shaders,
+                                       self.framebuffer)
+        while not timing.advance():
+            yield
+        yours = timing.seconds
         if count:
             outcome = self.outcome
             outcome.official_best = official if outcome.official_best is None else min(outcome.official_best, official)
             outcome.best = yours if outcome.best is None else min(outcome.best, yours)
             outcome.runs += 1
+        yield
 
 
 def official_glsl_counts(gpu: Any, max_iter: int) -> Callable[[View], Reading]:

@@ -6,13 +6,14 @@ Its twin on the desktop: bench_opengl.py.
 
 "Your turn" compiles a visitor's escape() beside the official one: it times it the same way, and reads its counts back.
 """
+import math
 import time
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 from imgui_bundle import webgl
-from js import Function, Uint8Array, document  # type: ignore
+from js import Function, Uint8Array, document, performance  # type: ignore
 
 from bench_shader import ESCAPE_FUNCTION, VERTEX_SHADER, WEBGL_HEADER, fragment_shader
 
@@ -20,9 +21,8 @@ from bench_shader import ESCAPE_FUNCTION, VERTEX_SHADER, WEBGL_HEADER, fragment_
 TILES = 8  # the timing draws up to TILES x TILES pictures side by side, into one large texture, then waits once
 BATCH_SECONDS = 0.02  # and as many of them as last this long, where the texture has room: the wait is small beside
 TIMING_MAX_BATCHES = 32  # and this many batches at most, whatever the clock says (a fast card needs about 16)
-FENCE_MAX_PICTURES = 64 * 64  # a fenced batch: this many pictures at most (64 draw calls of 64)
-FENCE_IN_FLIGHT = 3  # fenced batches queued at once: the GPU keeps working until the page's next frame
-FENCE_MAX_BATCHES = 200  # and this many at most, whatever the clock says
+FENCE_MAX_PICTURES = 64 * 64  # a batch with a fence: this many pictures at most (64 draw calls of 64)
+FENCE_MAX_BATCHES = 64  # the timed batches, sent at once: this many at most, whatever the calibration says
 
 # Watches a fence between the browser's tasks (WebGL updates a fence's status only there), and notes when it signals,
 # in performance.now()'s milliseconds: {at: -1, failed: false} until then
@@ -226,66 +226,68 @@ class GpuPicture:
         return rgba[:, :, 0] + 256 * rgba[:, :, 1], np.exp2(log_z).astype(np.float32)
 
 
+
 class FencedTiming:
-    """The time of one picture, with fences: batches of pictures, each followed by a fence that WATCH_FENCE stamps when
-    the GPU is done. FENCE_IN_FLIGHT batches stay queued, so the GPU never waits for the page. The time runs from a
-    batch's end to the last one's: the GPU's work only. A batch shorter than BATCH_SECONDS doubles the next ones, and
-    the time starts again."""
+    """The time of one picture, with fences, in three steps, a step per frame at most:
+    - the GPU empties its queue (a fence after the work already sent);
+    - one batch, timed from its sending to its fence, finds how many pictures last BATCH_SECONDS (it doubles until then);
+    - the batches for min_seconds go at once, the GPU computes them with no pause, and the time runs from their sending
+      to the last one's fence.
+    WATCH_FENCE stamps a fence when the page is free, never early: a late stamp makes the GPU slower, never faster."""
 
     def __init__(self, gpu: GpuPicture, shaders: Shaders, picture: tuple[float, float, float, int],
                  min_seconds: float) -> None:
         self.gpu, self.shaders, self.picture, self.min_seconds = gpu, shaders, picture, min_seconds
-        self.queued: list[tuple[Any, Any, int]] = []  # the batches sent: their fence's record, the fence, the pictures
-        self.start_ms: float | None = None  # the end of the batch the time starts from
-        self.last_ms = 0.0  # the end of the last batch done
-        self.timed = 0  # the pictures since start_ms
-        self.batches = 0
+        self.step = "empty"  # then "calibrate", "time"
+        self.sent_ms = 0.0  # when the batches being waited for were sent
+        self.pictures = 0  # how many pictures they hold
         self.seconds = 0.0  # the time of one picture, once done
         self.done = False
-        for _ in range(FENCE_IN_FLIGHT):
-            self.send()
+        self.record = self.fence()
 
-    def send(self) -> None:
-        gpu, gl, pictures = self.gpu, self.gpu.gl, self.shaders.pictures
+    def fence(self) -> Any:
+        gl = self.gpu.gl
+        self.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+        gl.flush()
+        return WATCH_FENCE(gl, self.sync)
+
+    def send(self, batches: int) -> None:
+        """Batches of shaders.pictures pictures, then a fence"""
+        gpu, pictures = self.gpu, self.shaders.pictures
         left, top, pixel_size, max_iter = self.picture
         per_draw = gpu.tiles * gpu.tiles
-        for first in range(0, pictures, per_draw):
-            gpu.draw_pictures(gpu.timing_framebuffer, gpu.tiles, min(per_draw, pictures - first), left, top,
-                              pixel_size, max_iter, self.shaders.colors, wait=False)
-        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-        gl.flush()
-        self.queued.append((WATCH_FENCE(gl, fence), fence, pictures))
+        self.sent_ms, self.pictures = float(performance.now()), batches * pictures
+        for _ in range(batches):
+            for first in range(0, pictures, per_draw):
+                gpu.draw_pictures(gpu.timing_framebuffer, gpu.tiles, min(per_draw, pictures - first), left, top,
+                                  pixel_size, max_iter, self.shaders.colors, wait=False)
+        self.record = self.fence()
 
     def advance(self) -> bool:
-        """The batches done since the last call: True once the time is known (in self.seconds, and the official
-        shader's in gpu.seconds)"""
-        while not self.done and self.queued and (self.queued[0][0].at >= 0 or self.queued[0][0].failed):
-            record, fence, pictures = self.queued.pop(0)
-            self.gpu.gl.deleteSync(fence)
-            self.batches += 1
-            if record.failed:  # the GPU was lost: no time
-                self.finish(float("inf"))
-                break
-            end = float(record.at)
-            too_short = self.start_ms is not None and (end - self.last_ms) / 1000 < BATCH_SECONDS
-            if self.start_ms is None or (too_short and self.shaders.pictures < FENCE_MAX_PICTURES):
-                if too_short:
-                    self.shaders.pictures = min(2 * self.shaders.pictures, FENCE_MAX_PICTURES)
-                self.start_ms, self.timed = end, 0  # the time starts again, from this batch's end
+        """True once the time is known (in self.seconds, and the official shader's in gpu.seconds)"""
+        if self.done or not (self.record.at >= 0 or self.record.failed):
+            return self.done
+        self.gpu.gl.deleteSync(self.sync)
+        if self.record.failed:  # the GPU was lost: no time
+            self.finish(float("inf"))
+            return True
+        elapsed_ms = float(self.record.at) - self.sent_ms
+        if self.step == "empty":
+            self.step = "calibrate"
+            self.send(1)
+        elif self.step == "calibrate":
+            if elapsed_ms < BATCH_SECONDS * 1000 and self.shaders.pictures < FENCE_MAX_PICTURES:
+                self.shaders.pictures = min(2 * self.shaders.pictures, FENCE_MAX_PICTURES)
+                self.send(1)
             else:
-                self.timed += pictures
-            self.last_ms = end
-            enough = self.timed and (end - self.start_ms) / 1000 >= self.min_seconds
-            if enough or self.batches >= FENCE_MAX_BATCHES:
-                self.finish((end - self.start_ms) / 1000 / self.timed if self.timed else float("inf"))
-                break
-            self.send()
+                self.step = "time"
+                batches = math.ceil(self.min_seconds * 1000 / max(elapsed_ms, 1e-3))
+                self.send(min(max(batches, 1), FENCE_MAX_BATCHES))
+        else:
+            self.finish(elapsed_ms / 1000 / self.pictures)
         return self.done
 
     def finish(self, seconds: float) -> None:
-        for _, fence, _ in self.queued:
-            self.gpu.gl.deleteSync(fence)
-        self.queued.clear()
         self.seconds, self.done = seconds, True
         if self.shaders is self.gpu.official:
             self.gpu.seconds = seconds
