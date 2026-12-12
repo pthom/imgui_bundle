@@ -127,6 +127,10 @@ class GpuPicture:
             GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, int(app_framebuffer))
             GL.glViewport(*(int(v) for v in app_viewport))
 
+    def is_lost(self) -> bool:
+        """The GPU was taken back (a browser does): never on the desktop"""
+        return False
+
     @staticmethod
     def uniform(program: int, name: str) -> int:
         return int(GL.glGetUniformLocation(program, name))
