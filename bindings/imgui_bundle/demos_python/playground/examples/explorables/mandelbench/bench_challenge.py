@@ -50,7 +50,8 @@ CHECK_VIEWS = [BENCHMARK_VIEW, *HIDDEN_VIEWS]
 # The pictures a version races on: the benchmark's, and a harder one, where the easy trick (the cardioid test) gains
 # nothing, and two honest float32 loops still give the same picture
 MINI_BROT_VIEW = View((-0.1565, 1.0355), 0.03, (480, 320))  # the mini-brot at the top of the set, of period 4
-PICTURES = {"whole set": BENCHMARK_VIEW, "mini-brot": MINI_BROT_VIEW}
+WHOLE_SET, MINI_BROT = "whole set", "mini-brot"  # the pictures' names, as the scripts' PICTURE holds them
+PICTURES = {WHOLE_SET: BENCHMARK_VIEW, MINI_BROT: MINI_BROT_VIEW}
 
 
 def check_views(picture: View) -> list[View]:
@@ -370,8 +371,11 @@ class ShaderRun:
     failed check skips the other views, its time still taken. One step at each frame."""
 
     def __init__(self, gpu: Any, code: str, picture_framebuffer: Any, max_iter: int, on_phone: bool,
-                 official_counts: Callable[[View], np.ndarray], picture: View = BENCHMARK_VIEW) -> None:
+                 official_counts: Callable[[View], np.ndarray], picture: View = BENCHMARK_VIEW,
+                 official_framebuffer: Any = None) -> None:
+        """official_framebuffer: where the official shader's picture goes (None: the GPU strategy's own)"""
         self.gpu, self.framebuffer, self.official_counts = gpu, picture_framebuffer, official_counts
+        self.official_framebuffer = official_framebuffer
         self.views = check_views(picture)
         self.max_iter = min(max_iter, PHONE_MAX_ITER) if on_phone else max_iter
         self.picture_max_seconds = GLSL_PICTURE_MAX_SECONDS[1 if on_phone else 0]
@@ -442,7 +446,8 @@ class ShaderRun:
     def time_both(self, count: bool) -> None:
         """The official shader, then the visitor's, each timed as the benchmark times the GPU"""
         left, top, pixel_size = self.views[0].grid()
-        official = self.gpu.draw_timed(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS)
+        official = self.gpu.draw_timed(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS,
+                                       framebuffer=self.official_framebuffer)
         yours = self.gpu.draw_timed(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS, self.shaders,
                                     self.framebuffer)
         if count:
