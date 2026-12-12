@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU check</title>
+<!-- A diagnostic for the speed page's GPU row: the same shader (bench_shader.py) and picture, timed 5 ways, and the
+     counts it computes compared with a float64 computation in JavaScript. It sends nothing. -->
+<style>
+  body { background: #1e1f24; color: #e8e8ea; font: 17px/1.35 ui-monospace, Menlo, Consolas, monospace; margin: 12px; }
+  button { font: inherit; padding: 8px 16px; margin: 0 8px 12px 0; border-radius: 6px; border: 0; background: #3b74d9;
+           color: white; }
+  pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
+  canvas { display: none; }
+</style>
+</head>
+<body>
+<button id="copy">Copy</button><button id="again">Run again</button>
+<pre id="out">Starting...</pre>
+<canvas id="canvas" width="16" height="16"></canvas>
+<script>
+"use strict";
+// The benchmark's picture and limit (mandelbench.py: WIDTH, HEIGHT, CENTER, VIEW_WIDTH, FAST_MAX_ITER, ESCAPE_RADIUS)
+const W = 480, H = 320, MAX_ITER = 4096, ESCAPE_RADIUS = 16.0, CENTER = [-0.6, 0.0], VIEW_WIDTH = 3.4;
+const PIXEL = VIEW_WIDTH / W, LEFT = CENTER[0] - W / 2 * PIXEL, TOP = CENTER[1] + H / 2 * PIXEL;
+const TILES = 8;  // the timing texture: up to 8 x 8 pictures side by side, as bench_webgl.py
+const PALETTE = [[0.0, [0, 7, 100]], [0.16, [32, 107, 203]], [0.42, [237, 255, 255]], [0.64, [255, 170, 0]],
+                 [0.86, [0, 2, 0]], [1.0, [0, 7, 100]]];
+
+// bench_shader.py, verbatim
+const HEADER = "#version 300 es\nprecision highp float;\n";
+const VERTEX_SHADER = `uniform int u_tiles;
+uniform vec2 u_picture_size;
+uniform vec2 u_texture_size;
+flat out vec2 v_corner;
+const vec2 CORNERS[6] = vec2[6](vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(0, 1), vec2(1, 0), vec2(1, 1));
+void main() {
+    v_corner = vec2(gl_InstanceID % u_tiles, gl_InstanceID / u_tiles) * u_picture_size;
+    vec2 pixel = v_corner + CORNERS[gl_VertexID] * u_picture_size;
+    gl_Position = vec4(pixel / u_texture_size * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+const SHADER_INPUTS = `uniform float u_left, u_top, u_pixel_size;
+uniform int u_max_iter;
+uniform float u_escape_radius;
+#define ESCAPE_RADIUS u_escape_radius
+flat in vec2 v_corner;
+out vec4 color;
+vec2 pixel_c() {
+    vec2 p = gl_FragCoord.xy - v_corner;
+    return vec2(u_left + (p.x - 0.5) * u_pixel_size, u_top - (p.y - 0.5) * u_pixel_size);
+}
+`;
+const ESCAPE_FUNCTION = `#pragma optionNV(unroll all)
+const int BLOCK = 32;
+vec2 next_z(vec2 z, vec2 c) {
+    return vec2(z.x * z.x + (c.x - z.y * z.y), (z.x + z.x) * z.y + c.y);
+}
+int escape(vec2 c, int max_iter, out vec2 z) {
+    float r2 = ESCAPE_RADIUS * ESCAPE_RADIUS;
+    uint r2_bits = floatBitsToUint(r2);
+    z = vec2(0.0);
+    int n = 0;
+    while (n + BLOCK <= max_iter) {
+        vec2 z_before = z;
+        for (int i = 0; i < BLOCK; i++) {
+            z = next_z(z, c);
+        }
+        if (floatBitsToUint(dot(z, z)) > r2_bits) {
+            z = z_before;
+            break;
+        }
+        n += BLOCK;
+    }
+    while (n < max_iter && dot(z, z) <= r2) {
+        z = next_z(z, c);
+        n++;
+    }
+    return n;
+}
+`;
+const COLORS_MAIN = `
+uniform float u_stops[6];
+uniform vec3 u_colors[6];
+void main() {
+    vec2 z;
+    int n = escape(pixel_c(), u_max_iter, z);
+    if (n >= u_max_iter) {
+        color = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    float smooth_n = float(n) + 1.0 - log2(log2(max(length(z), 2.0)));
+    float t = fract(0.45 * log2(1.0 + max(smooth_n, 0.0) / 6.0));
+    vec3 rgb = u_colors[0];
+    for (int i = 1; i < 6; i++) {
+        if (t <= u_stops[i]) {
+            rgb = mix(u_colors[i - 1], u_colors[i], (t - u_stops[i - 1]) / (u_stops[i] - u_stops[i - 1]));
+            break;
+        }
+    }
+    color = vec4(rgb / 255.0, 1.0);
+}
+`;
+const COUNTS_MAIN = `
+void main() {
+    vec2 z;
+    int n = clamp(escape(pixel_c(), u_max_iter, z), 0, 32767);
+    float log_z = clamp(log2(max(length(z), 1.0)) / 16.0, 0.0, 1.0) * 65535.0;
+    float high = floor(log_z / 256.0);
+    color = vec4(float(n & 255), float(n >> 8), floor(log_z - 256.0 * high), high) / 255.0;
+}
+`;
+
+const out = document.getElementById("out");
+let lines = [];
+function say(text) { lines.push(text); out.textContent = lines.join("\n"); }
+const sleep0 = () => new Promise(resolve => setTimeout(resolve, 0));
+const fmt = (x) => x >= 1e12 ? (x / 1e12).toFixed(2) + " T" : x >= 1e9 ? (x / 1e9).toFixed(2) + " G"
+                 : x >= 1e6 ? (x / 1e6).toFixed(1) + " M" : x.toFixed(0);
+const ms = (s) => (s * 1000).toFixed(3) + " ms";
+
+function compile(gl, main) {
+  const program = gl.createProgram();
+  for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX_SHADER], [gl.FRAGMENT_SHADER, SHADER_INPUTS + ESCAPE_FUNCTION + main]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, HEADER + source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  gl.uniform1f(gl.getUniformLocation(program, "u_escape_radius"), ESCAPE_RADIUS);
+  PALETTE.forEach(([stop, rgb], i) => {
+    const s = gl.getUniformLocation(program, `u_stops[${i}]`), c = gl.getUniformLocation(program, `u_colors[${i}]`);
+    if (s) gl.uniform1f(s, stop);
+    if (c) gl.uniform3f(c, ...rgb);
+  });
+  return program;
+}
+
+function target(gl, width, height) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const framebuffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  return framebuffer;
+}
+
+// bench_webgl.py's draw_pictures(), without its wait
+function draw(gl, vao, program, framebuffer, tiles, pictures) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.disable(gl.BLEND);
+  gl.viewport(0, 0, tiles * W, tiles * H);
+  gl.useProgram(program);
+  gl.uniform1f(gl.getUniformLocation(program, "u_left"), LEFT);
+  gl.uniform1f(gl.getUniformLocation(program, "u_top"), TOP);
+  gl.uniform1f(gl.getUniformLocation(program, "u_pixel_size"), PIXEL);
+  gl.uniform1i(gl.getUniformLocation(program, "u_max_iter"), MAX_ITER);
+  gl.uniform1i(gl.getUniformLocation(program, "u_tiles"), tiles);
+  gl.uniform2f(gl.getUniformLocation(program, "u_picture_size"), W, H);
+  gl.uniform2f(gl.getUniformLocation(program, "u_texture_size"), tiles * W, tiles * H);
+  gl.bindVertexArray(vao);
+  gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, pictures);
+}
+
+// The float64 reference: each pixel's count, as escape() defines it (z0 = 0, the first n with |z_n| > R)
+function cpuCounts() {
+  const counts = new Int32Array(W * H), r2 = ESCAPE_RADIUS * ESCAPE_RADIUS;
+  for (let row = 0; row < H; row++) {
+    const cy = TOP - row * PIXEL;
+    for (let col = 0; col < W; col++) {
+      const cx = LEFT + col * PIXEL;
+      let x = 0, y = 0, n = 0;
+      while (n < MAX_ITER && x * x + y * y <= r2) {
+        const t = x * x - y * y + cx;
+        y = 2 * x * y + cy;
+        x = t;
+        n++;
+      }
+      counts[row * W + col] = n;
+    }
+  }
+  return counts;
+}
+
+async function run() {
+  lines = [];
+  say(`GPU check, the speed page's GPU row: ${W} x ${H}, ${MAX_ITER} iterations, escape radius ${ESCAPE_RADIUS}`);
+  say(`Browser: ${navigator.userAgent}`);
+  const gl = document.getElementById("canvas").getContext("webgl2");
+  if (!gl) { say("No WebGL2."); return; }
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  say(`Renderer: ${gl.getParameter(gl.RENDERER)} / vendor: ${gl.getParameter(gl.VENDOR)}`);
+  say(`Unmasked renderer: ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "(no WEBGL_debug_renderer_info)"}`);
+  say(`Unmasked vendor: ${info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : "-"}`);
+  for (const [name, kind] of [["highp", gl.HIGH_FLOAT], ["mediump", gl.MEDIUM_FLOAT]]) {
+    const p = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, kind);
+    say(`Fragment ${name} float: precision ${p.precision} bits, range 2^${p.rangeMin} .. 2^${p.rangeMax}`);
+  }
+  const highInt = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_INT);
+  say(`Fragment highp int: range 2^${highInt.rangeMin}, precision ${highInt.precision}`);
+  const maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  const tiles = Math.min(TILES, Math.floor(maxTexture / W));
+  say(`Max texture size: ${maxTexture}, timing tiles: ${tiles} x ${tiles}`);
+  const clockStart = performance.now(); let ticks = new Set();
+  while (performance.now() - clockStart < 5) ticks.add(performance.now());
+  say(`Clock: ${ticks.size} distinct values of performance.now() in 5 ms`);
+  await sleep0();
+
+  let colors, counts;
+  try {
+    colors = compile(gl, COLORS_MAIN);
+    counts = compile(gl, COUNTS_MAIN);
+  } catch (error) { say(`Compile error: ${error.message}`); return; }
+  const vao = gl.createVertexArray();
+  const pictureTarget = target(gl, W, H), timingTarget = target(gl, tiles * W, tiles * H);
+  const pixel = new Uint8Array(4), picture = new Uint8Array(W * H * 4);
+
+  // The work: the GPU's counts, and the float64 reference
+  say("\n-- The work --");
+  draw(gl, vao, counts, pictureTarget, 1, 1);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+  let gpuSum = 0;
+  const gpuCounts = new Int32Array(W * H);
+  for (let i = 0; i < W * H; i++) { gpuCounts[i] = picture[4 * i] + 256 * picture[4 * i + 1]; gpuSum += gpuCounts[i]; }
+  const t0 = performance.now();
+  const cpu = cpuCounts();
+  const cpuSeconds = (performance.now() - t0) / 1000;
+  let cpuSum = 0, differ = 0, inSetGpu = 0, inSetCpu = 0;
+  for (let i = 0; i < W * H; i++) {
+    cpuSum += cpu[i];
+    if (cpu[i] !== gpuCounts[i]) differ++;
+    if (cpu[i] === MAX_ITER) inSetCpu++;
+    if (gpuCounts[i] === MAX_ITER) inSetGpu++;
+  }
+  say(`Iterations, float64 in JS (what the page divides by): ${cpuSum} (JS: ${fmt(cpuSum / cpuSeconds)} it/s)`);
+  say(`Iterations, the GPU's counts: ${gpuSum} (${(100 * gpuSum / cpuSum).toFixed(2)}% of float64)`);
+  say(`Pixels that differ: ${(100 * differ / (W * H)).toFixed(3)}%, in the set: GPU ${inSetGpu}, float64 ${inSetCpu}`);
+  say(`Middle row's counts, GPU: ${Array.from(gpuCounts.slice(160 * W, 160 * W + 480).filter((_, i) => i % 60 === 0)).join(" ")}`);
+  say(`Middle row's counts, f64: ${Array.from(cpu.slice(160 * W, 160 * W + 480).filter((_, i) => i % 60 === 0)).join(" ")}`);
+  const work = cpuSum;
+  await sleep0();
+
+  // The timings: seconds per picture, and iterations per second
+  say("\n-- The time of one picture (work / time) --");
+  const report = (label, seconds, detail) =>
+    say(`${label}: ${ms(seconds)} per picture, ${fmt(work / seconds)} it/s${detail ? "  (" + detail + ")" : ""}`);
+
+  // (a) as the page: batches that double while they take under 20 ms, a one-pixel read after each, 0.1 s, 32 batches
+  async function batched(read, minSeconds, maxBatches) {
+    draw(gl, vao, colors, pictureTarget, 1, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    let pictures = 1, drawn = 0, batches = 0, now = 0;
+    const start = performance.now();
+    for (let b = 0; b < maxBatches; b++) {
+      const batchStart = performance.now();
+      draw(gl, vao, colors, timingTarget, tiles, pictures);
+      read(pictures);
+      drawn += pictures; batches++;
+      now = performance.now();
+      if (now - batchStart < 20) pictures = Math.min(2 * pictures, tiles * tiles);
+      if (now - start >= minSeconds * 1000) break;
+    }
+    return [(now - start) / 1000 / drawn, `${drawn} pictures in ${batches} batches, ${(now - start).toFixed(1)} ms`];
+  }
+  const firstPixel = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  const lastPixel = (pictures) => {  // the far corner of the batch's last picture
+    const i = pictures - 1, x = (i % tiles) * W + W - 1, y = Math.floor(i / tiles) * H + H - 1;
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  };
+  let [s, d] = await batched(firstPixel, 0.1, 32);
+  report("(a) as the page: 1-pixel read, first picture", s, d);
+  await sleep0();
+  [s, d] = await batched(lastPixel, 0.3, 64);
+  report("(e) 1-pixel read, last picture of each batch", s, d);
+  await sleep0();
+  [s, d] = await batched(firstPixel, 0.3, 64);
+  report("(a') as the page, for 0.3 s", s, d);
+  await sleep0();
+
+  // (b) one picture per draw, the whole picture read back
+  {
+    let drawn = 0;
+    const start = performance.now();
+    while (performance.now() - start < 300 && drawn < 200) {
+      draw(gl, vao, colors, pictureTarget, 1, 1);
+      gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+      drawn++;
+    }
+    const seconds = (performance.now() - start) / 1000;
+    report("(b) 1 picture per draw, full read", seconds / drawn, `${drawn} pictures`);
+  }
+  await sleep0();
+
+  // (c) a fence after each full batch, polled between tasks (WebGL updates its status only there)
+  {
+    let drawn = 0, batches = 0;
+    const start = performance.now();
+    while (performance.now() - start < 500 && batches < 40) {
+      draw(gl, vao, colors, timingTarget, tiles, tiles * tiles);
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      for (;;) {
+        const status = gl.clientWaitSync(sync, 0, 0);
+        if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED) break;
+        if (status === gl.WAIT_FAILED) { say("(c) fence: WAIT_FAILED"); break; }
+        await sleep0();
+      }
+      gl.deleteSync(sync);
+      drawn += tiles * tiles; batches++;
+    }
+    const seconds = (performance.now() - start) / 1000;
+    report(`(c) fence, ${tiles * tiles} pictures per batch`, seconds / drawn, `${batches} batches`);
+  }
+
+  // (d) the GPU's own clock, if the browser gives it
+  const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  if (!timer) {
+    say("(d) GPU timer: no EXT_disjoint_timer_query_webgl2");
+  } else {
+    const results = [];
+    for (let k = 0; k < 5; k++) {
+      const query = gl.createQuery();
+      gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+      draw(gl, vao, colors, timingTarget, tiles, tiles * tiles);
+      gl.endQuery(timer.TIME_ELAPSED_EXT);
+      gl.flush();
+      const waitStart = performance.now();
+      while (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE) && performance.now() - waitStart < 5000) await sleep0();
+      const disjoint = gl.getParameter(timer.GPU_DISJOINT_EXT);
+      const ns = gl.getQueryParameter(query, gl.QUERY_RESULT);
+      results.push(disjoint ? "disjoint" : ns / 1e9 / (tiles * tiles));
+      gl.deleteQuery(query);
+    }
+    const valid = results.filter(r => typeof r === "number" && r > 0).sort((x, y) => x - y);
+    if (valid.length) report(`(d) GPU timer, median of ${valid.length}`, valid[Math.floor(valid.length / 2)],
+                             results.map(r => typeof r === "number" ? ms(r) : r).join(", "));
+    else say(`(d) GPU timer: no valid result (${results.join(", ")})`);
+  }
+  say(`\nWebGL context lost: ${gl.isContextLost()}`);
+  say("Done. Nothing was sent anywhere.");
+}
+
+document.getElementById("copy").onclick = () => {
+  const text = lines.join("\n");
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
+    () => { document.getElementById("copy").textContent = "Copied"; },
+    () => { const range = document.createRange(); range.selectNodeContents(out);
+            getSelection().removeAllRanges(); getSelection().addRange(range); document.execCommand("copy"); });
+};
+document.getElementById("again").onclick = () => run().catch(e => say("Error: " + e));
+setTimeout(() => run().catch(e => say("Error: " + e)), 300);
+</script>
+</body>
+</html>
