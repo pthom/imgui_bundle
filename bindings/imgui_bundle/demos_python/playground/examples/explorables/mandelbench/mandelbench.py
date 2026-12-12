@@ -4089,24 +4089,24 @@ def start_your_turn() -> None:
             track.start = int(saved_start)
         track.editor.set_text(bench_challenge.load_code(track.name) or official_source(track.strategy()))
         track.undo_index = track.editor.get_undo_index()
-        track.best = bench_challenge.load_best(track.name)
+        track.best = bench_challenge.load_best(track.name, "whole set")
     if bench_runs.load_pref(INTRO_SEEN_PREF) != "1":
         open_your_turn_card("intro")
 
 
-def official_python_counts(view: bench_challenge.View, found: dict[int, np.ndarray] = {}) -> np.ndarray:  # noqa: B006
+def official_python_counts(view: bench_challenge.View,
+                           found: dict[bench_challenge.View, np.ndarray] = {}) -> np.ndarray:  # noqa: B006
     """The official counts of Python, on a view: the official NumPy's (plain Python's are the same, in doubles).
     Computed once per view (found: the counts so far)"""
-    i = bench_challenge.CHECK_VIEWS.index(view)
-    if i not in found:
+    if view not in found:
         numpy_code = official_source(next(k for k, s in enumerate(STRATEGIES) if s.section == "NumPy"))
-        run = bench_challenge.PythonRun(numpy_code, lambda _: np.zeros(0), SLOW_MAX_ITER)
+        run = bench_challenge.PythonRun(numpy_code, lambda _: np.zeros(0), SLOW_MAX_ITER, view)
         run.start_pass(view)
         assert run.run is not None
         for _ in run.run:
             pass
-        found[i] = run.iterations
-    return found[i]
+        found[view] = run.iterations
+    return found[view]
 
 
 def on_phone() -> bool:
@@ -4200,7 +4200,7 @@ def finish_run(track: Track) -> None:
     if outcome.verified and score and (track.best is None or score > track.best.score):
         track.best = bench_challenge.Best(score, AGAINST_NAMES[STRATEGIES[track.ran_from].section],
                                           bench_challenge.now_text(), track.ran_code)
-        bench_challenge.save_best(track.name, track.best)
+        bench_challenge.save_best(track.name, "whole set", track.best)
 
 
 def show_run_failure(track: Track) -> None:

@@ -26,10 +26,12 @@ from typing import Any, Iterator
 
 import numpy as np
 
-# The views: the benchmark's picture, and 3 hidden ones (other places of the plane, smaller), as on the page.
+PICTURE = "whole set"  # the picture to race on: "whole set" (the benchmark's), or "mini-brot" (hard)
+# The views, as on the page: the picture, then 3 hidden ones (other places of the plane, smaller).
 # Each one: its center, its width in the plane, and its size in pixels
-VIEWS = [((-0.6, 0.0), 3.4, (480, 320)), ((-0.5, 0.6), 1.2, (120, 80)), ((-1.3, 0.05), 0.4, (120, 80)),
-         ((0.3, -0.5), 0.6, (120, 80))]
+PICTURES = {"whole set": ((-0.6, 0.0), 3.4, (480, 320)), "mini-brot": ((-0.1565, 1.0355), 0.03, (480, 320))}
+HIDDEN_VIEWS = [((-0.5, 0.6), 1.2, (120, 80)), ((-1.3, 0.05), 0.4, (120, 80)), ((0.3, -0.5), 0.6, (120, 80))]
+VIEWS = [PICTURES[PICTURE], *HIDDEN_VIEWS]
 MAX_ITER = 4096  # iterations per pixel, at most: the page's, for the GPU
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16
 # The same picture: at most 3% of the pixels differ. The GPU computes in float32: two versions of the same loop, rounded
@@ -281,8 +283,8 @@ def steps(report: list[str]) -> Iterator[str]:
         reference = gpu.counts(official[1], view)
         share = float((gpu.counts(yours[1], view) != reference).mean())
         passed = passed and share <= TOLERANCE
-        work = work or int(reference.sum())  # the benchmark's picture: its iterations
-        name = "the benchmark's picture" if k == 0 else f"hidden view {k}"
+        work = work or int(reference.sum())  # the picture: its iterations
+        name = f"the {PICTURE}" if k == 0 else f"hidden view {k}"
         report.append(f"  {name:24} {100 * share:6.2f}% of pixels differ: "
                       f"{'same picture' if share <= TOLERANCE else 'NOT the same picture'}")
     start = time.perf_counter()
@@ -296,7 +298,7 @@ def steps(report: list[str]) -> Iterator[str]:
         yield f"Timing: round {k + 1} of {ROUNDS}"
         for program, pictures in batches.items():
             best[program] = min(best[program], gpu.time_one(program, pictures))
-    report.append(f"\nThe times, for the benchmark's picture (best of {ROUNDS}, compile time excluded):")
+    report.append(f"\nThe times, for the {PICTURE} (best of {ROUNDS}, compile time excluded):")
     for name, program in (("Official GPU", official[0]), ("Yours", yours[0])):
         seconds = best[program]
         report.append(f"  {name:24} {1000 * seconds:9.3f} ms   {work / seconds / 1e9:8.1f} G iterations/s")

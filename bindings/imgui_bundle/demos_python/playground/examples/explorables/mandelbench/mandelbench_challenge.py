@@ -22,10 +22,12 @@ from typing import Any, Callable, Iterator
 
 import numpy as np
 
-# The views: the benchmark's picture, and 3 hidden ones (other places of the plane, smaller), as on the page.
+PICTURE = "whole set"  # the picture to race on: "whole set" (the benchmark's), or "mini-brot" (hard)
+# The views, as on the page: the picture, then 3 hidden ones (other places of the plane, smaller).
 # Each one: its center, its width in the plane, and its size in pixels
-VIEWS = [((-0.6, 0.0), 3.4, (480, 320)), ((-0.5, 0.6), 1.2, (120, 80)), ((-1.3, 0.05), 0.4, (120, 80)),
-         ((0.3, -0.5), 0.6, (120, 80))]
+PICTURES = {"whole set": ((-0.6, 0.0), 3.4, (480, 320)), "mini-brot": ((-0.1565, 1.0355), 0.03, (480, 320))}
+HIDDEN_VIEWS = [((-0.5, 0.6), 1.2, (120, 80)), ((-1.3, 0.05), 0.4, (120, 80)), ((0.3, -0.5), 0.6, (120, 80))]
+VIEWS = [PICTURES[PICTURE], *HIDDEN_VIEWS]
 MAX_ITER = 256  # iterations per pixel, at most: the page's, for Python and NumPy
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16
 TOLERANCE = (0.001, 1)  # the same picture: at most 0.1% of the pixels differ, by 1 iteration at most
@@ -138,7 +140,7 @@ def check(strategy: Callable[..., Any]) -> bool:
         share, off_by_more = differing(yours, official)
         same = share <= TOLERANCE[0] and off_by_more == 0
         passed = passed and same
-        name = "the benchmark's picture" if k == 0 else f"hidden view {k}"
+        name = f"the {PICTURE}" if k == 0 else f"hidden view {k}"
         verdict = "same picture" if same else f"NOT the same picture ({off_by_more} pixels off by more than 1)"
         print(f"  {name:24} {100 * share:6.2f}% of pixels differ: {verdict}")
     return passed
@@ -159,7 +161,7 @@ def compared(ratio: float, official: str) -> str:
 def main() -> None:
     print("The check, against the official NumPy (at most 0.1% of the pixels may differ, by 1 iteration):")
     passed = check(my_strategy)
-    print("\nThe times, for the benchmark's picture (best of a few runs):")
+    print(f"\nThe times, for the {PICTURE} (best of a few runs):")
     times = {"Official plain Python": best_time(official_plain_python, 1),
              "Official NumPy": best_time(official_numpy, RUNS),
              "Yours": best_time(my_strategy, RUNS)}

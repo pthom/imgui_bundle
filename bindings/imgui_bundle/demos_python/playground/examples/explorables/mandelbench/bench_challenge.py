@@ -28,7 +28,7 @@ PYTHON, GLSL = "python", "glsl"  # the two tracks
 YOUR_CODE = "<your code>"  # the visitor's code, as Python names it in a traceback
 
 
-@dataclass
+@dataclass(frozen=True)
 class View:
     """A part of the plane, as a picture: the benchmark's, or a hidden one"""
     center: tuple[float, float]
@@ -47,6 +47,15 @@ BENCHMARK_VIEW = View((-0.6, 0.0), 3.4, (480, 320))  # as mandelbench.py's CENTE
 # smaller: they add little to a run
 HIDDEN_VIEWS = [View((-0.5, 0.6), 1.2, (120, 80)), View((-1.3, 0.05), 0.4, (120, 80)), View((0.3, -0.5), 0.6, (120, 80))]
 CHECK_VIEWS = [BENCHMARK_VIEW, *HIDDEN_VIEWS]
+# The pictures a version races on: the benchmark's, and a harder one, where the easy trick (the cardioid test) gains
+# nothing, and two honest float32 loops still give the same picture
+MINI_BROT_VIEW = View((-0.1565, 1.0355), 0.03, (480, 320))  # the mini-brot at the top of the set, of period 4
+PICTURES = {"whole set": BENCHMARK_VIEW, "mini-brot": MINI_BROT_VIEW}
+
+
+def check_views(picture: View) -> list[View]:
+    """The views a version is checked on: the picture it races on, then the hidden ones"""
+    return [picture, *HIDDEN_VIEWS]
 
 
 @dataclass
@@ -73,7 +82,7 @@ class Check:
     differs: np.ndarray  # a mask: the pixels whose count differs
     off_by_more: int  # how many differ by more than the tolerance allows (all of them, beyond its share)
     tolerance: Tolerance
-    view: int  # in CHECK_VIEWS
+    view: int  # in its run's views (check_views): 0 is the picture it races on
 
     @property
     def share(self) -> float:
@@ -85,8 +94,8 @@ class Check:
 
 
 def check(counts: np.ndarray, official: np.ndarray, tolerance: Tolerance, view: int) -> Check:
-    """A version's counts against the official ones, on a view of CHECK_VIEWS. A count left at -1 (a pixel never
-    computed) differs."""
+    """A version's counts against the official ones, on a view of its run (view: its index). A count left at -1 (a
+    pixel never computed) differs."""
     gap = np.abs(counts.astype(np.int64) - official)
     off_by_more = 0 if tolerance.by is None else int(np.count_nonzero(gap > tolerance.by))
     return Check(gap > 0, off_by_more, tolerance, view)
@@ -188,7 +197,7 @@ class Outcome:
     best: float | None = None  # the visitor's best time for the benchmark's picture, in seconds
     runs: int = 0  # the runs that timed it
     official_best: float | None = None  # GLSL: the official shader's, timed in the same run
-    checks: list[Check] = field(default_factory=list)  # one per view checked, in CHECK_VIEWS' order
+    checks: list[Check] = field(default_factory=list)  # one per view checked, in its run's order
     failure: Failure | None = None
     done: bool = False
 
@@ -228,21 +237,24 @@ class PythonRun:
     Each run executes the code again, in a new module, and its time counts that too: nothing computed in a run is left
     for the next one."""
 
-    def __init__(self, code: str, official_counts: Callable[[View], np.ndarray], max_iter: int) -> None:
-        self.official_counts, self.max_iter = official_counts, max_iter
+    def __init__(self, code: str, official_counts: Callable[[View], np.ndarray], max_iter: int,
+                 picture: View = BENCHMARK_VIEW, checked: bool = True) -> None:
+        """picture: the one it races on. checked: False times it only (an official version, on a new picture)"""
+        self.official_counts, self.max_iter, self.picture_view = official_counts, max_iter, picture
+        self.views = check_views(picture)
         self.outcome = Outcome()
-        self.view = BENCHMARK_VIEW  # the view of the current run
-        self.iterations, self.last_abs_z = self.new_arrays(BENCHMARK_VIEW)  # what the current run fills
+        self.view = picture  # the view of the current run
+        self.iterations, self.last_abs_z = self.new_arrays(picture)  # what the current run fills
         self.progress = 0.0  # of the current run, from 0 to 1
         self.pass_seconds = 0.0  # the computing time of the current run, so far
         self.timing_seconds = 0.0  # the computing time of the timed runs, so far
-        self.views_left = list(CHECK_VIEWS)  # the views still to check, the current one first
+        self.views_left = list(self.views) if checked else []  # the views still to check, the current one first
         self.run: Iterator[float] | None = None
         self.picture: tuple[np.ndarray, np.ndarray] | None = None  # the benchmark's picture, once computed
         self.code: Any = None
         try:
             self.code = compile(code, YOUR_CODE, "exec")
-            strategy = self.my_strategy(BENCHMARK_VIEW)
+            strategy = self.my_strategy(picture)
             if not callable(strategy):
                 self.stop(Failure("No my_strategy()", "Your code must define my_strategy(iterations, last_abs_z, "
                                                       "max_iter)."))
@@ -283,7 +295,7 @@ class PythonRun:
             start = time.perf_counter()
             try:
                 if self.run is None:
-                    self.start_pass(self.views_left[0] if self.views_left else BENCHMARK_VIEW)
+                    self.start_pass(self.views_left[0] if self.views_left else self.picture_view)
                 assert self.run is not None
                 start = time.perf_counter()
                 progress = next(self.run, None)
@@ -317,11 +329,11 @@ class PythonRun:
         self.run = None
         if self.views_left:
             view = self.views_left.pop(0)
-            if view is BENCHMARK_VIEW:
+            if view is self.picture_view:
                 self.picture = (self.iterations, self.last_abs_z)
                 self.time_pass()
             self.outcome.checks.append(check(self.iterations, self.official_counts(view), TOLERANCES[PYTHON],
-                                             CHECK_VIEWS.index(view)))
+                                             self.views.index(view)))
             if not self.outcome.checks[-1].passed:
                 self.stop()
             return
@@ -358,13 +370,14 @@ class ShaderRun:
     failed check skips the other views, its time still taken. One step at each frame."""
 
     def __init__(self, gpu: Any, code: str, picture_framebuffer: Any, max_iter: int, on_phone: bool,
-                 official_counts: Callable[[View], np.ndarray]) -> None:
+                 official_counts: Callable[[View], np.ndarray], picture: View = BENCHMARK_VIEW) -> None:
         self.gpu, self.framebuffer, self.official_counts = gpu, picture_framebuffer, official_counts
+        self.views = check_views(picture)
         self.max_iter = min(max_iter, PHONE_MAX_ITER) if on_phone else max_iter
         self.picture_max_seconds = GLSL_PICTURE_MAX_SECONDS[1 if on_phone else 0]
         self.outcome = Outcome()
         self.shaders: Any = None
-        self.counts: dict[int, np.ndarray] = {}  # by view, in CHECK_VIEWS: its counts, read back
+        self.counts: dict[int, np.ndarray] = {}  # by view, in self.views: its counts, read back
         self.progress = 0.0
         self.steps = self.all_steps()
         try:
@@ -388,11 +401,11 @@ class ShaderRun:
             self.stop(Failure("The GPU stopped", "The browser took the GPU back: reload the page. Your code is saved."))
 
     def all_steps(self) -> Iterator[None]:
-        views = [*range(1, len(CHECK_VIEWS)), 0]  # the hidden views first, the benchmark's picture last
+        views = [*range(1, len(self.views)), 0]  # the hidden views first, the picture last
         rounds = len(views) + 1  # for the progress: the checks, then the timing
         # A few pixels first, untimed: a driver may compile the shader at its first draw, which the probe of the first
         # view must not count
-        self.gpu.counts(self.shaders, *CHECK_VIEWS[1].grid(), self.max_iter, *WARM_UP_PIXELS)
+        self.gpu.counts(self.shaders, *self.views[1].grid(), self.max_iter, *WARM_UP_PIXELS)
         yield
         for k, i in enumerate(views):
             self.progress = k / rounds
@@ -412,23 +425,23 @@ class ShaderRun:
 
     def check_view(self, i: int) -> bool:
         """A view's counts, read back and checked. False: the shader is too slow to go on"""
-        view = CHECK_VIEWS[i]
+        view = self.views[i]
         start = time.perf_counter()
         self.counts[i] = self.gpu.counts(self.shaders, *view.grid(), self.max_iter, *view.pixels)
         seconds = time.perf_counter() - start
-        bench_pixels = BENCHMARK_VIEW.pixels[0] * BENCHMARK_VIEW.pixels[1]
-        whole = seconds * bench_pixels / (view.pixels[0] * view.pixels[1])  # the benchmark's picture, about
+        picture_pixels = self.views[0].pixels[0] * self.views[0].pixels[1]
+        whole = seconds * picture_pixels / (view.pixels[0] * view.pixels[1])  # the whole picture, about
         if whole > self.picture_max_seconds:
             self.stop(Failure("Too slow to time here", f"Your shader would take about {whole:.1f} s per picture on "
                               "this GPU: the page does not time it, to keep the GPU alive. Your code is saved."))
             return False
-        self.outcome.checks = [check(self.counts[j], self.official_counts(CHECK_VIEWS[j]), TOLERANCES[GLSL], j)
+        self.outcome.checks = [check(self.counts[j], self.official_counts(self.views[j]), TOLERANCES[GLSL], j)
                                for j in sorted(self.counts)]  # in the views' order
         return True
 
     def time_both(self, count: bool) -> None:
         """The official shader, then the visitor's, each timed as the benchmark times the GPU"""
-        left, top, pixel_size = BENCHMARK_VIEW.grid()
+        left, top, pixel_size = self.views[0].grid()
         official = self.gpu.draw_timed(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS)
         yours = self.gpu.draw_timed(left, top, pixel_size, self.max_iter, GLSL_TIMING_SECONDS, self.shaders,
                                     self.framebuffer)
@@ -441,13 +454,12 @@ class ShaderRun:
 
 def official_glsl_counts(gpu: Any, max_iter: int) -> Callable[[View], np.ndarray]:
     """The official shader's counts on each view, computed once"""
-    found: dict[int, np.ndarray] = {}
+    found: dict[View, np.ndarray] = {}
 
     def counts(view: View) -> np.ndarray:
-        i = CHECK_VIEWS.index(view)
-        if i not in found:
-            found[i] = gpu.counts(gpu.official, *view.grid(), max_iter, *view.pixels)
-        return found[i]
+        if view not in found:
+            found[view] = gpu.counts(gpu.official, *view.grid(), max_iter, *view.pixels)
+        return found[view]
     return counts
 
 
@@ -477,16 +489,21 @@ def save_code(track: str, code: str) -> None:
     save_pref(f"your_turn_code_{track}", json.dumps(code))  # one line: an ini file holds one line per value
 
 
-def load_best(track: str) -> Best | None:
-    text = load_pref(f"your_turn_best_{track}")
+def best_key(track: str, picture: str) -> str:
+    """The whole set keeps the key it had before the pictures"""
+    return f"your_turn_best_{track}" if picture == "whole set" else f"your_turn_best_{track}_{picture}"
+
+
+def load_best(track: str, picture: str) -> Best | None:
+    text = load_pref(best_key(track, picture))
     try:
         return Best(**json.loads(text)) if text else None
     except (ValueError, TypeError):
         return None
 
 
-def save_best(track: str, best: Best) -> None:
-    save_pref(f"your_turn_best_{track}", json.dumps(best.__dict__))
+def save_best(track: str, picture: str, best: Best) -> None:
+    save_pref(best_key(track, picture), json.dumps(best.__dict__))
 
 
 def now_text() -> str:
@@ -514,13 +531,18 @@ def post_url(track: str, title: str, text: str) -> tuple[str, bool]:
     return f"{NEW_DISCUSSION_URLS[track]}&title={urllib.parse.quote(title)}&body={urllib.parse.quote(asked)}", False
 
 
+PICTURE_LINES = {"whole set": "the whole set (the benchmark's picture)",
+                 "mini-brot": "the mini-brot (hard), -0.1565 + 1.0355i, width 0.03"}  # in a post
+
+
 def post_text(track: str, started_from: str, score: str, check: str, device: str, with_ai: bool | None,
-              code: str) -> str:
+              code: str, picture: str = "whole set") -> str:
     """The result, as markdown: the score and the check (as the verdict words them), the device, the use of AI (None:
     not answered yet), then the code"""
     language = "python" if track == PYTHON else "glsl"
     ai = "yes" if with_ai else "no" if with_ai is not None else "(yes or no: answer below)"
     return (f"**{TRACK_TITLES[track]}**, from {started_from}\n"
+            f"- Picture: {PICTURE_LINES[picture]}\n"
             f"- Score: {score}, on this device\n"
             f"- Check: {check}\n"
             f"- Device: {device}\n"
@@ -537,9 +559,10 @@ SCRIPTS = {PYTHON: "mandelbench_challenge.py", GLSL: "mandelbench_challenge_gpu.
 SCRIPT_START, SCRIPT_END = "# ---- Your code: from here", "# ---- Your code: to here"  # in each script, alone on lines
 
 
-def script_with_code(track: str, code: str) -> str:
-    """A track's script, the visitor's code between its marks"""
+def script_with_code(track: str, code: str, picture: str = "whole set") -> str:
+    """A track's script, the visitor's code between its marks, racing on a picture"""
     text = (HERE / SCRIPTS[track]).read_text(encoding="utf-8")
+    text = text.replace('PICTURE = "whole set"', f'PICTURE = "{picture}"', 1)
     code = without_ai_note(code)
     head, rest = text.split(SCRIPT_START + "\n", 1)
     _, tail = rest.split(SCRIPT_END + "\n", 1)

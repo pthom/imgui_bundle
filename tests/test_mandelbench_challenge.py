@@ -1,5 +1,6 @@
 """mandelbench's "Your turn" (bench_challenge.py): the check of a visitor's Python, and the two scripts kept equal to the
 page (their official code, their views, their shader). No GUI, no GPU."""
+import ast
 import re
 import sys
 from pathlib import Path
@@ -27,7 +28,7 @@ NOQA = re.compile(r"  # noqa: [A-Z0-9, ]+$", re.M)
 
 
 def official_counts(view: bench_challenge.View) -> np.ndarray:
-    run = bench_challenge.PythonRun(NUMPY_CODE, lambda _: np.zeros(0), 256)
+    run = bench_challenge.PythonRun(NUMPY_CODE, lambda _: np.zeros(0), 256, view)
     run.start_pass(view)
     assert run.run is not None
     for _ in run.run:
@@ -35,8 +36,8 @@ def official_counts(view: bench_challenge.View) -> np.ndarray:
     return np.asarray(run.iterations)
 
 
-def run_to_end(code: str) -> bench_challenge.Outcome:
-    run = bench_challenge.PythonRun(code, official_counts, 256)
+def run_to_end(code: str, picture: bench_challenge.View = bench_challenge.BENCHMARK_VIEW) -> bench_challenge.Outcome:
+    run = bench_challenge.PythonRun(code, official_counts, 256, picture)
     while not run.outcome.done:
         run.advance(0.05)
     return run.outcome
@@ -91,8 +92,12 @@ def test_the_python_script_holds_the_page_code() -> None:
     for code in (NUMPY_CODE, PLAIN_CODE):
         body = code.split('    """Each pixel: the iteration where it escaped (max_iter: never), and |z| then"""\n')[1]
         assert body in script
-    views = [(view.center, view.width, view.pixels) for view in bench_challenge.CHECK_VIEWS]
-    assert f"VIEWS = {views}"[:40] in script.replace("\n", "")
+    constants = {node.targets[0].id: ast.literal_eval(node.value) for node in ast.parse(script).body
+                 if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                 and node.targets[0].id in ("PICTURES", "HIDDEN_VIEWS")}
+    assert constants["PICTURES"] == {name: (view.center, view.width, view.pixels)
+                                     for name, view in bench_challenge.PICTURES.items()}
+    assert constants["HIDDEN_VIEWS"] == [(view.center, view.width, view.pixels) for view in bench_challenge.HIDDEN_VIEWS]
     assert script.count("TOLERANCE = (0.001, 1)") == 1
 
 
@@ -119,3 +124,15 @@ def test_the_ai_note_tops_every_starting_code() -> None:
     assert bench_challenge.glsl_starting_code(bench_shader.ESCAPE_FUNCTION).startswith(bench_challenge.ai_note("//"))
     filled = bench_challenge.script_with_code(bench_challenge.PYTHON, NUMPY_CODE)
     assert filled.count(bench_challenge.AI_NOTE[0]) == 1  # once, at the top of the file
+
+
+def test_the_mini_brot_races_too() -> None:
+    """The hard picture: the official code passes there, and a wrong radius fails"""
+    assert run_to_end(NUMPY_CODE, bench_challenge.MINI_BROT_VIEW).verified
+    wrong = run_to_end(NUMPY_CODE.replace("abs_z > ESCAPE_RADIUS", "abs_z > 2"), bench_challenge.MINI_BROT_VIEW)
+    assert wrong.failed_check is not None and wrong.failed_check.view == 0
+
+
+def test_a_script_races_on_a_picture() -> None:
+    text = bench_challenge.script_with_code(bench_challenge.PYTHON, NUMPY_CODE, "mini-brot")
+    assert 'PICTURE = "mini-brot"' in text
