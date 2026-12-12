@@ -194,3 +194,29 @@ def test_progress_of_any_kind(change: str, verified: str) -> None:
 def test_exit_is_an_error_at_its_line() -> None:
     failure = run_to_end(NUMPY_CODE.replace("        z = z * z + c\n", "        exit()\n")).failure
     assert failure is not None and failure.title == "Your code stopped on an error" and failure.line == 23
+
+
+def run_kept(code: str) -> bench_challenge.PythonRun:
+    run = bench_challenge.PythonRun(code, official_counts, 256)
+    while not run.outcome.done:
+        run.advance(0.05)
+    return run
+
+
+def test_prints_of_the_first_pass_only() -> None:
+    """A print per iteration: 256 lines from the first pass (the others run and are dropped), the run verified"""
+    run = run_kept(NUMPY_CODE.replace("        yield n / max_iter\n", "        print(n)\n        yield n / max_iter\n"))
+    assert run.outcome.verified and run.output.printed() == 256 and run.output.lines[:2] == ["1", "2"]
+
+
+def test_a_flood_of_prints_is_cut() -> None:
+    run = run_kept(NUMPY_CODE.replace("        yield n / max_iter\n",
+                                      "        for k in range(3):\n            print(n, k)\n        yield n / max_iter\n"))
+    assert len(run.output.lines) == bench_challenge.OUTPUT_MAX_LINES and run.output.printed() == 768
+    assert "568 more lines not shown" in run.output.text()
+
+
+def test_a_slow_stop_names_the_prints() -> None:
+    slow = PLAIN_CODE.replace("n += 1", "n += 1\n                print(n)\n                sum(range(3000))")
+    failure = run_kept(slow).outcome.failure
+    assert failure is not None and failure.kind == bench_challenge.TOO_SLOW and "printing is slow" in failure.text

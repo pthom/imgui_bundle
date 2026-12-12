@@ -8,6 +8,7 @@ official ones are: the best of a few runs.
 No GUI here: mandelbench.py shows the runs, and calls advance() at each frame. Also here: what the page keeps of the
 visitor's work (the code, the best result), the post's text, and the two scripts filled with the visitor's code.
 """
+import contextlib
 import inspect
 import json
 import re
@@ -256,6 +257,46 @@ class Outcome:
 
 
 ERROR, TOO_SLOW, GPU_LOST = "error", "too slow", "GPU lost"  # the kinds of a Failure
+OUTPUT_MAX_LINES = 200  # what the visitor's code prints: its first lines kept, for the page to show
+
+
+class Output:
+    """What the visitor's code printed, as a stream that print() writes into: its first OUTPUT_MAX_LINES lines, and
+    how many in all"""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.count = 0  # the lines printed, kept or not
+        self.partial = ""  # the last line, not ended yet
+
+    def write(self, text: str) -> int:
+        *ended, self.partial = (self.partial + text).split("\n")
+        for line in ended:
+            self.count += 1
+            if len(self.lines) < OUTPUT_MAX_LINES:
+                self.lines.append(line)
+        return len(text)
+
+    def flush(self) -> None:
+        pass
+
+    def text(self) -> str:
+        """The lines kept, then how many more were printed"""
+        lines = [*self.lines, *([self.partial] if self.partial and len(self.lines) < OUTPUT_MAX_LINES else [])]
+        more = self.printed() - len(lines)
+        cut = f"\n... {more} more lines not shown: the first {OUTPUT_MAX_LINES} only" if more > 0 else ""
+        return "\n".join(lines) + cut
+
+    def printed(self) -> int:
+        return self.count + (1 if self.partial else 0)
+
+
+class Discard(Output):
+    """The other passes' prints: they run, as they cost time, and go nowhere"""
+
+    def write(self, text: str) -> int:
+        return len(text)
+
 RUN_ENDED = object()  # what next() gives at the end of the visitor's generator: a bare yield gives None
 # The visitor's code: any error, at its line, and exit() too (SystemExit): the page goes on
 YOUR_ERRORS = (Exception, SystemExit)
@@ -301,6 +342,8 @@ class PythonRun:
         self.run: Iterator[float] | None = None
         self.picture: tuple[np.ndarray, np.ndarray] | None = None  # the benchmark's picture, once computed
         self.code: Any = None
+        # What the code prints in its first pass, the check of the picture (the other passes' prints are dropped)
+        self.output = Output()
         try:
             self.code = compile(code, YOUR_CODE, "exec")
             strategy = self.my_strategy(picture)
@@ -342,12 +385,14 @@ class PythonRun:
         slice_end = time.perf_counter() + seconds
         while not self.outcome.done and time.perf_counter() < slice_end:
             start = time.perf_counter()
+            first_pass = not self.outcome.checks and not self.outcome.runs
             try:
-                if self.run is None:
-                    self.start_pass(self.views_left[0] if self.views_left else self.picture_view)
-                assert self.run is not None
-                start = time.perf_counter()
-                progress: Any = next(self.run, RUN_ENDED)
+                with contextlib.redirect_stdout(self.output if first_pass else Discard()):
+                    if self.run is None:
+                        self.start_pass(self.views_left[0] if self.views_left else self.picture_view)
+                    assert self.run is not None
+                    start = time.perf_counter()
+                    progress: Any = next(self.run, RUN_ENDED)
             except YOUR_ERRORS as error:
                 self.stop(Failure("Your code stopped on an error", error_text(error), your_line(error)))
                 return
@@ -374,6 +419,8 @@ class PythonRun:
             text = f"One step between two yields took {step:.1f} s: {estimate}, and freeze the page meanwhile."
         else:
             text = f"At this pace, {estimate}, and the page would stutter meanwhile."
+        if self.output.printed():
+            text += f" It printed {self.output.printed()} lines so far: printing is slow."
         self.stop(Failure("Stopped: too slow", f"{text} Your code is saved.", kind=TOO_SLOW))
 
     def end_pass(self) -> None:

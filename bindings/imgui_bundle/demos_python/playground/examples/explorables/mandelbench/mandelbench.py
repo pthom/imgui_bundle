@@ -4018,6 +4018,8 @@ ROW_STOPS = {bench_challenge.ERROR: "Did not run", bench_challenge.TOO_SLOW: "St
 PICTURE_NAMES = {bench_challenge.WHOLE_SET: "the whole set", bench_challenge.MINI_BROT: "the mini-brot"}
 TILE_LABELS = {bench_challenge.WHOLE_SET: "The whole set", bench_challenge.MINI_BROT: "A mini-brot"}
 TILE_EM = (3.6, 2.4)  # a picture's tile: its thumbnail, in em (a phone: two thirds)
+OUTPUT_LINES = 6  # the Output panel: the lines in view, in the code's font at OUTPUT_FONT of its size
+OUTPUT_FONT = 0.85
 PENDING_ALPHA = 0.45  # an official row on the mini-brot, not timed yet: its picture, this faint
 OWN_WORDS = "Please write the explanation in your own words: we want to read you, not an AI."  # above Post's button
 # The verdict's marks
@@ -4080,6 +4082,9 @@ class YourTurn:
     tutor_message: str = ""  # the last one copied for an AI tutor
     tutor_copied_at: float = -1e9  # when
     tutor_shown: bool = False  # "See what it says": it shows under its button
+    output_open: bool = True  # the Output panel: unfolded
+    output_copied_at: float = -1e9  # when its copy button was last pressed
+    output_shown: Any = None  # the output it showed last: a new one scrolls it to its top (or end)
     # Per card: the height of what follows its scrolling text, at the last frame (the text takes the rest)
     footer_heights: dict[str, float] = field(default_factory=dict)
 
@@ -4759,12 +4764,21 @@ def verdict(track: Track, wide: bool, width: float) -> None:
         runs = f"Best of {outcome.runs} run{'s' if outcome.runs > 1 else ''}"
         compile_note = ", compile time excluded" if track.name == bench_challenge.GLSL_TRACK else ""
         if not wide:  # a phone: short, Post in the run bar
-            verdict_small(f"Same counts on all {len(bench_challenge.CHECK_VIEWS)} views. {runs}.")
+            verdict_small(f"Same counts on all {len(bench_challenge.CHECK_VIEWS)} views. {runs}.{prints_note(track)}")
             return
-        verdict_small(f"On this device. {check_sentence(track, outcome)} {runs}{compile_note}.")
+        verdict_small(f"On this device. {check_sentence(track, outcome)} {runs}{compile_note}.{prints_note(track)}")
         if accent_button("Post my result"):
             YOUR_TURN.with_ai = None
             open_your_turn_card("post")
+
+
+def prints_note(track: Track) -> str:
+    """After a verdict's time, when the code printed: the prints count in it"""
+    count = printed_lines(track)
+    if not count:
+        return ""
+    return (f" Your code printed {count_text(count)} lines at each pass: prints count in the time. Remove them for your "
+            "best time.")
 
 
 def best_line(track: Track) -> None:
@@ -4941,20 +4955,82 @@ def run_bar(track: Track, wide: bool) -> None:
             ImVec2(top_left.x + run.progress * (bottom_right.x - top_left.x), bottom_right.y),
             imgui.get_color_u32(ImVec4(1, 1, 1, 0.7)))
     imgui.end_disabled()
-    imgui.same_line()
-    imgui.align_text_to_frame_padding()
-    push_font_at(None, em_size(0.85))
-    if waits_for:
-        dimmed_text(waits_for)
-    elif not wide and run is not None and run.outcome.verified and track.ran_picture == track.race_picture:
+    can_post = not wide and run is not None and run.outcome.verified and track.ran_picture == track.race_picture
+    note = waits_for or (("Saved in this browser" if IN_BROWSER else "Saved in the app's settings") if wide else "")
+    if note:
+        imgui.same_line()
+        imgui.align_text_to_frame_padding()
+        push_font_at(None, em_size(0.85))
+        dimmed_text(note)
         imgui.pop_font()
+    elif can_post:
+        imgui.same_line()
         if imgui.button("Post", ImVec2(0, height)):
             YOUR_TURN.with_ai = None
             open_your_turn_card("post")
-        push_font_at(None, em_size(0.85))
-    elif wide:
-        dimmed_text("Saved in this browser" if IN_BROWSER else "Saved in the app's settings")
+
+
+def printed_lines(track: Track) -> int:
+    """How many lines the visitor's Python printed in the first check of its last run (0: none, or the GLSL track)"""
+    run = track.run
+    return run.output.printed() if isinstance(run, bench_challenge.PythonRun) else 0
+
+
+def output_panel_height(track: Track, folded: bool) -> float:
+    """The room that output_panel() takes"""
+    if not printed_lines(track):
+        return 0.0
+    header = imgui.get_frame_height() + imgui.get_style().item_spacing.y
+    if folded or not YOUR_TURN.output_open:
+        return header
+    return header + output_body_height() + imgui.get_style().item_spacing.y
+
+
+def output_body_height() -> float:
+    code_font = rich_md.get_code_font()
+    return OUTPUT_LINES * code_font.size * OUTPUT_FONT * 1.25 + 2 * imgui.get_style().window_padding.y
+
+
+def output_panel(track: Track, folded: bool = False) -> None:
+    """What the visitor's print() wrote in the first check of the last run, under Run: its fold, how many lines, a copy
+    button, then the lines (their own scroll; the last ones in view after an error). Nothing when nothing printed.
+    folded: closed whatever the visitor chose (the full screen, while the keyboard shows)."""
+    count = printed_lines(track)
+    if not count:
+        return
+    run = track.run
+    assert isinstance(run, bench_challenge.PythonRun)
+    is_open = YOUR_TURN.output_open and not folded
+    arrow = icons_fontawesome_6.ICON_FA_CHEVRON_DOWN if is_open else icons_fontawesome_6.ICON_FA_CHEVRON_RIGHT
+    shown = min(count, bench_challenge.OUTPUT_MAX_LINES)
+    lines = f"{count_text(count)} lines" if shown == count else f"{shown} of {count_text(count)} lines"
+    imgui.push_style_color(imgui.Col_.button, ImVec4(0, 0, 0, 0))
+    if imgui.button(f"{arrow}  Output · {lines}, the first check###output", ImVec2(0, imgui.get_frame_height())):
+        YOUR_TURN.output_open = not YOUR_TURN.output_open
+    imgui.pop_style_color()
+    imgui.same_line()
+    if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_COPY}##copy the output"):
+        imgui.set_clipboard_text(run.output.text())
+        YOUR_TURN.output_copied_at = imgui.get_time()
+    imgui.set_item_tooltip("Copy the output")
+    if imgui.get_time() - YOUR_TURN.output_copied_at < NOTE_SECONDS:
+        imgui.same_line()
+        imgui.text_disabled("Copied")
+    if not is_open:
+        return
+    code_font = rich_md.get_code_font()
+    imgui.push_style_color(imgui.Col_.child_bg, imgui.get_style_color_vec4(imgui.Col_.frame_bg))
+    imgui.begin_child("output", ImVec2(0, output_body_height()), imgui.ChildFlags_.always_use_window_padding,
+                      imgui.WindowFlags_.horizontal_scrollbar)
+    imgui.pop_style_color()
+    imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
+    imgui.text_unformatted(run.output.text())
     imgui.pop_font()
+    if YOUR_TURN.output_shown is not run.output:  # a new run's output: its top, or its last lines after an error
+        YOUR_TURN.output_shown = run.output
+        failure = run.outcome.failure
+        imgui.set_scroll_y(imgui.get_scroll_max_y() if failure is not None else 0.0)
+    imgui.end_child()
 
 
 # ---- The view
@@ -4994,8 +5070,10 @@ def your_turn(wide: bool) -> None:
         imgui.begin_child("your editor", ImVec2(editor_width, room.y))
         editor_bar(track, wide)
         style = imgui.get_style()
-        code_editor(track, imgui.get_content_region_avail().y - thumb_height() - style.item_spacing.y)
+        code_editor(track, imgui.get_content_region_avail().y - thumb_height() - style.item_spacing.y
+                    - output_panel_height(track, folded=False))
         run_bar(track, wide)
+        output_panel(track)
         imgui.end_child()
         imgui.same_line(0, em_size(1))
         with scrolling_area_keeping_its_width("your results", ImVec2(0, room.y)):
@@ -5024,6 +5102,7 @@ def your_turn(wide: bool) -> None:
             rest = place_height - imgui.get_cursor_pos_y() - thumb_height() - 2 * imgui.get_style().item_spacing.y
             code_editor(track, max(rest, EDITOR_LINES_ON_PHONE * lines_height))
             run_bar(track, wide)
+            output_panel(track)
             imgui.spacing()
             best_line(track)
             reading_links(track)
