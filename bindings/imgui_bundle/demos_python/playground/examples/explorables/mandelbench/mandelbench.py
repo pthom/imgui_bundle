@@ -96,6 +96,9 @@ One Python program runs the page. The other files are what it hands the loop to.
 * [[bench_webgl.py]]: Runs the shader with WebGL.
 * [[bench_opengl.py]]: Runs the shader with OpenGL.
 * [[bench_runs.py]]: The shared runs: sending yours, listing the others.
+* [[bench_challenge.py]]: Your turn: runs your version, checks its picture, and times it.
+* [[mandelbench_challenge.py]]: Your turn, as a script: your Python on your machine.
+* [[mandelbench_challenge_gpu.py]]: Your turn, as a script: your shader on your machine.
 """
 
 r"""::md About
@@ -199,6 +202,8 @@ The [guided tour](https://codeballads.studio/mandeltour/) does that, down to 10^
 
 # ruff: noqa: E402  # the story comes first
 import ctypes
+import functools
+import inspect
 import math
 import os
 import platform
@@ -209,6 +214,8 @@ import sys
 import sysconfig
 import tempfile
 import time
+import urllib.parse
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -219,8 +226,9 @@ from urllib.parse import parse_qsl, urlencode
 
 import numpy as np
 from imgui_bundle import (ImVec2, ImVec4, em_size, hello_imgui, icons_fontawesome_6, imgui, imgui_color_text_edit,
-                          imgui_ctx, imgui_kit, immapp, immvision, implot, rich_md)
+                          imgui_ctx, imgui_kit, imgui_touch, immapp, immvision, implot, rich_md)
 
+import bench_challenge
 import bench_runs
 
 WIDTH, HEIGHT = 480, 320  # the picture that every strategy computes, in pixels
@@ -927,7 +935,7 @@ if IN_BROWSER:
     JS_LOOP = Function.new((HERE / "bench_loop.js").read_text() + "\nreturn mandelbrot;")()
     JS_ITERATIONS, JS_LAST_ABS_Z = Int32Array.new(WIDTH * HEIGHT), Float32Array.new(WIDTH * HEIGHT)
 
-from bench_shader import FRAGMENT_SHADER  # noqa: E402
+from bench_shader import ESCAPE_FUNCTION, FRAGMENT_SHADER  # noqa: E402
 
 GPU: Any = None  # the GPU strategy's shader and its texture. Made at the first frame: see make_gpu()
 GPU_ERROR = ""  # why this machine has no GPU strategy ("": it has one)
@@ -1284,8 +1292,9 @@ SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py",
 
 # The page's places, with their icons: the bar at the bottom of a narrow window switches them, or the rail of a wide one
 PLACES = [("Benchmark", icons_fontawesome_6.ICON_FA_CHART_SIMPLE), ("Compare", icons_fontawesome_6.ICON_FA_CHART_LINE),
-          ("Code", icons_fontawesome_6.ICON_FA_CODE), ("About", icons_fontawesome_6.ICON_FA_CIRCLE_INFO)]
-BENCHMARK_PLACE, COMPARE_PLACE, CODE_PLACE, ABOUT_PLACE = range(len(PLACES))
+          ("Your turn", icons_fontawesome_6.ICON_FA_FLAG_CHECKERED), ("Code", icons_fontawesome_6.ICON_FA_CODE),
+          ("About", icons_fontawesome_6.ICON_FA_CIRCLE_INFO)]
+BENCHMARK_PLACE, COMPARE_PLACE, YOUR_TURN_PLACE, CODE_PLACE, ABOUT_PLACE = range(len(PLACES))
 
 
 @dataclass
@@ -1335,7 +1344,8 @@ NAV = Navigation()
 # In an address, a strategy's page (?page=numpy), by its section, and a view (?view=compare), by its place
 PAGE_NAMES = {"Python": "python", "NumPy": "numpy", "JavaScript": "javascript", "Cpp": "cpp", "Web Workers": "threads",
               "Threads": "threads", "Max": "tuned", "GPU": "gpu"}
-VIEW_NAMES = {BENCHMARK_PLACE: "benchmark", COMPARE_PLACE: "compare", CODE_PLACE: "code", ABOUT_PLACE: "about"}
+VIEW_NAMES = {BENCHMARK_PLACE: "benchmark", COMPARE_PLACE: "compare", YOUR_TURN_PLACE: "your_turn", CODE_PLACE: "code",
+              ABOUT_PLACE: "about"}
 
 
 def place_named(name: str) -> tuple[int, int | None] | None:
@@ -1402,6 +1412,7 @@ def follow_browser_history() -> None:
         if NAV.card_in_history:  # Back, while a card was open: it closes, and the page stays
             NAV.card_in_history = False
             close_short_note(from_history=True)
+            close_your_turn_card(from_history=True)
             OPENING = None  # a card on its way to its strategy's page stops there
             return
         place, strategy = str(event.state or f"{BENCHMARK_PLACE} None").split()[:2]  # a card's entry: its place
@@ -2424,7 +2435,8 @@ CODE = CodeView()
 FILE_GROUPS = [("The page", ["mandelbench.py"]), ("The C++", ["bench_kernel.cpp", "build_wasm.sh"]),
                ("In a browser", ["bench_loop.js", "bench_web_workers.py", "bench_worker.js"]),
                ("The GPU", ["bench_shader.py", "bench_webgl.py", "bench_opengl.py"]),
-               ("The shared runs", ["bench_runs.py"])]
+               ("The shared runs", ["bench_runs.py"]),
+               ("Your turn", ["bench_challenge.py", "mandelbench_challenge.py", "mandelbench_challenge_gpu.py"])]
 TEXT_BLOCK_START = re.compile(r'^r"""::md (.+)$')  # a ::md text, as this file writes it
 COMMENT_MARKS = {".py": "#", ".sh": "#", ".cpp": "//", ".js": "//"}
 FILES_MENU_MAX_PX = 430.0  # the file dropdown, open on a phone: it scrolls past this height
@@ -3594,6 +3606,9 @@ def strategy_header(i: int) -> None:
     if result.best and not lack:
         dimmed_text(f"the picture in {seconds_text(result.best)}")
     imgui.pop_text_wrap_pos()
+    if strategy.section in START_NAMES and not lack:  # the strategies of Your turn
+        imgui.spacing()
+        try_to_beat_button(i)
     imgui.end_group()
 
 
@@ -3885,6 +3900,1075 @@ def strategy_reading(i: int, wide: bool) -> None:
         imgui.end_child()
 
 
+# ======================================================================================================================
+#    Your turn: "Can you make it faster?". The visitor edits the page's Python (plain or NumPy) or its shader's
+#    escape(), and races it against the official version, on this device. bench_challenge.py runs and checks it
+# ======================================================================================================================
+r"""::md Your turn, the intro
+**About this benchmark**\
+The code here is reasonably fast, but its aim is educational, not to be the fastest possible.
+
+*The Mandelbrot set is a research field in itself*\
+Many developers and researchers have written very fast code for it. This page doesn't intend to compete with them.
+
+*A peek at the technological ladder*\
+Each strategy solves the same problem with a different technology, and shows what it gains.
+
+**There is room for improvement**\
+Simple optimizations are possible in the current implementations. You may also look for cleverer ones.
+
+**Try your own code**
+
+*Give it a go here*\
+Edit the code, and see how it compares with the official benchmark's code, on this device.
+Your version must compute the same picture: this will be checked.
+
+*Or work in your own setup*\
+"Download as a script" gives a single Python file, ready for you to begin coding. Edit it in your editor, run it,
+profile it (using cProfile for example). It checks your picture, and compares your time with the official versions on
+your machine.
+
+**Reading**\
+Each track has a few links to get you started, and to learn how code gets faster.
+
+**Improve your own coding-fu**\
+Consider this a [kata](http://codekata.com/kata/codekata-intro/), a way for you to improve your technical mastery.
+As such, we encourage you to try and find the speed-ups yourself, without using AI, especially if you are a beginner.
+
+**About the use of AI**\
+The use of AI is possible, however, we encourage you to make sure you fully understand each strategy it used, and ask
+it for links and info on those techniques.
+
+**Interact and discuss**\
+You may post your code and results in a dedicated GitHub discussion.
+
+*The path is more interesting than the destination*\
+When posting, tell us which paths you explored, including the dead ends when they are interesting.
+
+If you used AI, tell us how you worked with it.
+
+And please write your explanation yourself: we want to read your words, not an AI's.
+"""
+
+r"""::md Your turn, Python reading
+* [Python Speed: Performance Tips](https://wiki.python.org/python/performance/PythonSpeed/PerformanceTips.html)
+  (Python Wiki): what costs time in the interpreter.
+* [From Python to Numpy, "Temporal vectorization"](https://www.labri.fr/perso/nrougier/from-python-to-numpy/#temporal-vectorization)
+  (Nicolas Rougier): the Mandelbrot set in NumPy, step by step.
+* [The Python Profilers](https://docs.python.org/3/library/profile.html) (Python docs): where the time goes.
+* [Plotting algorithms for the Mandelbrot set](https://en.wikipedia.org/wiki/Plotting_algorithms_for_the_Mandelbrot_set)
+  (Wikipedia): the known ways to do less work.
+"""
+
+r"""::md Your turn, Python more links
+* [timeit](https://docs.python.org/3/library/timeit.html) (Python docs): time a small change on its own.
+* [Computation on NumPy Arrays: Universal Functions](https://jakevdp.github.io/PythonDataScienceHandbook/02.03-computation-on-arrays-ufuncs.html)
+  (Jake VanderPlas): why a NumPy operation is fast, and `out=`.
+* [Scalene](https://github.com/plasma-umass/scalene): a profiler for Python and NumPy, line by line.
+* [The main cardioid and the period-2 bulb](https://iquilezles.org/articles/mset1bulb/) (Inigo Quilez): the math of
+  the cardioid test.
+"""
+
+r"""::md Your turn, GLSL reading
+* [The Book of Shaders](https://thebookofshaders.com/) (Patricio Gonzalez Vivo, Jen Lowe): one program per pixel,
+  for a beginner.
+* [A Note on Branching Within a Shader](https://www.peterstefek.me/shader-branch.html) (Peter Stefek): why an `if`
+  costs on a GPU.
+* [Plotting algorithms for the Mandelbrot set](https://en.wikipedia.org/wiki/Plotting_algorithms_for_the_Mandelbrot_set)
+  (Wikipedia): the known ways to do less work.
+"""
+
+r"""::md Your turn, GLSL more links
+* [WebGL2 Shaders and GLSL](https://webgl2fundamentals.org/webgl/lessons/webgl-shaders-and-glsl.html) (WebGL2
+  Fundamentals): the language itself.
+* [Smooth iteration count](https://iquilezles.org/articles/msetsmooth/) (Inigo Quilez): why `escape()` also returns z.
+* [The main cardioid and the period-2 bulb](https://iquilezles.org/articles/mset1bulb/) (Inigo Quilez): the math of
+  the cardioid test.
+"""
+
+YOUR_TURN_TITLE = "Can you make it faster?"
+YOUR_TURN_LINE = "Make this page's Python or shader faster, and post your result."
+TRACK_SWITCH = (["Python, plain or NumPy", "GLSL, the GPU's shader"], ["Python", "GLSL (GPU)"])  # wide, phone
+START_NAMES = {"Python": "Plain Python", "NumPy": "NumPy", "GPU": "the GPU's"}  # "Start from", by strategy section
+AGAINST_NAMES = {"Python": "plain Python", "NumPy": "NumPy", "GPU": "GPU"}  # "faster than the official NumPy"
+GOLD = "#f2b84b"  # the challenge's color: its icon, "Try to beat it", the GPU's bars
+GOLD_TEXT = "#f6d48f"
+VERDICT_COLORS = {"ok": "#6fcf8f", "bad": "#e5606c", "warn": "#f2a63b"}  # the verdict's frame, and its mark
+YOURS_GROUND = "#232a36"  # the visitor's row: its ground, framed in the accent
+DIFFERS_COLOR = (255, 40, 60)  # a failed check: the pixels that differ, on the row's picture
+EDITOR_LINES_ON_PHONE = 12  # the editor's height on a phone, in lines at least: the page scrolls below it
+DESKTOP_ROW_EM, PHONE_ROW_EM = 4.4, 3.4  # a row's height
+YOURS_ONLY_BELOW_EM = 40  # a phone place shorter than this, in em, shows the visitor's row only (no official one)
+INTRO_EM = 40  # the intro's card on a wide window, in em (about 640 px)
+SHEET_MARGIN_PX = (8.0, 10.0)  # the intro's sheet on a phone: from the place's sides, and from its top and bottom
+CARD_FADE_PX = 36.0  # the fade at the bottom of a card's text, while more is below
+SAVE_AFTER_SECONDS = 1.0  # the code is saved this long after the typing stops
+NOTE_SECONDS = 4.0  # a short note ("Saved to Downloads/...") shows this long
+INTRO_SEEN_PREF = "your_turn_intro_seen"
+# The verdict's marks
+PASSED_MARK, FAILED_MARK, STOP_MARK = (icons_fontawesome_6.ICON_FA_CHECK, icons_fontawesome_6.ICON_FA_XMARK,
+                                       icons_fontawesome_6.ICON_FA_SQUARE)
+
+
+@dataclass
+class Track:
+    """A track of Your turn: its editor, the official versions it can start from, and its last run"""
+    name: str  # bench_challenge.PYTHON or GLSL
+    starts: list[int]  # the strategies it can start from, in STRATEGIES
+    max_iter: int  # its iterations per pixel, as its official rows
+    editor: imgui_color_text_edit.TextEditor = field(default_factory=imgui_color_text_edit.TextEditor)
+    start: int = 0  # in starts
+    run: bench_challenge.PythonRun | bench_challenge.ShaderRun | None = None
+    ran_from: int = 0  # the strategy that the last run started from
+    ran_code: str = ""  # its code
+    picture: np.ndarray | None = None  # the visitor's row's picture, in RGB (Python, and a failed check's)
+    picture_changed: bool = False
+    picture_at: float = 0.0  # when it was made, during a run
+    best: bench_challenge.Best | None = None
+    undo_index: int = 0  # the editor's, at the last save
+    edited_at: float | None = None  # the last edit not saved yet
+    official: Callable[[bench_challenge.View], np.ndarray] | None = None  # the official counts, per view
+    work: int = 0  # the iterations of the benchmark's picture, at max_iter: its speeds' numerator
+
+    def code(self) -> str:
+        return self.editor.get_text()
+
+    def strategy(self) -> int:
+        return self.starts[self.start]
+
+
+@dataclass
+class YourTurn:
+    """The place's state: its two tracks, the one shown, and the card over it (None: none)"""
+    tracks: list[Track] = field(default_factory=list)
+    shown: int = 0  # in tracks
+    card: str | None = None  # "intro", "post", "differences", "confirm"
+    card_since: float = 0.0
+    confirm: Callable[[], None] | None = None  # the confirm card: what its button does
+    confirm_text: str = ""
+    with_ai: bool | None = None  # the post card: the visitor's answer (None: not yet)
+    note: str = ""  # under the editor's bar, for NOTE_SECONDS: where a script went
+    note_since: float = 0.0
+    glsl_picture: tuple[Any, Any] | None = None  # the visitor's shader's picture: its ImGui id, and its framebuffer
+    started: bool = False
+
+    def track(self) -> Track:
+        return self.tracks[self.shown]
+
+
+YOUR_TURN = YourTurn()
+
+
+def official_source(i: int) -> str:
+    """A strategy's code, as the visitor starts from it: its function as my_strategy(), or the shader's escape()"""
+    if STRATEGIES[i].on_gpu:
+        return str(ESCAPE_FUNCTION)
+    return str(bench_challenge.starting_code(inspect.getsource(STRATEGIES[i].compute)))
+
+
+def start_your_turn() -> None:
+    """At the first visit: the two tracks, their editors, their saved code and best"""
+    if YOUR_TURN.started:
+        return
+    YOUR_TURN.started = True
+    section_of = {strategy.section: i for i, strategy in enumerate(STRATEGIES)}
+    YOUR_TURN.tracks = [Track(bench_challenge.PYTHON, [section_of["Python"], section_of["NumPy"]], SLOW_MAX_ITER, start=1),
+                        Track(bench_challenge.GLSL, [section_of["GPU"]], FAST_MAX_ITER)]
+    for track in YOUR_TURN.tracks:
+        language = "Python" if track.name == bench_challenge.PYTHON else "GLSL"
+        track.editor.set_language(imgui_color_text_edit.TextEditor.lookup_language(language))
+        track.editor.set_palette(imgui_color_text_edit.TextEditor.get_dark_palette())
+        track.editor.set_show_whitespaces_enabled(False)
+        saved_start = bench_runs.load_pref(f"your_turn_start_{track.name}")
+        if saved_start.isdigit() and int(saved_start) < len(track.starts):
+            track.start = int(saved_start)
+        track.editor.set_text(bench_challenge.load_code(track.name) or official_source(track.strategy()))
+        track.undo_index = track.editor.get_undo_index()
+        track.best = bench_challenge.load_best(track.name)
+    if bench_runs.load_pref(INTRO_SEEN_PREF) != "1":
+        open_your_turn_card("intro")
+
+
+def official_python_counts(view: bench_challenge.View, found: dict[int, np.ndarray] = {}) -> np.ndarray:  # noqa: B006
+    """The official counts of Python, on a view: the official NumPy's (plain Python's are the same, in doubles).
+    Computed once per view (found: the counts so far)"""
+    i = bench_challenge.CHECK_VIEWS.index(view)
+    if i not in found:
+        numpy_code = official_source(next(k for k, s in enumerate(STRATEGIES) if s.section == "NumPy"))
+        run = bench_challenge.PythonRun(numpy_code, lambda _: np.zeros(0), SLOW_MAX_ITER)
+        run.start_pass(view)
+        assert run.run is not None
+        for _ in run.run:
+            pass
+        found[i] = run.iterations
+    return found[i]
+
+
+def on_phone() -> bool:
+    """A touch screen in a browser: a phone or a tablet, whose GPU dies on a long loop"""
+    if not IN_BROWSER:
+        return False
+    from js import window  # type: ignore[import-not-found]
+    return bool(window.matchMedia("(pointer: coarse)").matches)
+
+
+def can_run() -> str:
+    """Why Run waits ("": it can run)"""
+    if current_race().is_computing():
+        return "The benchmark is running: Run waits for its end."
+    track = YOUR_TURN.track()
+    if track.name == bench_challenge.GLSL and GPU is None:
+        return f"No GPU here: {GPU_ERROR}"
+    return ""
+
+
+def run_track(track: Track) -> None:
+    """Run and check: the code saved first (a frozen tab costs a reload, not the code), then the run starts"""
+    save_track_code(track)
+    track.editor.clear_markers()
+    track.ran_from, track.ran_code, track.picture = track.strategy(), track.code(), None
+    if track.name == bench_challenge.PYTHON:
+        track.run = bench_challenge.PythonRun(track.ran_code, official_python_counts, track.max_iter)
+    else:
+        if track.official is None:
+            track.official = bench_challenge.official_glsl_counts(GPU, track.max_iter)
+        if YOUR_TURN.glsl_picture is None:
+            YOUR_TURN.glsl_picture = GPU.new_picture()
+        track.run = bench_challenge.ShaderRun(GPU, track.ran_code, YOUR_TURN.glsl_picture[1], track.max_iter,
+                                              on_phone(), track.official)
+    if not track.work:
+        counts = (official_python_counts if track.name == bench_challenge.PYTHON else track.official)
+        assert counts is not None
+        track.work = int(counts(bench_challenge.BENCHMARK_VIEW).sum())
+    show_run_failure(track)
+
+
+def advance_your_turn() -> None:
+    """At each frame, whatever the place: the run that computes, if any"""
+    for track in YOUR_TURN.tracks:
+        run = track.run
+        if run is None or (run.outcome.done and track.picture is not None):
+            continue
+        if isinstance(run, bench_challenge.PythonRun):
+            run.advance(SLICE_SECONDS)
+        else:
+            run.advance()
+        hello_imgui.request_refresh()
+        if run.outcome.done:
+            finish_run(track)
+        elif isinstance(run, bench_challenge.PythonRun) and imgui.get_time() - track.picture_at > 0.25:
+            python_picture(track)
+
+
+def python_picture(track: Track) -> None:
+    """The visitor's row's picture, from the benchmark's picture as the run fills it"""
+    run = track.run
+    assert isinstance(run, bench_challenge.PythonRun)
+    arrays = run.picture or ((run.iterations, run.last_abs_z) if run.view is bench_challenge.BENCHMARK_VIEW else None)
+    if arrays is not None:
+        iterations, last_abs_z = arrays
+        track.picture, track.picture_changed = colors(iterations, last_abs_z, track.max_iter), True
+        track.picture_at = imgui.get_time()
+
+
+def finish_run(track: Track) -> None:
+    """A run ended: its picture (a failed check's with its differing pixels in red), its error at its line, and the
+    visitor's best"""
+    run = track.run
+    assert run is not None
+    outcome = run.outcome
+    failed = outcome.failed_check
+    if isinstance(run, bench_challenge.PythonRun):
+        python_picture(track)
+        if failed is not None:
+            track.picture = colors(run.iterations, run.last_abs_z, track.max_iter)
+    elif failed is not None:
+        counts = run.counts[failed.view]
+        track.picture = colors(counts, np.full(counts.shape, 2.0, np.float32), track.max_iter)
+    if failed is not None and track.picture is not None:
+        track.picture[failed.differs] = DIFFERS_COLOR
+    track.picture_changed = True
+    if track.picture is None:
+        track.picture = np.full((HEIGHT, WIDTH, 3), NOT_YET, np.uint8)  # nothing ran: the run is over all the same
+    show_run_failure(track)
+    score = track_score(track)
+    if outcome.verified and score and (track.best is None or score > track.best.score):
+        track.best = bench_challenge.Best(score, AGAINST_NAMES[STRATEGIES[track.ran_from].section],
+                                          bench_challenge.now_text(), track.ran_code)
+        bench_challenge.save_best(track.name, track.best)
+
+
+def show_run_failure(track: Track) -> None:
+    """An error at a line: the line in red in the editor, its message as the tooltip"""
+    failure = track.run.outcome.failure if track.run is not None else None
+    if failure is not None and failure.line > 0:
+        red = hex_color(VERDICT_COLORS["bad"])
+        line_ground = imgui.get_color_u32(ImVec4(red.x, red.y, red.z, 0.3))  # under the line's text, still legible
+        track.editor.add_marker(failure.line - 1, imgui.get_color_u32(red), line_ground, failure.text, failure.text)
+
+
+def official_seconds(track: Track) -> float | None:
+    """The official version's time for the benchmark's picture: the GLSL run's own timing, else the benchmark's"""
+    run = track.run
+    if run is not None and run.outcome.official_best:
+        return float(run.outcome.official_best)
+    return BENCHMARK.results[track.ran_from if run is not None else track.strategy()].best
+
+
+def track_score(track: Track) -> float | None:
+    """How many times faster than the official version it started from, in the last run"""
+    official, yours = official_seconds(track), track.run.outcome.best if track.run is not None else None
+    return official / yours if official and yours else None
+
+
+def score_phrase(score: float, against: str) -> str:
+    """ "2.3x faster than the official NumPy", or slower, or as fast"""
+    if f"{score:.2f}" == "1.00":
+        return f"As fast as the official {against}"
+    if score >= 1:
+        return f"{bench_challenge.score_text(score)} faster than the official {against}"
+    return f"{bench_challenge.score_text(1 / score)} slower than the official {against}"
+
+
+def save_track_code(track: Track) -> None:
+    bench_challenge.save_code(track.name, track.code())
+    bench_runs.save_pref(f"your_turn_start_{track.name}", str(track.start))
+    track.undo_index, track.edited_at = track.editor.get_undo_index(), None
+
+
+def follow_edits(track: Track) -> None:
+    """An edit: the error markers go, and the code is saved once the typing stops"""
+    if track.editor.get_undo_index() != track.undo_index and track.edited_at is None:
+        track.edited_at = imgui.get_time()
+        track.editor.clear_markers()
+    if track.edited_at is not None and imgui.get_time() - track.edited_at > SAVE_AFTER_SECONDS:
+        save_track_code(track)
+
+
+def load_official(track: Track, start: int) -> None:
+    track.start = start
+    load_code(track, official_source(track.strategy()))
+
+
+def load_code(track: Track, code: str) -> None:
+    """Code in the editor, in place of the visitor's: the markers go, and it is saved"""
+    track.editor.set_text(code)
+    track.editor.clear_markers()
+    save_track_code(track)
+
+
+def ask_first(text: str, action: Callable[[], None], track: Track) -> None:
+    """An action that replaces the code: at once when the code is an official one, else after a confirm"""
+    official = {official_source(i) for i in track.starts}
+    if track.code().rstrip() in {code.rstrip() for code in official}:
+        action()
+        return
+    YOUR_TURN.confirm, YOUR_TURN.confirm_text = action, text
+    open_your_turn_card("confirm")
+
+
+def try_to_beat(i: int) -> None:
+    """"Try to beat it", on a strategy's page: its track, with its official code"""
+    start_your_turn()
+    for k, track in enumerate(YOUR_TURN.tracks):
+        if i in track.starts:
+            YOUR_TURN.shown = k
+            ask_first(f"Start from the official {AGAINST_NAMES[STRATEGIES[i].section]}? Your code here will be "
+                      "replaced.", functools.partial(load_official, track, track.starts.index(i)), track)
+    NAV.go(YOUR_TURN_PLACE)
+
+
+# ---- The rows: the official ones, and the visitor's
+@dataclass
+class RowText:
+    """A row's texts and its bar"""
+    name: str
+    suffix: str  # after the name, dimmed: " (official)", ", from NumPy"
+    line: str  # under the name, dimmed
+    gain: str  # at its right, large
+    gain_value: float | None  # over plain Python: its bar's length (None: a stub)
+    yours: bool = False
+    failed: bool = False
+
+
+def challenge_row(text: RowText, width: float, height: float, picture: Callable[[ImVec2], None],
+                  progress: float | None) -> None:
+    """A row as the benchmark's rows: its picture, its name and its line over its bar, its gain at its right. The
+    visitor's is framed in the accent, on a ground of its own."""
+    top_left, pad = imgui.get_cursor_screen_pos(), em_size(ROW_PAD_EM)
+    bottom_right = top_left + ImVec2(width, height)
+    draw = imgui.get_window_draw_list()
+    ground_color = hex_color(YOURS_GROUND) if text.yours else imgui.get_style_color_vec4(imgui.Col_.frame_bg)
+    draw.add_rect_filled(top_left, bottom_right, imgui.get_color_u32(ground_color), em_size(0.3))
+    picture_width = min((height - 2 * pad) * WIDTH / HEIGHT, ROW_PICTURE_SHARE * width)
+    picture_top_left = ImVec2(top_left.x + pad, top_left.y + (height - picture_width * HEIGHT / WIDTH) / 2)
+    imgui.set_cursor_screen_pos(picture_top_left)
+    picture(ImVec2(picture_width, picture_width * HEIGHT / WIDTH))
+    if progress is not None:
+        progress_bar(picture_top_left, picture_width, progress)
+    gain_font = min(em_size(ROW_GAIN_FONT), 0.45 * height)
+    gain_width = text_width(f"{ROUGHLY}{count_text(88_800)}x", gain_font)
+    left, right = top_left.x + 2 * pad + picture_width, bottom_right.x - 2 * pad - gain_width
+    name_font, line_font, bar, gap = em_size(1.0), em_size(0.85), em_size(ROW_BAR_EM), em_size(0.3)
+    texts_top = top_left.y + (height - (name_font + line_font + 2 * gap + bar)) / 2
+    name_ink = imgui.get_color_u32(hex_color(ACCENT_LIGHT) if text.yours else imgui.get_style_color_vec4(
+        imgui.Col_.text))
+    faint = imgui.get_color_u32(imgui.Col_.text_disabled)
+    name = fitting_in_font(text.name, right - left, name_font)
+    text_at(ImVec2(left, texts_top), name_font, name_ink, name)
+    suffix_left = left + text_width(name, name_font)
+    text_at(ImVec2(suffix_left, texts_top), name_font, faint, fitting_in_font(text.suffix, right - suffix_left,
+                                                                             name_font))
+    line_top = texts_top + name_font + gap
+    text_at(ImVec2(left, line_top), line_font, faint, fitting_in_font(text.line, right - left, line_font))
+    bar_top = line_top + line_font + gap
+    draw.add_rect_filled(ImVec2(left, bar_top), ImVec2(right, bar_top + bar), imgui.get_color_u32(imgui.Col_.text,
+                                                                                                0.12), bar / 2)
+    if text.gain_value:
+        low, high = (math.log10(g) for g in GAINS)
+        share = min(1.0, max(GAIN_STUB, (math.log10(text.gain_value) - low) / (high - low)))
+        is_gpu = YOUR_TURN.track().name == bench_challenge.GLSL
+        color = imgui.get_color_u32(hex_color(GOLD)) if is_gpu else unit_color("M")
+        if text.failed:
+            color = imgui.get_color_u32(imgui.Col_.text_disabled)
+        draw.add_rect_filled(ImVec2(left, bar_top), ImVec2(left + share * (right - left), bar_top + bar), color,
+                             bar / 2)
+    font = gain_font * min(1.0, gain_width / max(text_width(text.gain, gain_font), 1.0))
+    text_at(ImVec2(bottom_right.x - pad - text_width(text.gain, font), top_left.y + (height - font) / 2), font,
+            imgui.get_color_u32(imgui.Col_.text_disabled if text.failed else imgui.Col_.text), text.gain)
+    border = ACCENT if text.yours else imgui.get_style_color_vec4(imgui.Col_.border)
+    draw.add_rect(top_left, bottom_right, imgui.get_color_u32(border), em_size(0.3))
+    imgui.set_cursor_screen_pos(top_left)
+    imgui.dummy(ImVec2(width, height))
+
+
+def benchmark_picture(i: int) -> Callable[[ImVec2], None]:
+    """An official strategy's picture, from the benchmark"""
+    def show(size: ImVec2) -> None:
+        if STRATEGIES[i].on_gpu and GPU is not None:
+            imgui.image(imgui.ImTextureRef(GPU.texture_id), size)
+        else:
+            immvision.image_display(f"##your turn {i}", BENCHMARK.results[i].rgb, (int(size.x), 0),
+                                    refresh_image=False)
+    return show
+
+
+def official_row(track: Track, i: int, width: float, height: float) -> None:
+    """An official version's row, from the benchmark (the GPU's: timed again in the visitor's last run)"""
+    seconds = official_seconds(track) if STRATEGIES[i].on_gpu else BENCHMARK.results[i].best
+    speed = (track.work or WORK.get(track.max_iter, 0)) / seconds if seconds else None
+    python_speed = BENCHMARK.speed(PYTHON) or Race.python_speed_so_far
+    gain_value = speed / python_speed if speed and python_speed else None
+    gain_text = f"{bench_challenge.score_text(gain_value)}" if gain_value else "..."
+    line = f"{speed_text(speed)} iterations/s" if speed else "Waiting for the benchmark"
+    name = STRATEGIES[i].name
+    challenge_row(RowText(name, " (official)", line, gain_text, gain_value), width, height, benchmark_picture(i), None)
+
+
+def yours_row(track: Track, width: float, height: float) -> None:
+    """The visitor's row: its picture as it fills (or with its differing pixels in red), its speed and its gain"""
+    run = track.run
+    if run is None:
+        return
+    outcome = run.outcome
+    nothing_ran = outcome.done and outcome.best is None and not run.progress
+    if nothing_ran and outcome.failure is not None and "slow" not in outcome.failure.title.lower():
+        return  # a compile error, an error at once: the official row still shows, alone
+    against = START_NAMES[STRATEGIES[track.ran_from].section]
+    python_speed = BENCHMARK.speed(PYTHON) or Race.python_speed_so_far
+    speed = track.work / outcome.best if outcome.best and track.work else None
+    gain_value = speed / python_speed if speed and python_speed else None
+    if not outcome.done:
+        line = "Checking..." if not outcome.checks else "Checking the hidden views..." if outcome.runs == 0 else \
+            f"Timing: run {outcome.runs + 1}"
+        gain_text = ""
+    elif outcome.failure is not None and outcome.best is None:
+        line, gain_text = "Stopped" if "slow" in outcome.failure.title.lower() else "Did not run", ""
+    else:
+        line = f"{speed_text(speed)} iterations/s" if speed else ""
+        if outcome.best and track.name == bench_challenge.PYTHON:
+            line += f" \u00b7 the picture in {seconds_text(outcome.best)}"
+        gain_text = (f"{'' if outcome.verified else ROUGHLY}{bench_challenge.score_text(gain_value)}"
+                     if gain_value else "")
+    failed = outcome.failed_check is not None
+    text = RowText("Yours", f", from {against}", line, gain_text, gain_value, yours=True, failed=failed)
+
+    def picture(size: ImVec2) -> None:
+        shows_texture = track.name == bench_challenge.GLSL and not failed and YOUR_TURN.glsl_picture is not None
+        if shows_texture and outcome.best is not None:
+            assert YOUR_TURN.glsl_picture is not None
+            imgui.image(imgui.ImTextureRef(YOUR_TURN.glsl_picture[0]), size)
+        elif track.picture is not None:
+            immvision.image_display(f"##yours {track.name}", track.picture, (int(size.x), 0),
+                                    refresh_image=track.picture_changed)
+            track.picture_changed = False
+        else:
+            imgui.dummy(size)
+            imgui.get_window_draw_list().add_rect_filled(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
+                                                         imgui.get_color_u32(ImVec4(*NOT_YET, 255) / 255))
+    progress = None if outcome.done else run.progress
+    challenge_row(text, width, height, picture, progress)
+
+
+def track_rows(track: Track, width: float, wide: bool, yours_only: bool) -> None:
+    """The official rows of the track, then the visitor's. On a phone, the official version it started from only,
+    or none where the room is short"""
+    height = em_size(DESKTOP_ROW_EM if wide else PHONE_ROW_EM)
+    official = track.starts if wide else [] if yours_only else [track.strategy()]
+    imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, em_size(ROW_GAP_EM)))
+    for i in official:
+        official_row(track, i, width, height)
+    if track.run is not None:
+        yours_row(track, width, height)
+    imgui.pop_style_var()
+
+
+# ---- The verdict, under the rows
+@contextmanager
+def verdict_box(kind: str, width: float) -> Iterator[None]:
+    """A framed box in the verdict's color: green, red or orange"""
+    window_bg = imgui.get_style_color_vec4(imgui.Col_.window_bg)
+    tint = hex_color(VERDICT_COLORS[kind])
+    imgui.push_style_color(imgui.Col_.child_bg, mix(window_bg, tint, 0.09))
+    imgui.push_style_color(imgui.Col_.border, ImVec4(tint.x, tint.y, tint.z, 0.4))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.3))
+    flags = imgui.ChildFlags_.always_use_window_padding | imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.borders
+    imgui.begin_child(f"verdict {kind}", ImVec2(width, 0), flags)
+    imgui.pop_style_var()
+    imgui.pop_style_color(2)
+    try:
+        yield
+    finally:
+        imgui.end_child()
+
+
+def verdict_title(mark: str, kind: str, text: str, wide: bool) -> None:
+    imgui.push_style_color(imgui.Col_.text, hex_color(VERDICT_COLORS[kind]))
+    push_font_at(None, em_size(1.3 if wide else 1.0))
+    imgui.text(mark)
+    imgui.pop_style_color()
+    imgui.same_line()
+    imgui.push_text_wrap_pos(0.0)
+    imgui.text_wrapped(text)
+    imgui.pop_text_wrap_pos()
+    imgui.pop_font()
+
+
+def verdict_small(text: str) -> None:
+    push_font_at(None, em_size(0.88))
+    imgui.push_text_wrap_pos(0.0)
+    dimmed_text(text)
+    imgui.pop_text_wrap_pos()
+    imgui.pop_font()
+
+
+def check_sentence(track: Track, outcome: bench_challenge.Outcome) -> str:
+    """ "Same counts on the benchmark's picture and 3 hidden views (0.02% of pixels off by 1)." """
+    tolerance = bench_challenge.TOLERANCES[track.name]
+    worst = bench_challenge.share_text(outcome.worst_share())
+    hidden = len(bench_challenge.HIDDEN_VIEWS)
+    if track.name == bench_challenge.PYTHON:
+        detail = f"{worst} of pixels off by 1" if outcome.worst_share() else "every pixel"
+    else:
+        detail = f"float32: {worst} of pixels differ, where rounding decides; up to {tolerance.text()} may"
+    return f"Same counts on the benchmark's picture and {hidden} hidden views ({detail})."
+
+
+def verdict(track: Track, wide: bool, width: float) -> None:
+    """What the last run found: a win, a failed check, a stop, or an error"""
+    run = track.run
+    if run is None or not run.outcome.done:
+        return
+    outcome, against = run.outcome, AGAINST_NAMES[STRATEGIES[track.ran_from].section]
+    failure, failed, score = outcome.failure, outcome.failed_check, track_score(track)
+    if failure is not None and outcome.best is None or failure is not None and failure.line:
+        kind = "warn" if "slow" in failure.title.lower() else "bad"
+        with verdict_box(kind, width):
+            verdict_title(STOP_MARK if kind == "warn" else FAILED_MARK, kind, failure.title, wide)
+            where = f"Line {failure.line}: " if failure.line and not failure.text.startswith("Line") else ""
+            text = f"{where}{failure.text}".rstrip(".") + "."
+            if outcome.best is None and not run.progress and kind != "warn":
+                text += " Nothing ran: the official row still shows."
+            verdict_small(text)
+        return
+    if failure is not None:  # the GPU stopped during the timing
+        with verdict_box("warn", width):
+            verdict_title(STOP_MARK, "warn", failure.title, wide)
+            verdict_small(failure.text)
+        return
+    if failed is not None:
+        tolerance = bench_challenge.TOLERANCES[track.name]
+        view_text = "On a hidden view, " if failed.view > 0 else ""
+        share = bench_challenge.share_text(failed.share)
+        allowed = f"up to {tolerance.text()} may differ"
+        more = f", {failed.off_by_more} of them by more than {tolerance.by}" if failed.off_by_more and \
+            failed.share <= tolerance.share else ""
+        with verdict_box("bad", width):
+            verdict_title(FAILED_MARK, "bad", "Not the same picture", wide)
+            verdict_small(f"{view_text}{share} of pixels differ{more}, in red on your row's picture ({allowed}). "
+                          "Your time is shown, but it is not a win.")
+            imgui.begin_disabled()
+            imgui.button("Post my result")
+            imgui.end_disabled()
+            imgui.same_line()
+            if imgui.button("Show the differences"):
+                open_your_turn_card("differences")
+        return
+    if score is None:
+        return
+    with verdict_box("ok", width):
+        verdict_title(PASSED_MARK, "ok", score_phrase(score, against), wide)
+        runs = f"Best of {outcome.runs} run{'s' if outcome.runs > 1 else ''}"
+        compile_note = ", compile time excluded" if track.name == bench_challenge.GLSL else ""
+        verdict_small(f"On this device. {check_sentence(track, outcome)} {runs}{compile_note}.")
+        if accent_button("Post my result"):
+            YOUR_TURN.with_ai = None
+            open_your_turn_card("post")
+
+
+def best_line(track: Track) -> None:
+    """The visitor's best verified result on this track, on this device, and a button that loads its code"""
+    best = track.best
+    if best is None:
+        return
+    imgui.align_text_to_frame_padding()
+    imgui.text_disabled("Your best so far:")
+    imgui.same_line()
+    imgui.text(score_phrase(best.score, best.against))
+    imgui.same_line()
+    imgui.text_disabled(best.when)
+    imgui.same_line()
+    if imgui.small_button("Load its code"):
+        ask_first("Load the code of your best? Your code here will be replaced.",
+                  functools.partial(load_code, track, best.code), track)
+
+
+def reading_links(track: Track) -> None:
+    """A few links to read, and more under a fold"""
+    name = "Python" if track.name == bench_challenge.PYTHON else "GLSL"
+    push_font_at(None, em_size(0.9))
+    dimmed_text("To read")
+    rich_md.render(section_text(f"Your turn, {name} reading"))
+    if imgui.collapsing_header("More links"):
+        rich_md.render(section_text(f"Your turn, {name} more links"))
+    imgui.pop_font()
+
+
+# ---- The editor, its bar, and Run
+def download_script(track: Track) -> None:
+    """The track's script, with the visitor's code: a file download in a browser, into Downloads on the desktop"""
+    name = bench_challenge.SCRIPTS[track.name]
+    text = bench_challenge.script_with_code(track.name, track.code())
+    if IN_BROWSER:
+        from js import Blob, URL, document  # type: ignore[import-not-found]
+        from pyodide.ffi import to_js  # type: ignore[import-not-found]
+        link = document.createElement("a")
+        link.href = URL.createObjectURL(Blob.new(to_js([text]), to_js({"type": "text/x-python"})))
+        link.download = name
+        link.click()
+        YOUR_TURN.note = f"{name}: in your browser's downloads."
+    else:
+        folder = Path.home() / "Downloads"
+        target = (folder if folder.is_dir() else Path.home()) / name
+        target.write_text(text, encoding="utf-8")
+        YOUR_TURN.note = f"Saved to {target}"
+    YOUR_TURN.note_since = imgui.get_time()
+
+
+def experimental_tag() -> None:
+    """ "experimental", small, in orange, framed: after the GLSL script's button"""
+    imgui.same_line(0, em_size(0.3))
+    push_font_at(None, em_size(0.8))
+    imgui.align_text_to_frame_padding()
+    imgui.text_colored(hex_color(VERDICT_COLORS["warn"]), "experimental")
+    min_, max_ = imgui.get_item_rect_min() - ImVec2(em_size(0.2), 0), imgui.get_item_rect_max() + ImVec2(em_size(0.2), 0)
+    imgui.get_window_draw_list().add_rect(min_, max_, imgui.get_color_u32(ImVec4(0.95, 0.65, 0.23, 0.5)),
+                                          em_size(0.2))
+    imgui.pop_font()
+
+
+def editor_bar(track: Track, wide: bool) -> None:
+    """Start from, Reset, Download as a script, and the code's size. On a phone, shorter: icons"""
+    height = thumb_height()
+    with imgui_kit.flow("editor bar"):
+        imgui_kit.flow_next()
+        imgui.align_text_to_frame_padding()
+        imgui.text_disabled("Start from" if wide else "From")
+        imgui.same_line()
+        imgui.set_next_item_width(em_size(8 if wide else 6.5))
+        if imgui.begin_combo("##start from", START_NAMES[STRATEGIES[track.strategy()].section]):
+            for k, i in enumerate(track.starts):
+                if imgui.selectable(START_NAMES[STRATEGIES[i].section], k == track.start)[0] and k != track.start:
+                    ask_first(f"Start from the official {AGAINST_NAMES[STRATEGIES[i].section]}? Your code here will "
+                              "be replaced.", functools.partial(load_official, track, k), track)
+            imgui.end_combo()
+        imgui_kit.flow_next()
+        reset = f"{icons_fontawesome_6.ICON_FA_ROTATE_LEFT}" + ("  Reset" if wide else "")
+        if imgui.button(f"{reset}###reset", ImVec2(0, height)):
+            ask_first("Reset to the official code? Your changes will be lost.",
+                      lambda: load_official(track, track.start), track)
+        imgui.set_item_tooltip("Back to the official code")
+        imgui_kit.flow_next()
+        download = f"{icons_fontawesome_6.ICON_FA_DOWNLOAD}" + ("  Download as a script" if wide else "")
+        if imgui.button(f"{download}###download", ImVec2(0, height)):
+            download_script(track)
+        imgui.set_item_tooltip(f"{bench_challenge.SCRIPTS[track.name]}: your code, its check and its timing, to run "
+                               "on your machine")
+        if track.name == bench_challenge.GLSL:
+            experimental_tag()
+        imgui_kit.flow_next()
+        code_size_stepper(height)
+    if YOUR_TURN.note and imgui.get_time() - YOUR_TURN.note_since < NOTE_SECONDS:
+        push_font_at(None, em_size(0.85))
+        imgui.text_disabled(YOUR_TURN.note)
+        imgui.pop_font()
+
+
+def code_editor(track: Track, height: float) -> None:
+    """The visitor's code, editable, in the Code view's editor. Read only while it runs"""
+    running = track.run is not None and not track.run.outcome.done
+    track.editor.set_read_only_enabled(running)
+    code_font = rich_md.get_code_font()
+    imgui.push_font(code_font.font, code_font.size * CODE_SIZES[CODE_SIZE.index])
+    track.editor.render(f"##your code {track.name}", ImVec2(0, height))
+    imgui.pop_font()
+    follow_edits(track)
+
+
+def run_bar(track: Track, wide: bool) -> None:
+    """Run and check (its progress while it runs), and where the code is kept. On a phone, Post beside it"""
+    height = thumb_height()
+    run = track.run
+    running = run is not None and not run.outcome.done
+    waits_for = can_run()
+    imgui.begin_disabled(bool(waits_for) or running)
+    label = f"{icons_fontawesome_6.ICON_FA_PLAY}  Run and check"
+    if running:
+        assert run is not None
+        label = f"Running: {run.progress:.0%}"
+    if accent_button(f"{label}###run", ImVec2(em_size(10), height)):
+        run_track(track)
+    if running:
+        assert run is not None
+        top_left, bottom_right = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+        imgui.get_window_draw_list().add_rect_filled(
+            ImVec2(top_left.x, bottom_right.y - em_size(0.2)),
+            ImVec2(top_left.x + run.progress * (bottom_right.x - top_left.x), bottom_right.y),
+            imgui.get_color_u32(ImVec4(1, 1, 1, 0.7)))
+    imgui.end_disabled()
+    imgui.same_line()
+    imgui.align_text_to_frame_padding()
+    push_font_at(None, em_size(0.85))
+    if waits_for:
+        dimmed_text(waits_for)
+    elif not wide and run is not None and run.outcome.verified:
+        imgui.pop_font()
+        if imgui.button("Post", ImVec2(0, height)):
+            YOUR_TURN.with_ai = None
+            open_your_turn_card("post")
+        push_font_at(None, em_size(0.85))
+    elif wide:
+        dimmed_text("Saved in this browser" if IN_BROWSER else "Saved in the app's settings")
+    imgui.pop_font()
+
+
+# ---- The view
+def your_turn_head(wide: bool) -> None:
+    """The title, the one line and More info, and the switch between the tracks"""
+    push_font_at(None, em_size(TITLE_FONT if wide else NARROW_TITLE_FONT))
+    imgui.text_wrapped(YOUR_TURN_TITLE)
+    imgui.pop_font()
+    with imgui_kit.flow("your turn line"):
+        imgui_kit.flow_next()
+        imgui.align_text_to_frame_padding()
+        imgui.push_text_wrap_pos(0.0 if wide else imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x)
+        dimmed_text(YOUR_TURN_LINE)
+        imgui.pop_text_wrap_pos()
+        imgui_kit.flow_next()
+        if imgui.button(f"{icons_fontawesome_6.ICON_FA_CIRCLE_INFO}  More info", ImVec2(0, thumb_height())):
+            open_your_turn_card("intro")
+    changed, shown = accent_switch("##track", YOUR_TURN.shown, TRACK_SWITCH[0 if wide else 1])
+    if changed:
+        YOUR_TURN.shown = shown
+
+
+def your_turn(wide: bool) -> None:
+    """Your turn: the visitor's version of a strategy against the official ones. On a wide window, the editor at the
+    left, the rows and the verdict at the right. On a phone: the rows and the verdict, then the editor and Run; the
+    place scrolls below them, to the best and the links."""
+    start_your_turn()
+    track = YOUR_TURN.track()
+    if wide:
+        your_turn_head(wide)
+        room = imgui.get_content_region_avail()
+        editor_width = room.x * 1.25 / 2.25
+        imgui.begin_child("your editor", ImVec2(editor_width, room.y))
+        editor_bar(track, wide)
+        style = imgui.get_style()
+        code_editor(track, imgui.get_content_region_avail().y - thumb_height() - style.item_spacing.y)
+        run_bar(track, wide)
+        imgui.end_child()
+        imgui.same_line(0, em_size(1))
+        with scrolling_area_keeping_its_width("your results", ImVec2(0, room.y)):
+            width = math.floor(imgui.get_content_region_avail().x) - 1
+            push_font_at(None, em_size(0.85))
+            dimmed_text("On this device")
+            imgui.pop_font()
+            track_rows(track, width, wide, yours_only=False)
+            imgui.spacing()
+            verdict(track, wide, width)
+            imgui.spacing()
+            best_line(track)
+            imgui.spacing()
+            reading_links(track)
+    else:
+        place_height = imgui.get_content_region_avail().y
+        with scrolling_area_keeping_its_width("your turn", ImVec2(0, 0)):
+            your_turn_head(wide)
+            width = math.floor(imgui.get_content_region_avail().x) - 1
+            yours_only = track.run is not None and place_height < em_size(YOURS_ONLY_BELOW_EM)
+            track_rows(track, width, wide, yours_only)
+            verdict(track, wide, width)
+            editor_bar(track, wide)
+            lines_height = imgui.get_text_line_height_with_spacing() * CODE_SIZES[CODE_SIZE.index]
+            rest = place_height - imgui.get_cursor_pos_y() - thumb_height() - 2 * imgui.get_style().item_spacing.y
+            code_editor(track, max(rest, EDITOR_LINES_ON_PHONE * lines_height))
+            run_bar(track, wide)
+            imgui.spacing()
+            best_line(track)
+            reading_links(track)
+    your_turn_card(wide)
+
+
+# ---- The cards over the place: the intro, Post my result, the differences, a confirm
+def open_your_turn_card(card: str) -> None:
+    YOUR_TURN.card, YOUR_TURN.card_since = card, imgui.get_time()
+    if card == "intro":
+        bench_runs.save_pref(INTRO_SEEN_PREF, "1")
+    NAV.card_opened()
+
+
+def close_your_turn_card(from_history: bool = False) -> None:
+    if YOUR_TURN.card is not None and not from_history:
+        NAV.card_closed()
+    YOUR_TURN.card = None
+
+
+def card_header(title_text: str) -> None:
+    """A card's title, and its × at the right"""
+    cross_x = imgui.get_window_width() - imgui.get_style().window_padding.x - imgui.get_frame_height()
+    top = imgui.get_cursor_pos_y()
+    push_font_at(None, em_size(PAGE_NAME_FONT))
+    imgui.push_text_wrap_pos(cross_x - imgui.get_style().item_spacing.x)
+    imgui.text_wrapped(title_text)
+    imgui.pop_text_wrap_pos()
+    imgui.pop_font()
+    under = imgui.get_cursor_pos_y()
+    imgui.set_cursor_pos(ImVec2(cross_x, top))
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close the card", ImVec2(imgui.get_frame_height(), 0)):
+        close_your_turn_card()
+    imgui.set_cursor_pos_y(max(under, top + imgui.get_frame_height()) + imgui.get_style().item_spacing.y)
+    imgui.separator()
+
+
+def card_body(height: float, content: Callable[[], None]) -> None:
+    """A card's text, scrolling in this height, with a fade at its bottom while more is below"""
+    with scrolling_area_keeping_its_width("card text", ImVec2(0, height)):
+        content()
+        more_below = imgui.get_scroll_y() < imgui.get_scroll_max_y() - 1
+        if more_below:
+            top_left, size = imgui.get_window_pos(), imgui.get_window_size()
+            ground_color = imgui.get_style_color_vec4(imgui.Col_.popup_bg)
+            clear = imgui.get_color_u32(ImVec4(ground_color.x, ground_color.y, ground_color.z, 0.0))
+            full = imgui.get_color_u32(ground_color)
+            bottom = top_left.y + size.y
+            imgui.get_window_draw_list().add_rect_filled_multi_color(
+                ImVec2(top_left.x, bottom - CARD_FADE_PX), ImVec2(top_left.x + size.x - imgui.get_style().scrollbar_size,
+                                                                  bottom), clear, clear, full, full)
+
+
+def intro_text() -> None:
+    rich_md.render(section_text("Your turn, the intro"))
+
+
+def post_card_content(track: Track) -> tuple[str, str, bool]:
+    """The post's text, its title, and whether it can go (the AI question answered)"""
+    run = track.run
+    assert run is not None
+    score = track_score(track) or 1.0
+    against = AGAINST_NAMES[STRATEGIES[track.ran_from].section]
+    own_run()  # the machine, as the shared runs tell it
+    device = bench_runs.machine_text(MACHINE) if MACHINE else platform.platform()
+    where = MACHINE.get("browser") or f"Python {MACHINE.get('python', '')}"
+    title_text = f"{score_phrase(score, against)} ({MACHINE.get('system', '')}, {where})"
+    text = bench_challenge.post_text(track.name, START_NAMES[STRATEGIES[track.ran_from].section], score, run.outcome,
+                                     device, bool(YOUR_TURN.with_ai), track.ran_code)
+    return text, title_text, YOUR_TURN.with_ai is not None
+
+
+def post_card(track: Track, wide: bool) -> None:
+    """Post my result: the post's preview, "Written with AI" (no default: the visitor says which), then Copy and open"""
+    text, title_text, can_post = post_card_content(track)
+    style = imgui.get_style()
+    footer = 3 * thumb_height() + 4 * style.item_spacing.y + imgui.get_text_line_height_with_spacing() * 2
+    code_font = rich_md.get_code_font()
+
+    def preview() -> None:
+        imgui.push_font(code_font.font, code_font.size * 0.85)
+        imgui.text_wrapped(text)
+        imgui.pop_font()
+    card_body(max(em_size(6), imgui.get_content_region_avail().y - footer), preview)
+    imgui.align_text_to_frame_padding()
+    imgui.text("Written with AI:")
+    for answer, label in ((True, "Yes"), (False, "No")):
+        imgui.same_line()
+        if imgui.radio_button(label, YOUR_TURN.with_ai is answer):
+            YOUR_TURN.with_ai = answer
+    imgui.same_line()
+    imgui.text_disabled("both welcome")
+    url, fits = bench_challenge.post_url(track.name, title_text, text)
+    if IN_BROWSER and on_phone() and "/mandelbench" in str(js_location().pathname):
+        # Through the page's go.html, which redirects there: a tap on GitHub's own address would open GitHub's app
+        # (iOS), which drops a new discussion's text
+        url = f"{js_location().origin}/mandelbench/go.html?to={urllib.parse.quote(url, safe='')}"
+    imgui.begin_disabled(not can_post)
+    clicked = accent_button(f"Copy and open the discussion  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}",
+                            ImVec2(0, thumb_height()))
+    opened_by_page = can_post and imgui_touch.set_item_opens_url(url)
+    imgui.end_disabled()
+    if clicked:
+        imgui.set_clipboard_text(text)
+        if not opened_by_page:
+            webbrowser.open(url)
+        close_your_turn_card()
+    imgui.same_line()
+    if imgui.button("Cancel", ImVec2(0, thumb_height())):
+        close_your_turn_card()
+    push_font_at(None, em_size(0.85))
+    note = "It opens GitHub, your text in a new discussion" if fits else \
+        "It opens GitHub: paste your text there"
+    dimmed_text(f"{note} (and in your clipboard). Nothing is sent by this page.")
+    imgui.pop_font()
+
+
+def differences_card(track: Track) -> None:
+    """The failed check's picture, large: the differing pixels in red. The wheel zooms"""
+    if track.picture is None:
+        return
+    params = immvision.ImageParams()
+    size = imgui.get_content_region_avail()
+    params.image_display_size = (int(min(size.x, size.y * WIDTH / HEIGHT)), 0)
+    params.show_options_button = False
+    params.show_pixel_info = False
+    params.show_image_info = False
+    params.refresh_image = track.picture_changed
+    immvision.image("##differences", track.picture, params)
+
+
+def confirm_card() -> None:
+    imgui.text_wrapped(YOUR_TURN.confirm_text)
+    imgui.spacing()
+    if accent_button("Replace", ImVec2(0, thumb_height())):
+        if YOUR_TURN.confirm is not None:
+            YOUR_TURN.confirm()
+        close_your_turn_card()
+    imgui.same_line()
+    if imgui.button("Cancel", ImVec2(0, thumb_height())):
+        close_your_turn_card()
+
+
+def your_turn_card(wide: bool) -> None:
+    """The card over the place, if any: a veil under it closes it, as Esc does. The intro: a centered card on a wide
+    window, a sheet over nearly the whole place on a phone, its text scrolling, "Let's go" always in view"""
+    card = YOUR_TURN.card
+    if card is None or place_box is None:
+        return
+    track = YOUR_TURN.track()
+    shown = 1.0 if hello_imgui.prefers_reduced_motion() else min(1.0, (imgui.get_time() - YOUR_TURN.card_since)
+                                                                   / FADE_SECONDS)
+    if shown < 1:
+        hello_imgui.request_refresh()
+    imgui.set_next_window_pos(place_box[0])
+    imgui.set_next_window_size(place_box[1] - place_box[0])
+    if imgui.get_time() == YOUR_TURN.card_since:
+        imgui.set_next_window_focus()
+    imgui.push_style_color(imgui.Col_.window_bg, (0.0, 0.0, 0.0, 0.0))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(0, 0))
+    imgui.push_style_var(imgui.StyleVar_.window_border_size, 0.0)
+    flags = (imgui.WindowFlags_.no_decoration | imgui.WindowFlags_.no_move | imgui.WindowFlags_.no_saved_settings
+             | imgui.WindowFlags_.no_nav | imgui.WindowFlags_.no_scroll_with_mouse)
+    imgui.begin("##your turn card", None, flags)
+    imgui.pop_style_var(2)
+    imgui.pop_style_color()
+    imgui.get_window_draw_list().add_rect_filled(place_box[0], place_box[1],
+                                                 imgui.get_color_u32((0.0, 0.0, 0.0, VEIL_ALPHA * shown)))
+    if area_button("the card's veil", *place_box, under_other_items=True):
+        close_your_turn_card()
+    place = place_box[1] - place_box[0]
+    is_sheet = not wide and card == "intro"
+    if is_sheet:
+        top_left = place_box[0] + ImVec2(*SHEET_MARGIN_PX)
+        size = place - ImVec2(2 * SHEET_MARGIN_PX[0], 2 * SHEET_MARGIN_PX[1])
+    else:
+        width = min(em_size(INTRO_EM if card in ("intro", "differences", "post") else NOTE_EM),
+                    place.x - 2 * em_size(NOTE_MARGIN_EM))
+        height = place.y * 0.82 if card in ("intro", "differences", "post") else em_size(9)
+        size = ImVec2(width, min(height, place.y - 2 * em_size(NOTE_MARGIN_EM)))
+        top_left = place_box[0] + (place - size) * 0.5
+    imgui.set_cursor_screen_pos(top_left)
+    imgui.push_style_var(imgui.StyleVar_.alpha, shown)
+    imgui.push_style_color(imgui.Col_.child_bg, imgui.get_style_color_vec4(imgui.Col_.popup_bg))
+    imgui.push_style_var(imgui.StyleVar_.child_rounding, em_size(0.6))
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(em_size(1.0), em_size(0.8)))
+    imgui.begin_child("card", size, imgui.ChildFlags_.borders | imgui.ChildFlags_.always_use_window_padding)
+    titles = {"intro": YOUR_TURN_TITLE, "post": "Post my result", "differences": "The differences, in red",
+              "confirm": "Replace your code?"}
+    card_header(titles[card])
+    if card == "intro":
+        footer = thumb_height() + 2 * imgui.get_style().item_spacing.y + imgui.get_style().window_padding.y
+        card_body(imgui.get_content_region_avail().y - footer, intro_text)
+        imgui.separator()
+        if accent_button("Let's go", ImVec2(0, thumb_height())):
+            close_your_turn_card()
+        imgui.same_line()
+        imgui.align_text_to_frame_padding()
+        push_font_at(None, em_size(0.85))
+        imgui.text_disabled("Reopen it with More info.")
+        imgui.pop_font()
+    elif card == "post":
+        post_card(track, wide)
+    elif card == "differences":
+        differences_card(track)
+    else:
+        confirm_card()
+    imgui.end_child()
+    imgui.pop_style_var(3)
+    imgui.pop_style_color()
+    if imgui.is_key_pressed(imgui.Key.escape):
+        close_your_turn_card()
+    imgui.end()
+
+
+def js_location() -> Any:
+    from js import window  # type: ignore[import-not-found]
+    return window.location
+
+
+def try_to_beat_button(i: int) -> None:
+    """ "Try to beat it", under a strategy's figures, in the challenge's gold, outlined: opens Your turn"""
+    gold = hex_color(GOLD)
+    imgui.push_style_color(imgui.Col_.button, ImVec4(gold.x, gold.y, gold.z, 0.14))
+    imgui.push_style_color(imgui.Col_.button_hovered, ImVec4(gold.x, gold.y, gold.z, 0.24))
+    imgui.push_style_color(imgui.Col_.button_active, ImVec4(gold.x, gold.y, gold.z, 0.32))
+    imgui.push_style_color(imgui.Col_.border, ImVec4(gold.x, gold.y, gold.z, 0.55))
+    imgui.push_style_color(imgui.Col_.text, hex_color(GOLD_TEXT))
+    imgui.push_style_var(imgui.StyleVar_.frame_border_size, 1.0)
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_FLAG_CHECKERED}  Try to beat it", ImVec2(0, thumb_height())):
+        try_to_beat(i)
+    imgui.pop_style_var()
+    imgui.pop_style_color(5)
+
+
 def home(wide: bool) -> None:
     """The title, the strategies' rows with their band and, on a wide window, the comparison with other machines beside
     them. The rows and the band fit in the window. Over them, the short note of a tapped row."""
@@ -3914,6 +4998,8 @@ def place_content(wide: bool) -> None:
             home(wide)
     elif NAV.place == COMPARE_PLACE:
         runs_view(wide)
+    elif NAV.place == YOUR_TURN_PLACE:
+        your_turn(wide)
     elif NAV.place == CODE_PLACE:
         files_view(wide)
     else:
@@ -3945,6 +5031,7 @@ def gui() -> None:
     RUNS.poll()  # at each frame, whatever shows: the list arrives while the visitor reads a page
     AUTOMATION.follow(RUNS, own_run())
     current_race().advance()
+    advance_your_turn()
     if current_race().is_computing():
         hello_imgui.request_refresh()  # the race goes on by itself: no idling meanwhile
     start = time.perf_counter()
@@ -3960,7 +5047,7 @@ def gui() -> None:
         OPENING = None  # another place, or the page has faded in
     # A place keeps its own scroll. A strategy's page, About and Code fill it with areas that scroll by themselves:
     # it keeps no room for a scrollbar of its own
-    scrolls_inside = NAV.strategy is not None or NAV.place in (ABOUT_PLACE, CODE_PLACE)
+    scrolls_inside = NAV.strategy is not None or NAV.place in (ABOUT_PLACE, CODE_PLACE, YOUR_TURN_PLACE)
     area = imgui_ctx.begin_child if scrolls_inside else scrolling_area_keeping_its_width
     with area(f"place {NAV.place}", ImVec2(0, height)):
         place_box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())

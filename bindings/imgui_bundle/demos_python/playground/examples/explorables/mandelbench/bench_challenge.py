@@ -73,6 +73,7 @@ class Check:
     differs: np.ndarray  # a mask: the pixels whose count differs
     off_by_more: int  # how many differ by more than the tolerance allows (all of them, beyond its share)
     tolerance: Tolerance
+    view: int  # in CHECK_VIEWS
 
     @property
     def share(self) -> float:
@@ -83,11 +84,12 @@ class Check:
         return self.share <= self.tolerance.share and self.off_by_more == 0
 
 
-def check(counts: np.ndarray, official: np.ndarray, tolerance: Tolerance) -> Check:
-    """A version's counts against the official ones. A count left at -1 (a pixel never computed) differs."""
+def check(counts: np.ndarray, official: np.ndarray, tolerance: Tolerance, view: int) -> Check:
+    """A version's counts against the official ones, on a view of CHECK_VIEWS. A count left at -1 (a pixel never
+    computed) differs."""
     gap = np.abs(counts.astype(np.int64) - official)
     off_by_more = 0 if tolerance.by is None else int(np.count_nonzero(gap > tolerance.by))
-    return Check(gap > 0, off_by_more, tolerance)
+    return Check(gap > 0, off_by_more, tolerance, view)
 
 
 def share_text(share: float) -> str:
@@ -108,10 +110,10 @@ def duration_text(seconds: float) -> str:
 # ======================================================================================================================
 #    The starting code: an official strategy's function, as the visitor's my_strategy()
 # ======================================================================================================================
-PYTHON_HEADER = """# Fill iterations (each pixel's count: max_iter when it never escapes) and last_abs_z (|z| then),
-# and yield your progress (0 to 1) now and then: the page draws meanwhile.
-# Given: WIDTH, HEIGHT, ESCAPE_RADIUS, and grid() (the view's left, top, and pixel size).
-import numpy as np  # allowed: anything that comes with this page's Python
+PYTHON_HEADER = """# my_strategy() fills iterations (each pixel's count, max_iter if it never
+# escapes) and last_abs_z (|z| then), and yields its progress (0 to 1).
+# Given: WIDTH, HEIGHT, ESCAPE_RADIUS, grid() (left, top, pixel size).
+import numpy as np  # or anything else that comes with this page's Python
 
 """
 MY_STRATEGY_DEF = "def my_strategy(iterations, last_abs_z, max_iter):"
@@ -290,7 +292,8 @@ class PythonRun:
             if view is BENCHMARK_VIEW:
                 self.picture = (self.iterations, self.last_abs_z)
                 self.time_pass()
-            self.outcome.checks.append(check(self.iterations, self.official_counts(view), TOLERANCES[PYTHON]))
+            self.outcome.checks.append(check(self.iterations, self.official_counts(view), TOLERANCES[PYTHON],
+                                             CHECK_VIEWS.index(view)))
             if not self.outcome.checks[-1].passed:
                 self.stop()
             return
@@ -387,7 +390,7 @@ class ShaderRun:
             self.stop(Failure("Too slow to time here", f"Your shader would take about {whole:.1f} s per picture on "
                               "this GPU: the page does not time it, to keep the GPU alive. Your code is saved."))
             return False
-        self.outcome.checks = [check(self.counts[j], self.official_counts(CHECK_VIEWS[j]), TOLERANCES[GLSL])
+        self.outcome.checks = [check(self.counts[j], self.official_counts(CHECK_VIEWS[j]), TOLERANCES[GLSL], j)
                                for j in sorted(self.counts)]  # in the views' order
         return True
 

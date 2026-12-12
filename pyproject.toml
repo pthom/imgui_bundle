@@ -245,13 +245,13 @@ module = ["paramiko", "miniaudio", "edge_tts", "seaborn", "cartopy.*", "playwrig
 ignore_missing_imports = true
 
 # tiny_nn, julia_points, grok_train, narrator, tour_web_workers, tour_webgl, tour_opengl, tour_shader,
-# tour_facts, bench_web_workers, bench_webgl, bench_opengl, bench_shader, bench_runs: sibling
+# tour_facts, bench_web_workers, bench_webgl, bench_opengl, bench_shader, bench_runs, bench_challenge: sibling
 # modules of the neural_spiral, julia_map, grokking, mandeltour and mandelbench explorables (imported from
 # their folder, not on mypy's path)
 [[tool.mypy.overrides]]
 module = ["tiny_nn", "julia_points", "grok_train", "narrator", "tour_web_workers", "bench_web_workers",
           "bench_webgl", "bench_opengl", "bench_shader", "tour_webgl", "tour_opengl", "tour_shader", "bench_runs",
-          "tour_facts"]
+          "tour_facts", "bench_challenge"]
 ignore_missing_imports = true
 
 #####################################
