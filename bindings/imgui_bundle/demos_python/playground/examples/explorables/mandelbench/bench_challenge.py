@@ -145,6 +145,7 @@ GLSL_WARM_UP_SECONDS = 2.0  # before them, both shaders compute for this long: a
 GLSL_TIMING_SECONDS = 0.1  # one timing, as the benchmark's (GPU_TIMING_SECONDS)
 GLSL_PICTURE_MAX_SECONDS = (2.0, 0.3)  # a shader slower than this per picture is not timed: a computer's GPU, a phone's
 PHONE_MAX_ITER = 16000  # a phone's GPU dies on a longer loop for one pixel (as the tour's)
+WARM_UP_PIXELS = (8, 8)  # the shader's first draw, untimed: its size
 
 
 @dataclass
@@ -363,6 +364,10 @@ class ShaderRun:
     def all_steps(self) -> Iterator[None]:
         views = [*range(1, len(CHECK_VIEWS)), 0]  # the hidden views first, the benchmark's picture last
         rounds = len(views) + 1  # for the progress: the checks, then the timing
+        # A few pixels first, untimed: a driver may compile the shader at its first draw, which the probe of the first
+        # view must not count
+        self.gpu.counts(self.shaders, *CHECK_VIEWS[1].grid(), self.max_iter, *WARM_UP_PIXELS)
+        yield
         for k, i in enumerate(views):
             self.progress = k / rounds
             if not self.check_view(i):
