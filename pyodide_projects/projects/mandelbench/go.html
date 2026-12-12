@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- A result to post, on a phone: the speed page sends the visitor here, and this page goes on to GitHub's "new
+     discussion" address. Reached through a redirect, GitHub's address stays in the browser: iOS hands a link the
+     user taps to GitHub's app, which drops a new discussion's prefilled text. Only the page's own repository. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>To GitHub</title>
+</head>
+<body style="background:#141518;color:#e8e9eb;font:16px system-ui,sans-serif;padding:24px">
+<p id="note">Opening GitHub…</p>
+<script>
+const to = new URLSearchParams(location.search).get("to") || "";
+if (to.startsWith("https://github.com/pthom/mandelbench/"))
+    location.replace(to);
+else
+    document.getElementById("note").textContent = "Nothing to open here.";
+</script>
+</body>
+</html>

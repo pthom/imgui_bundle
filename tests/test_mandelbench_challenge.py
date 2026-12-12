@@ -1,0 +1,111 @@
+"""mandelbench's "Your turn" (bench_challenge.py): the check of a visitor's Python, and the two scripts kept equal to the
+page (their official code, their views, their shader). No GUI, no GPU."""
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+PAGE = (Path(__file__).parent.parent / "bindings/imgui_bundle/demos_python/playground/examples/explorables/"
+        "mandelbench")
+sys.path.insert(0, str(PAGE))
+import bench_challenge  # noqa: E402
+import bench_shader  # noqa: E402
+
+
+def official_function(name: str) -> str:
+    """A strategy's function in mandelbench.py, as its text (importing the page would compile its C++)"""
+    text = (PAGE / "mandelbench.py").read_text(encoding="utf-8")
+    start = text.index(f"def {name}(")
+    return text[start:text.index("# ::endcode\n", start)]
+
+
+NUMPY_CODE = bench_challenge.starting_code(official_function("numpy_strategy"))
+PLAIN_CODE = bench_challenge.starting_code(official_function("python_strategy"))
+NOQA = re.compile(r"  # noqa: [A-Z0-9, ]+$", re.M)
+
+
+def official_counts(view: bench_challenge.View) -> np.ndarray:
+    run = bench_challenge.PythonRun(NUMPY_CODE, lambda _: np.zeros(0), 256)
+    run.start_pass(view)
+    assert run.run is not None
+    for _ in run.run:
+        pass
+    return np.asarray(run.iterations)
+
+
+def run_to_end(code: str) -> bench_challenge.Outcome:
+    run = bench_challenge.PythonRun(code, official_counts, 256)
+    while not run.outcome.done:
+        run.advance(0.05)
+    return run.outcome
+
+
+def test_the_official_numpy_passes() -> None:
+    outcome = run_to_end(NUMPY_CODE)
+    assert outcome.verified and outcome.worst_share() == 0
+
+
+def test_a_wrong_radius_fails_with_its_time() -> None:
+    outcome = run_to_end(NUMPY_CODE.replace("abs_z > ESCAPE_RADIUS", "abs_z > 2"))
+    assert not outcome.verified and outcome.failed_check is not None and outcome.best is not None
+
+
+def test_a_mirrored_picture_fails_on_a_hidden_view() -> None:
+    """The benchmark's picture is symmetric (row r and row HEIGHT - r): half of it, mirrored, passes there, and not
+    on the hidden views"""
+    mirrored = NUMPY_CODE.replace("        yield n / max_iter\n", "        yield n / max_iter\n"
+                                  "    iterations[HEIGHT // 2 + 1:] = iterations[HEIGHT // 2 - 1:0:-1]\n")
+    outcome = run_to_end(mirrored)
+    assert outcome.failed_check is not None and outcome.failed_check.view > 0
+
+
+@pytest.mark.parametrize("code, title, line", [
+    (NUMPY_CODE.replace("        yield n / max_iter\n", ""), "my_strategy() must yield", 7),
+    (NUMPY_CODE.replace("z = z * z + c", "z = z * zz + c"), "Your code stopped on an error", 17),
+    (NUMPY_CODE.replace("z = z * z + c", "z = z * z + c +"), "Your code did not run", 17),
+])
+def test_errors_at_their_line(code: str, title: str, line: int) -> None:
+    failure = run_to_end(code).failure
+    assert failure is not None and (failure.title, failure.line) == (title, line)
+
+
+def test_a_slow_pace_stops() -> None:
+    slow = PLAIN_CODE.replace("n += 1", "n += 1\n                sum(range(3000))")
+    failure = run_to_end(slow).failure
+    assert failure is not None and "too slow" in failure.title
+
+
+def test_compiler_logs() -> None:
+    assert bench_challenge.compiler_failure("ERROR: 0:12: 'zz' : undeclared identifier").line == 12
+    assert bench_challenge.compiler_failure('0(7) : error C1008: undefined variable "zz"').line == 7
+
+
+def test_the_python_script_holds_the_page_code() -> None:
+    """Its default code is the page's NumPy start, its official versions the page's, its views the page's"""
+    script = (PAGE / "mandelbench_challenge.py").read_text(encoding="utf-8")
+    assert NOQA.sub("", bench_challenge.official_code_in_script(bench_challenge.PYTHON)) == NUMPY_CODE
+    for code in (NUMPY_CODE, PLAIN_CODE):
+        body = code.split('    """Each pixel: the iteration where it escaped (max_iter: never), and |z| then"""\n')[1]
+        assert body in script
+    views = [(view.center, view.width, view.pixels) for view in bench_challenge.CHECK_VIEWS]
+    assert f"VIEWS = {views}"[:40] in script.replace("\n", "")
+    assert script.count("TOLERANCE = (0.001, 1)") == 1
+
+
+def test_the_gpu_script_holds_the_page_shader() -> None:
+    script = (PAGE / "mandelbench_challenge_gpu.py").read_text(encoding="utf-8")
+    assert bench_challenge.official_code_in_script(bench_challenge.GLSL) == \
+        f'ESCAPE_FUNCTION = r"""{bench_shader.ESCAPE_FUNCTION}"""\n'
+    for part in (bench_shader.VERTEX_SHADER, bench_shader.SHADER_INPUTS, bench_shader.COLORS_MAIN,
+                 bench_shader.COUNTS_MAIN):
+        assert part in script
+
+
+@pytest.mark.parametrize("track", [bench_challenge.PYTHON, bench_challenge.GLSL])
+def test_a_filled_script_compiles(track: str) -> None:
+    code = "def my_strategy(a, b, c):\n    yield 1.0\n" if track == bench_challenge.PYTHON else "int escape() {}"
+    text = bench_challenge.script_with_code(track, code)
+    compile(text, bench_challenge.SCRIPTS[track], "exec")
+    assert code.rstrip() in text

@@ -115,6 +115,7 @@ PYTHON_HEADER = """# my_strategy() fills iterations (each pixel's count, max_ite
 # Given: WIDTH, HEIGHT, ESCAPE_RADIUS, grid() (left, top, pixel size).
 import numpy as np  # or anything else that comes with this page's Python
 
+
 """
 MY_STRATEGY_DEF = "def my_strategy(iterations, last_abs_z, max_iter):"
 MY_STRATEGY_DOC = '    """Each pixel: the iteration where it escaped (max_iter: never), and |z| then"""'
@@ -512,7 +513,7 @@ def script_with_code(track: str, code: str) -> str:
     head, rest = text.split(SCRIPT_START + "\n", 1)
     _, tail = rest.split(SCRIPT_END + "\n", 1)
     if track == GLSL:
-        code = f'ESCAPE_FUNCTION = """{code.rstrip()}\n"""'
+        code = f'ESCAPE_FUNCTION = r"""{code.rstrip()}\n"""'
     return f"{head}{SCRIPT_START}\n{code.rstrip()}\n{SCRIPT_END}\n{tail}"
 
 
