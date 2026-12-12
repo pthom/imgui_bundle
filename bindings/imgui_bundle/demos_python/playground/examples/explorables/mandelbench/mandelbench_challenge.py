@@ -148,6 +148,14 @@ def best_time(strategy: Callable[..., Any], runs: int) -> float:
     return min(compute(strategy, VIEWS[0])[2] for _ in range(runs))
 
 
+def compared(ratio: float, official: str) -> str:
+    """ "2.31x faster than the official NumPy", or slower"""
+    if f"{ratio:.2f}" == "1.00":
+        return f"as fast as the official {official}"
+    return f"{ratio:.2f}x faster than the official {official}" if ratio > 1 else \
+        f"{1 / ratio:.2f}x slower than the official {official}"
+
+
 def main() -> None:
     print("The check, against the official NumPy (at most 0.1% of the pixels may differ, by 1 iteration):")
     passed = check(my_strategy)
@@ -158,8 +166,8 @@ def main() -> None:
     plain = times["Official plain Python"]
     for name, seconds in times.items():
         print(f"  {name:24} {1000 * seconds:9.1f} ms   {plain / seconds:7.1f}x faster than plain Python")
-    print(f"\nYours: {times['Official NumPy'] / times['Yours']:.2f}x faster than the official NumPy, "
-          f"{plain / times['Yours']:.2f}x faster than the official plain Python.")
+    print(f"\nYours: {compared(times['Official NumPy'] / times['Yours'], 'NumPy')}, "
+          f"{compared(plain / times['Yours'], 'plain Python')}.")
     if not passed:
         print("But not the same picture: this is not a win yet. show_picture() shows yours.")
     print("Measured on this machine. The page in a browser gives other times: compare within one place.")

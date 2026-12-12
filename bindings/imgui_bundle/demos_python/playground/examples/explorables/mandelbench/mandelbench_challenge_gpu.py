@@ -300,10 +300,18 @@ def steps(report: list[str]) -> Iterator[str]:
     for name, program in (("Official GPU", official[0]), ("Yours", yours[0])):
         seconds = best[program]
         report.append(f"  {name:24} {1000 * seconds:9.3f} ms   {work / seconds / 1e9:8.1f} G iterations/s")
-    report.append(f"\nYours: {best[official[0]] / best[yours[0]]:.2f}x faster than the official GPU.")
+    report.append(f"\nYours: {compared(best[official[0]] / best[yours[0]], 'GPU')}.")
     if not passed:
         report.append("But not the same picture: this is not a win yet.")
     report.append("Measured on this machine. The page in a browser gives other times: compare within one place.")
+
+
+def compared(ratio: float, official: str) -> str:
+    """ "2.31x faster than the official NumPy", or slower"""
+    if f"{ratio:.2f}" == "1.00":
+        return f"as fast as the official {official}"
+    return f"{ratio:.2f}x faster than the official {official}" if ratio > 1 else \
+        f"{1 / ratio:.2f}x slower than the official {official}"
 
 
 def main() -> None:
