@@ -4115,6 +4115,7 @@ def start_your_turn() -> None:
         track.editor.set_language(imgui_color_text_edit.TextEditor.lookup_language(language))
         track.editor.set_palette(imgui_color_text_edit.TextEditor.get_dark_palette())
         track.editor.set_show_whitespaces_enabled(False)
+        track.editor.set_insert_spaces_on_tabs(True)  # the starting codes indent with spaces: a tab would mix them
         saved_start = bench_runs.load_pref(f"your_turn_start_{track.name}")
         if saved_start.isdigit() and int(saved_start) < len(track.starts):
             track.start = int(saved_start)
