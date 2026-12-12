@@ -954,6 +954,12 @@ void py_init_module_imgui_color_text_edit(nb::module_& m)
             &TextEditor::ClearTextContextMenuCallback)
         .def("has_text_context_menu_callback",
             &TextEditor::HasTextContextMenuCallback)
+        .def("set_touch_clipboard_menu_enabled",
+            &TextEditor::SetTouchClipboardMenuEnabled, nb::arg("value"))
+        .def("is_touch_clipboard_menu_enabled",
+            &TextEditor::IsTouchClipboardMenuEnabled)
+        .def("show_clipboard_menu_items",
+            &TextEditor::ShowClipboardMenuItems, "the menu items Copy, Select all and Paste (when editable), for a text context menu callback")
         .def("set_text_hover_callback",
             &TextEditor::SetTextHoverCallback, nb::arg("callback"))
         .def("clear_text_hover_callback",

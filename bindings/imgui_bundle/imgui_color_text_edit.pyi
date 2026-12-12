@@ -1259,6 +1259,20 @@ class TextEditor:
     def has_text_context_menu_callback(self) -> bool:
         pass
 
+    # on a touch screen, a long press on the text (a right click) shows Copy, Select all and Paste when no text context
+    # menu callback is set; an app that opens its own popup on a right click turns this off
+    # inline void SetTouchClipboardMenuEnabled(bool value);    /* original C++ signature */
+    def set_touch_clipboard_menu_enabled(self, value: bool) -> None:
+        pass
+    # inline bool IsTouchClipboardMenuEnabled() const;    /* original C++ signature */
+    def is_touch_clipboard_menu_enabled(self) -> bool:
+        pass
+
+    # void ShowClipboardMenuItems();    /* original C++ signature */
+    def show_clipboard_menu_items(self) -> None:
+        """ the menu items Copy, Select all and Paste (when editable), for a text context menu callback"""
+        pass
+
     # inline void SetTextHoverCallback(std::function<void(PopupData& data)> callback);    /* original C++ signature */
     def set_text_hover_callback(
         self,
