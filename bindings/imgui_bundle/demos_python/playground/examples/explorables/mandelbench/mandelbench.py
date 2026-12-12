@@ -246,6 +246,9 @@ SAMPLE_ROWS = 6  # at the start, plain Python computes one row in this many: its
 WARM_UP_ROWS = 20  # and before that, one row in this many, not timed: a browser compiles the interpreter as it runs
 GPU_TIMING_SECONDS = 0.1  # the GPU computes the picture again and again for this long, and gives the time of one:
 #                           long enough for a browser's clock, which may tick every millisecond only
+# Above this, a GPU's speed is a timing that went wrong, not a speed: neither shown nor shared. About 3.5 times the
+# fastest run seen, an RTX 4090 at 5.7 T iterations/s (a Mali phone read 1.75 T when a browser's wait did not wait)
+MAX_GPU_SPEED = 20e12
 GPU_WARM_UP_SECONDS = 2.0  # the GPU strategy computes this long before it times anything: an idle card is slow at first
 GPU_MAX_SECONDS = 5.0  # then it goes on while its time gets better, up to this long after its start
 # Limits in counts, whatever the clock says: a clock that reads wrong (Safari's Pyodide has misread fractional
@@ -737,8 +740,11 @@ reaches WebGL through Pyodide's bridge to JavaScript. On the desktop, it goes th
 > on the boundary differ from the other strategies, and a deep zoom would need more precision.
 
 ##### **How is it timed?**
-* A drawing call only queues the work, and returns at once. So the strategy reads one pixel back, which waits until the
-  GPU is done. The time includes that wait.
+* A drawing call only queues the work, and returns at once. So the strategy waits until the GPU is done, and the time
+  includes that wait. On the desktop, it reads one pixel back. In a browser, it puts a fence after the pictures, and
+  notes when the GPU passes it: on some phones (a Mali GPU), a pixel came back before the other pictures were done,
+  and the GPU looked 90 times faster than it is. A speed above any GPU's (`MAX_GPU_SPEED`) is neither shown nor
+  shared.
 * The wait has a cost of its own, and one small picture leaves most of a GPU idle. So the strategy draws many
   pictures side by side into one large texture, up to 64, then waits once, and divides. In one call: each picture is
   a copy (an instance) of the same rectangle, which the vertex shader places in its tile. In a browser, each call
@@ -1203,7 +1209,16 @@ class Race:
         both are known. The GPU fills no array: its picture is the one that the other strategies count, at the same
         limit."""
         work, best = WORK.get(self.max_iter(i)), self.results[i].best
-        return work / best if work and best else None
+        if not work or not best or self.timing_looks_wrong(i):
+            return None
+        return work / best
+
+    def timing_looks_wrong(self, i: int) -> bool:
+        """A GPU faster than any GPU can be (MAX_GPU_SPEED): its time is wrong"""
+        work, best = WORK.get(self.max_iter(i)), self.results[i].best
+        if not STRATEGIES[i].on_gpu or not work or not best:
+            return False
+        return work / best > MAX_GPU_SPEED
 
 
 def colors(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> np.ndarray:
@@ -1695,6 +1710,8 @@ def card_figures(race: Race, i: int, speed_unit: str) -> tuple[str, str]:
         # A browser may tick its clock every millisecond only (a page without cross-origin isolation), or less
         # often: a strategy faster than one tick takes 0 ms
         return "Too fast", "to time"
+    if race.timing_looks_wrong(i):
+        return "?", "This GPU's timing looks wrong"
     if result.best is not None:
         return "...", ""  # the GPU, done before any strategy counted the iterations of its picture
     if race.running() == i and race.is_computing():
