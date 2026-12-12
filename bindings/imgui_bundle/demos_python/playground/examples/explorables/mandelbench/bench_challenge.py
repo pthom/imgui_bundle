@@ -282,8 +282,8 @@ class PythonRun:
     time. It runs on the benchmark's picture, checked; then on the hidden views, checked; then again on the benchmark's
     picture, timed as the benchmark times the official versions (TIMING_SECONDS). A failed check ends the run, its time
     kept.
-    Each run executes the code again, in a new module, and its time counts that too: nothing computed in a run is left
-    for the next one."""
+    Each run executes the code again, in a new module, and its time counts that too: a fresh start for each run. A cache
+    kept elsewhere on purpose would escape it: people read the posts."""
 
     def __init__(self, code: str, official_counts: Callable[[View], Reading], max_iter: int,
                  picture: View = BENCHMARK_VIEW, checked: bool = True) -> None:
