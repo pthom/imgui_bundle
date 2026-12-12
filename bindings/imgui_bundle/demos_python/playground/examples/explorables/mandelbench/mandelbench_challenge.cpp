@@ -17,7 +17,14 @@
 //           (in a "Developer Command Prompt for VS", which sets up cl)
 // On an x86 CPU, add -march=native (clang, gcc) or /arch:AVX2 (MSVC): the compiler may then use its widest SIMD
 // instructions (AVX2: 4 doubles at once). An ARM CPU's SIMD instructions are always on.
-// To look at the machine code: https://godbolt.org, or -S. To profile: perf (Linux), Instruments (macOS), VTune.
+// To look at the machine code: https://godbolt.org (paste your function), or -S.
+//
+// To profile: build with -g (your lines show in the profile), and set THREADS = 1 (one thread is easier to read).
+//   Linux:    perf record -g ./challenge && perf report    (then "perf annotate": the hot instructions)
+//             Ubuntu forbids perf to users by default: sudo sysctl kernel.perf_event_paranoid=1 (until a reboot)
+//   macOS:    xcrun xctrace record --template "Time Profiler" --launch -- ./challenge    (opens in Instruments)
+//   Windows:  Visual Studio, Debug > Performance Profiler > CPU Usage
+//   Any:      Intel VTune, AMD uProf
 //
 // Measured on this machine. The page compiles to WebAssembly, whose SIMD registers hold 2 doubles: the gains differ.
 // Compare within one place. WebAssembly's intrinsics (<wasm_simd128.h>) do not compile here, nor a CPU's on the page.
