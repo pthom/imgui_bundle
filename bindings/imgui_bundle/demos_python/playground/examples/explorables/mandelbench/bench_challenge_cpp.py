@@ -81,9 +81,12 @@ def full_source(code: str) -> str:
 # In a browser: as build_wasm.sh's standalone module, which bench_cpp_worker.js runs. A WASI reactor: no main(), its
 # functions called again and again. -msimd128: WebAssembly SIMD (2 doubles at once)
 WASM_FILE = "your_code.wasm"
+# Each worker's copy of the module grows its memory up to this, at most (a picture's arrays take 1.2 MB): past it, an
+# allocation fails and the code stops, reported as a crash, before the workers together exhaust the tab's memory
+WASM_MAX_MEMORY = 64 * 1024 * 1024  # a multiple of WebAssembly's page, 64 KB
 WASM_ARGS = ["clang++", "-O3", "-msimd128", "-mexec-model=reactor", "-fno-exceptions",
              f"-Wl,--export={YOUR_FUNCTION}", "-Wl,--export=malloc", "-Wl,--export=free",
-             "your_code.cpp", "-o", WASM_FILE]
+             f"-Wl,--max-memory={WASM_MAX_MEMORY}", "your_code.cpp", "-o", WASM_FILE]
 
 # clang's "your_code.cpp:38:20: error: expected ';'", MSVC's "your_code.cpp(38): error C2143: ..."
 ERROR_LINE = re.compile(r"your_code\.cpp(?::(\d+):\d+:|\((\d+)\)\s*:)\s*(?:fatal )?error\s*\w*:\s*(.*)")
@@ -321,7 +324,8 @@ class CppRun:
             return
         if job.error:
             self.stop(Failure("Your code crashed", f"In mandelbrot(): {job.error}. No line: a crash in WebAssembly "
-                              "does not say where. An index past an array's end is the usual cause.", kind=ERROR))
+                              "does not say where. The usual causes: an index past an array's end, or more memory "
+                              f"than the page allows ({WASM_MAX_MEMORY // (1024 * 1024)} MB).", kind=ERROR))
 
     def timed(self, row: tuple[str, str], seconds: float) -> None:
         outcome = self.outcome
