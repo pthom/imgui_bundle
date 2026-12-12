@@ -252,6 +252,11 @@ class Outcome:
         return max((one.share for one in self.checks), default=0.0)
 
 
+RUN_ENDED = object()  # what next() gives at the end of the visitor's generator: a bare yield gives None
+# The visitor's code: any error, at its line, and exit() too (SystemExit): the page goes on
+YOUR_ERRORS = (Exception, SystemExit)
+
+
 def your_line(error: BaseException) -> int:
     """The line of the visitor's code where an error happened, from 1 (0: not in it)"""
     if isinstance(error, SyntaxError) and error.filename == YOUR_CODE:
@@ -262,6 +267,8 @@ def your_line(error: BaseException) -> int:
 
 def error_text(error: BaseException) -> str:
     """The exception's last line, as Python prints it"""
+    if isinstance(error, SystemExit):
+        return "exit() was called"
     if isinstance(error, SyntaxError):
         return f"{type(error).__name__}: {error.msg}"
     return traceback.format_exception_only(error)[-1].strip()
@@ -299,7 +306,7 @@ class PythonRun:
                 self.stop(Failure("my_strategy() must yield", "Yield your progress (0 to 1) now and then, as the "
                                   "official code does: without it, the page would freeze until the end.",
                                   strategy.__code__.co_firstlineno))
-        except Exception as error:  # noqa: BLE001  # the visitor's code: any error, at its line
+        except YOUR_ERRORS as error:
             self.stop(Failure("Your code did not run", error_text(error), your_line(error)))
 
     def my_strategy(self, view: View) -> Any:
@@ -335,16 +342,19 @@ class PythonRun:
                     self.start_pass(self.views_left[0] if self.views_left else self.picture_view)
                 assert self.run is not None
                 start = time.perf_counter()
-                progress = next(self.run, None)
-            except Exception as error:  # noqa: BLE001  # the visitor's code: any error, at its line
+                progress: Any = next(self.run, RUN_ENDED)
+            except YOUR_ERRORS as error:
                 self.stop(Failure("Your code stopped on an error", error_text(error), your_line(error)))
                 return
             step = time.perf_counter() - start
             self.pass_seconds += step
-            if progress is None:
+            if progress is RUN_ENDED:
                 self.end_pass()
                 continue
-            self.progress = float(progress) if isinstance(progress, (int, float)) else self.progress
+            try:  # a progress of any number type (a bare yield: none)
+                self.progress = float(progress)
+            except (TypeError, ValueError):
+                pass
             whole = self.pass_seconds / self.progress if self.progress > 0 else 0.0  # at this pace
             if step > STEP_MAX_SECONDS or whole > PICTURE_MAX_SECONDS:
                 self.stop_slow(step, whole)

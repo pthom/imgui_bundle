@@ -177,3 +177,16 @@ def test_a_best_per_starting_version(monkeypatch: pytest.MonkeyPatch) -> None:
     bench_challenge.save_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET, bests)
     again = bench_challenge.load_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET)
     assert again["NumPy"].code == "a" and again["plain Python"].code == "b"
+
+
+@pytest.mark.parametrize("change, verified", [
+    ("        yield n / max_iter\n", "        yield\n"),  # a bare yield: no progress, the run goes on
+    ("        yield n / max_iter\n", "        yield np.float32(n / max_iter)\n"),
+])
+def test_progress_of_any_kind(change: str, verified: str) -> None:
+    assert run_to_end(NUMPY_CODE.replace(change, verified)).verified
+
+
+def test_exit_is_an_error_at_its_line() -> None:
+    failure = run_to_end(NUMPY_CODE.replace("        z = z * z + c\n", "        exit()\n")).failure
+    assert failure is not None and failure.title == "Your code stopped on an error" and failure.line == 23
