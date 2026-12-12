@@ -4069,6 +4069,9 @@ class YourTurn:
     official_glsl_picture: tuple[Any, Any] | None = None
     started: bool = False
     phone_code_size_set: bool = False  # on a phone, the code starts at PHONE_CODE_SIZE, once
+    tutor_message: str = ""  # the last one copied for an AI tutor
+    tutor_copied_at: float = -1e9  # when
+    tutor_shown: bool = False  # "See what it says": it shows under its button
     # Per card: the height of what follows its scrolling text, at the last frame (the text takes the rest)
     footer_heights: dict[str, float] = field(default_factory=dict)
 
@@ -4758,6 +4761,34 @@ def reading_links(track: Track) -> None:
     rich_md.render(section_text(f"Your turn, {name} reading"))
     if imgui.collapsing_header("More links"):
         rich_md.render(section_text(f"Your turn, {name} more links"))
+    imgui.pop_font()
+    if imgui.collapsing_header("Stuck, or want a guide?"):
+        tutor(track)
+
+
+def tutor(track: Track) -> None:
+    """ "Copy for your AI tutor": a message to paste into the AI assistant of the visitor's choice, which asks it to
+    coach, with the code. A note says what was copied, and "See what it says" shows it."""
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}  Copy for your AI tutor", ImVec2(0, thumb_height())):
+        YOUR_TURN.tutor_message = bench_challenge.tutor_message(track.name, track.code())
+        imgui.set_clipboard_text(YOUR_TURN.tutor_message)
+        YOUR_TURN.tutor_copied_at = imgui.get_time()
+    push_font_at(None, em_size(0.85))
+    imgui.push_text_wrap_pos(0.0)
+    dimmed_text("Copies a request to coach you, with your code, for the AI assistant of your choice.")
+    if imgui.get_time() - YOUR_TURN.tutor_copied_at < NOTE_SECONDS or YOUR_TURN.tutor_shown:
+        imgui.text_colored(hex_color(VERDICT_COLORS["ok"]), f"{icons_fontawesome_6.ICON_FA_CHECK}  Copied")
+        imgui.same_line()
+        imgui.text_wrapped(f"a request to coach you, and your code ({count_text(len(YOUR_TURN.tutor_message))} "
+                           "characters). Paste it into your AI assistant.")
+        if imgui.small_button("Hide it" if YOUR_TURN.tutor_shown else "See what it says"):
+            YOUR_TURN.tutor_shown = not YOUR_TURN.tutor_shown
+    if YOUR_TURN.tutor_shown:
+        code_font = rich_md.get_code_font()
+        imgui.push_font(code_font.font, code_font.size * 0.85)
+        imgui.text_wrapped(YOUR_TURN.tutor_message)
+        imgui.pop_font()
+    imgui.pop_text_wrap_pos()
     imgui.pop_font()
 
 
