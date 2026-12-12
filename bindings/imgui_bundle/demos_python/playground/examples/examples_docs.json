@@ -108,6 +108,7 @@
       "ImmVision",
       "code editor",
       "ImGuiKit",
+      "ImGuiTouch",
       "browser APIs"
     ],
     "cpp": false

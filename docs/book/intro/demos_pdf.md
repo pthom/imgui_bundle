@@ -1081,7 +1081,7 @@ opens its page, with its code. The band under the tracks runs them all again, at
 
 *Python*
 
-*Uses: ImPlot, ImmVision, code editor, ImGuiKit, browser APIs*
+*Uses: ImPlot, ImmVision, code editor, ImGuiKit, ImGuiTouch, browser APIs*
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbench/mandelbench.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbench/mandelbench.py)
 

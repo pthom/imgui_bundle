@@ -1292,7 +1292,7 @@ A picture of the Mandelbrot set, computed again and again: in plain Python, with
 Each strategy's track shows its speed, and how many times faster than plain Python it is. Choose a track: its short note tells how the strategy works, and "How it works" opens its page, with its code. The band under the tracks runs them all again, at another limit of iterations.
 :::
 
-*Uses: ImPlot, ImmVision, code editor, ImGuiKit, browser APIs*
+*Uses: ImPlot, ImmVision, code editor, ImGuiKit, ImGuiTouch, browser APIs*
 
 {span .demo-lang}`Python:` [▶︎ Run](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandelbench/mandelbench.py) · [Code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandelbench/mandelbench.py)
 
