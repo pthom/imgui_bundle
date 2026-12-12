@@ -4006,6 +4006,7 @@ CARD_FADE_PX = 36.0  # the fade at the bottom of a card's text, while more is be
 SAVE_AFTER_SECONDS = 1.0  # the code is saved this long after the typing stops
 NOTE_SECONDS = 4.0  # a short note ("Saved to Downloads/...") shows this long
 INTRO_SEEN_PREF = "your_turn_intro_seen"
+OWN_WORDS = "Please write the explanation in your own words: we want to read you, not an AI."  # above Post's button
 # The verdict's marks
 PASSED_MARK, FAILED_MARK, STOP_MARK = (icons_fontawesome_6.ICON_FA_CHECK, icons_fontawesome_6.ICON_FA_XMARK,
                                        icons_fontawesome_6.ICON_FA_SQUARE)
@@ -4066,7 +4067,7 @@ YOUR_TURN = YourTurn()
 def official_source(i: int) -> str:
     """A strategy's code, as the visitor starts from it: its function as my_strategy(), or the shader's escape()"""
     if STRATEGIES[i].on_gpu:
-        return str(ESCAPE_FUNCTION)
+        return str(bench_challenge.glsl_starting_code(ESCAPE_FUNCTION))
     return str(bench_challenge.starting_code(inspect.getsource(STRATEGIES[i].compute)))
 
 
@@ -4867,6 +4868,9 @@ def post_card(track: Track, wide: bool) -> None:
         # Through the page's go.html, which redirects there: a tap on GitHub's own address would open GitHub's app
         # (iOS), which drops a new discussion's text
         url = f"{js_location().origin}/mandelbench/go.html?to={urllib.parse.quote(url, safe='')}"
+    imgui.push_text_wrap_pos(0.0)
+    imgui.text_wrapped(OWN_WORDS)
+    imgui.pop_text_wrap_pos()
     imgui.begin_disabled(not can_post)
     clicked = accent_button(f"Copy and open the discussion  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}",
                             ImVec2(0, thumb_height()))

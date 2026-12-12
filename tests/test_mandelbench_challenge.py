@@ -62,9 +62,9 @@ def test_a_mirrored_picture_fails_on_a_hidden_view() -> None:
 
 
 @pytest.mark.parametrize("code, title, line", [
-    (NUMPY_CODE.replace("        yield n / max_iter\n", ""), "my_strategy() must yield", 7),
-    (NUMPY_CODE.replace("z = z * z + c", "z = z * zz + c"), "Your code stopped on an error", 17),
-    (NUMPY_CODE.replace("z = z * z + c", "z = z * z + c +"), "Your code did not run", 17),
+    (NUMPY_CODE.replace("        yield n / max_iter\n", ""), "my_strategy() must yield", 13),
+    (NUMPY_CODE.replace("z = z * z + c", "z = z * zz + c"), "Your code stopped on an error", 23),
+    (NUMPY_CODE.replace("z = z * z + c", "z = z * z + c +"), "Your code did not run", 23),
 ])
 def test_errors_at_their_line(code: str, title: str, line: int) -> None:
     failure = run_to_end(code).failure
@@ -85,7 +85,9 @@ def test_compiler_logs() -> None:
 def test_the_python_script_holds_the_page_code() -> None:
     """Its default code is the page's NumPy start, its official versions the page's, its views the page's"""
     script = (PAGE / "mandelbench_challenge.py").read_text(encoding="utf-8")
-    assert NOQA.sub("", bench_challenge.official_code_in_script(bench_challenge.PYTHON)) == NUMPY_CODE
+    assert NOQA.sub("", bench_challenge.official_code_in_script(bench_challenge.PYTHON)) == \
+        bench_challenge.without_ai_note(NUMPY_CODE)
+    assert script.startswith(bench_challenge.ai_note("#"))
     for code in (NUMPY_CODE, PLAIN_CODE):
         body = code.split('    """Each pixel: the iteration where it escaped (max_iter: never), and |z| then"""\n')[1]
         assert body in script
@@ -96,6 +98,7 @@ def test_the_python_script_holds_the_page_code() -> None:
 
 def test_the_gpu_script_holds_the_page_shader() -> None:
     script = (PAGE / "mandelbench_challenge_gpu.py").read_text(encoding="utf-8")
+    assert script.startswith(bench_challenge.ai_note("#"))
     assert bench_challenge.official_code_in_script(bench_challenge.GLSL) == \
         f'ESCAPE_FUNCTION = r"""{bench_shader.ESCAPE_FUNCTION}"""\n'
     for part in (bench_shader.VERTEX_SHADER, bench_shader.SHADER_INPUTS, bench_shader.COLORS_MAIN,
@@ -109,3 +112,10 @@ def test_a_filled_script_compiles(track: str) -> None:
     text = bench_challenge.script_with_code(track, code)
     compile(text, bench_challenge.SCRIPTS[track], "exec")
     assert code.rstrip() in text
+
+
+def test_the_ai_note_tops_every_starting_code() -> None:
+    assert NUMPY_CODE.startswith(bench_challenge.ai_note("#")) and PLAIN_CODE.startswith(bench_challenge.ai_note("#"))
+    assert bench_challenge.glsl_starting_code(bench_shader.ESCAPE_FUNCTION).startswith(bench_challenge.ai_note("//"))
+    filled = bench_challenge.script_with_code(bench_challenge.PYTHON, NUMPY_CODE)
+    assert filled.count(bench_challenge.AI_NOTE[0]) == 1  # once, at the top of the file
