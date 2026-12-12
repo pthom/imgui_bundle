@@ -557,6 +557,23 @@ def post_text(track: str, started_from: str, scores: list[tuple[str, str]], chec
 
 
 # ======================================================================================================================
+#    For an AI tutor: a message the visitor pastes into their AI assistant, which asks it to coach, not to solve
+# ======================================================================================================================
+YOUR_TURN_URL = "https://codeballads.studio/mandelbench/?view=your_turn"
+TRACK_THINGS = {PYTHON: "Mandelbrot code", GLSL: "Mandelbrot shader (its escape() function, in GLSL)"}
+
+
+def tutor_message(track: str, code: str) -> str:
+    """The message, with the editor's code (its note to AI assistants included)"""
+    language = "python" if track == PYTHON else "glsl"
+    return (f"I'm doing a learning exercise from {YOUR_TURN_URL}: make this {TRACK_THINGS[track]} faster, while it "
+            "computes the same picture (the page checks it).\n"
+            "Please coach me step by step: give hints and ask questions before giving code, explain each idea, and let "
+            "me write the code myself.\n"
+            f"Here is the code:\n```{language}\n{code.rstrip()}\n```\n")
+
+
+# ======================================================================================================================
 #    The scripts: the visitor's code, in a file to run on their own machine
 # ======================================================================================================================
 SCRIPTS = {PYTHON: "mandelbench_challenge.py", GLSL: "mandelbench_challenge_gpu.py"}

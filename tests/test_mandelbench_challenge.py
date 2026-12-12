@@ -136,3 +136,8 @@ def test_the_mini_brot_races_too() -> None:
 def test_a_script_races_on_a_picture() -> None:
     text = bench_challenge.script_with_code(bench_challenge.PYTHON, NUMPY_CODE, "mini-brot")
     assert 'PICTURE = "mini-brot"' in text
+
+
+def test_the_tutor_message_holds_the_code() -> None:
+    message = bench_challenge.tutor_message(bench_challenge.GLSL, "int escape() {}")
+    assert "coach me step by step" in message and "```glsl\nint escape() {}\n```" in message
