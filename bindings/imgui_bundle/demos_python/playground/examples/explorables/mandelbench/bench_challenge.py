@@ -483,19 +483,17 @@ def post_url(track: str, title: str, text: str) -> tuple[str, bool]:
     return f"{NEW_DISCUSSION_URLS[track]}&title={urllib.parse.quote(title)}&body={urllib.parse.quote(asked)}", False
 
 
-def post_text(track: str, started_from: str, score: float, outcome: Outcome, device: str, with_ai: bool,
+def post_text(track: str, started_from: str, score: str, check: str, device: str, with_ai: bool | None,
               code: str) -> str:
-    """The result, as markdown: the score, the check, the device, the use of AI, then the code"""
+    """The result, as markdown: the score and the check (as the verdict words them), the device, the use of AI (None:
+    not answered yet), then the code"""
     language = "python" if track == PYTHON else "glsl"
-    tolerance = TOLERANCES[track]
-    differ = share_text(outcome.worst_share())
-    check_line = (f"same counts on the benchmark's picture and {len(HIDDEN_VIEWS)} hidden views "
-                  f"(at most {differ} of pixels differ, {tolerance.text()} allowed)")
+    ai = "yes" if with_ai else "no" if with_ai is not None else "(yes or no: answer below)"
     return (f"**{TRACK_TITLES[track]}**, from {started_from}\n"
-            f"- Score: {score:.3g}x faster than the official {started_from}, on this device\n"
-            f"- Check: {check_line}\n"
+            f"- Score: {score}, on this device\n"
+            f"- Check: {check}\n"
             f"- Device: {device}\n"
-            f"- Written with AI: {'yes' if with_ai else 'no'}\n\n"
+            f"- Written with AI: {ai}\n\n"
             f"```{language}\n{code.rstrip()}\n```\n\n"
             "(The ideas I tried, the dead ends, how I worked:)\n")
 

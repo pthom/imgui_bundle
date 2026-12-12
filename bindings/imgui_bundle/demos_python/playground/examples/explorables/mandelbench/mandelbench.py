@@ -3997,7 +3997,7 @@ VERDICT_COLORS = {"ok": "#6fcf8f", "bad": "#e5606c", "warn": "#f2a63b"}  # the v
 YOURS_GROUND = "#232a36"  # the visitor's row: its ground, framed in the accent
 DIFFERS_COLOR = (255, 40, 60)  # a failed check: the pixels that differ, on the row's picture
 PHONE_CODE_SIZE = 0.85  # on a phone, the code's size at the first visit: about 40 characters a line at 322 px
-EDITOR_LINES_ON_PHONE = 12  # the editor's height on a phone, in lines at least: the page scrolls below it
+EDITOR_LINES_ON_PHONE = 8  # the editor's height on a phone, in lines at least: the page scrolls below it
 DESKTOP_ROW_EM, PHONE_ROW_EM = 4.4, 3.4  # a row's height
 YOURS_ONLY_BELOW_EM = 40  # a phone place shorter than this, in em, shows the visitor's row only (no official one)
 INTRO_EM = 40  # the intro's card on a wide window, in em (about 640 px)
@@ -4512,12 +4512,15 @@ def verdict(track: Track, wide: bool, width: float) -> None:
             failed.share <= tolerance.share else ""
         with verdict_box("bad", width):
             verdict_title(FAILED_MARK, "bad", "Not the same picture", wide)
-            verdict_small(f"{view_text}{share} of pixels differ{more}, in red on your row's picture ({allowed}). "
-                          "Your time is shown, but it is not a win.")
-            imgui.begin_disabled()
-            imgui.button("Post my result")
-            imgui.end_disabled()
-            imgui.same_line()
+            if wide:
+                verdict_small(f"{view_text}{share} of pixels differ{more}, in red on your row's picture ({allowed}). "
+                              "Your time is shown, but it is not a win.")
+                imgui.begin_disabled()
+                imgui.button("Post my result")
+                imgui.end_disabled()
+                imgui.same_line()
+            else:  # a phone: short, the rest of the room for the code
+                verdict_small(f"{view_text}{share} of pixels differ{more}, in red ({allowed}).")
             if imgui.button("Show the differences"):
                 open_your_turn_card("differences")
         return
@@ -4527,6 +4530,9 @@ def verdict(track: Track, wide: bool, width: float) -> None:
         verdict_title(PASSED_MARK, "ok", score_phrase(score, against), wide)
         runs = f"Best of {outcome.runs} run{'s' if outcome.runs > 1 else ''}"
         compile_note = ", compile time excluded" if track.name == bench_challenge.GLSL else ""
+        if not wide:  # a phone: short, Post in the run bar
+            verdict_small(f"Same counts on all {len(bench_challenge.CHECK_VIEWS)} views. {runs}.")
+            return
         verdict_small(f"On this device. {check_sentence(track, outcome)} {runs}{compile_note}.")
         if accent_button("Post my result"):
             YOUR_TURN.with_ai = None
@@ -4538,14 +4544,16 @@ def best_line(track: Track) -> None:
     best = track.best
     if best is None:
         return
-    imgui.align_text_to_frame_padding()
-    imgui.text_disabled("Your best so far:")
-    imgui.same_line()
-    imgui.text(score_phrase(best.score, best.against))
-    imgui.same_line()
-    imgui.text_disabled(best.when)
-    imgui.same_line()
-    if imgui.small_button("Load its code"):
+    with imgui_kit.flow("your best"):
+        imgui_kit.flow_next()
+        imgui.text_disabled("Your best so far:")
+        imgui_kit.flow_next()
+        imgui.text(score_phrase(best.score, best.against))
+        imgui_kit.flow_next()
+        imgui.text_disabled(best.when)
+        imgui_kit.flow_next()
+        load_clicked = imgui.small_button("Load its code")
+    if load_clicked:
         ask_first("Load the code of your best? Your code here will be replaced.",
                   functools.partial(load_code, track, best.code), track)
 
@@ -4584,9 +4592,11 @@ def download_script(track: Track) -> None:
 
 def experimental_tag() -> None:
     """ "experimental", small, in orange, framed: after the GLSL script's button"""
+    button_top, button_height = imgui.get_item_rect_min().y, imgui.get_item_rect_size().y
     imgui.same_line(0, em_size(0.3))
     push_font_at(None, em_size(0.8))
-    imgui.align_text_to_frame_padding()
+    imgui.set_cursor_screen_pos(ImVec2(imgui.get_cursor_screen_pos().x,
+                                       button_top + (button_height - imgui.get_text_line_height()) / 2))
     imgui.text_colored(hex_color(VERDICT_COLORS["warn"]), "experimental")
     min_, max_ = imgui.get_item_rect_min() - ImVec2(em_size(0.2), 0), imgui.get_item_rect_max() + ImVec2(em_size(0.2), 0)
     imgui.get_window_draw_list().add_rect(min_, max_, imgui.get_color_u32(ImVec4(0.95, 0.65, 0.23, 0.5)),
@@ -4595,10 +4605,12 @@ def experimental_tag() -> None:
 
 
 def editor_bar(track: Track, wide: bool) -> None:
-    """Start from, Reset, Download as a script, and the code's size. On a phone, shorter: icons"""
+    """Start from, Reset, Download as a script, and the code's size. On a phone, shorter: icons. Each part of the
+    flow is a group: the flow measures an item's last widget"""
     height = thumb_height()
     with imgui_kit.flow("editor bar"):
         imgui_kit.flow_next()
+        imgui.begin_group()
         imgui.align_text_to_frame_padding()
         imgui.text_disabled("Start from" if wide else "From")
         imgui.same_line()
@@ -4609,6 +4621,7 @@ def editor_bar(track: Track, wide: bool) -> None:
                     ask_first(f"Start from the official {AGAINST_NAMES[STRATEGIES[i].section]}? Your code here will "
                               "be replaced.", functools.partial(load_official, track, k), track)
             imgui.end_combo()
+        imgui.end_group()
         imgui_kit.flow_next()
         reset = f"{icons_fontawesome_6.ICON_FA_ROTATE_LEFT}" + ("  Reset" if wide else "")
         if imgui.button(f"{reset}###reset", ImVec2(0, height)):
@@ -4616,6 +4629,7 @@ def editor_bar(track: Track, wide: bool) -> None:
                       lambda: load_official(track, track.start), track)
         imgui.set_item_tooltip("Back to the official code")
         imgui_kit.flow_next()
+        imgui.begin_group()
         download = f"{icons_fontawesome_6.ICON_FA_DOWNLOAD}" + ("  Download as a script" if wide else "")
         if imgui.button(f"{download}###download", ImVec2(0, height)):
             download_script(track)
@@ -4623,8 +4637,11 @@ def editor_bar(track: Track, wide: bool) -> None:
                                "on your machine")
         if track.name == bench_challenge.GLSL:
             experimental_tag()
+        imgui.end_group()
         imgui_kit.flow_next()
+        imgui.begin_group()
         code_size_stepper(height)
+        imgui.end_group()
     if YOUR_TURN.note and imgui.get_time() - YOUR_TURN.note_since < NOTE_SECONDS:
         push_font_at(None, em_size(0.85))
         imgui.text_disabled(YOUR_TURN.note)
@@ -4812,8 +4829,9 @@ def post_card_content(track: Track) -> tuple[str, str, bool]:
     device = bench_runs.machine_text(MACHINE) if MACHINE else platform.platform()
     where = MACHINE.get("browser") or f"Python {MACHINE.get('python', '')}"
     title_text = f"{score_phrase(score, against)} ({MACHINE.get('system', '')}, {where})"
-    text = bench_challenge.post_text(track.name, START_NAMES[STRATEGIES[track.ran_from].section], score, run.outcome,
-                                     device, bool(YOUR_TURN.with_ai), track.ran_code)
+    text = bench_challenge.post_text(track.name, START_NAMES[STRATEGIES[track.ran_from].section],
+                                     score_phrase(score, against), check_sentence(track, run.outcome).rstrip("."),
+                                     device, YOUR_TURN.with_ai, track.ran_code)
     return text, title_text, YOUR_TURN.with_ai is not None
 
 
@@ -4821,7 +4839,7 @@ def post_card(track: Track, wide: bool) -> None:
     """Post my result: the post's preview, "Written with AI" (no default: the visitor says which), then Copy and open"""
     text, title_text, can_post = post_card_content(track)
     style = imgui.get_style()
-    footer = 3 * thumb_height() + 4 * style.item_spacing.y + imgui.get_text_line_height_with_spacing() * 2
+    footer = 2 * thumb_height() + 4 * style.item_spacing.y + imgui.get_text_line_height_with_spacing()
     code_font = rich_md.get_code_font()
 
     def preview() -> None:
