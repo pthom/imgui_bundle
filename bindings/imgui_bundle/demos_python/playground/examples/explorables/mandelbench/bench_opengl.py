@@ -195,6 +195,11 @@ class GpuPicture:
             self.seconds = seconds
         return seconds
 
+    def start_timing(self, left: float, top: float, pixel_size: float, max_iter: int, min_seconds: float,
+                     shaders: Shaders | None = None, framebuffer: int | None = None) -> "DoneTiming":
+        """As bench_webgl.py's: here the timing is done at once, by draw_timed()"""
+        return DoneTiming(self.draw_timed(left, top, pixel_size, max_iter, min_seconds, shaders, framebuffer))
+
     def read_back(self, shaders: Shaders, left: float, top: float, pixel_size: float, max_iter: int, width: int,
                   height: int) -> tuple[np.ndarray, np.ndarray]:
         """Each pixel's count, as escape() gives it, and |z| then, for a picture of this size: two arrays, their first
@@ -209,3 +214,12 @@ class GpuPicture:
         rgba = np.frombuffer(bytes(data), np.uint8).reshape(height, width, 4).astype(np.int32)
         log_z = (rgba[:, :, 2] + 256 * rgba[:, :, 3]) / 65535 * 16
         return rgba[:, :, 0] + 256 * rgba[:, :, 1], np.exp2(log_z).astype(np.float32)
+
+
+@dataclass
+class DoneTiming:
+    """A timing already done: OpenGL can wait for the GPU in the middle of a frame"""
+    seconds: float
+
+    def advance(self) -> bool:
+        return True

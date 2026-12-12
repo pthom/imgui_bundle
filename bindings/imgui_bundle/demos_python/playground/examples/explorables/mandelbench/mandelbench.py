@@ -798,7 +798,9 @@ def gpu_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) 
     """The same loop in a shader (bench_shader.py). The GPU computes the pixels at once, into a texture that ImGui
     shows: the picture never comes back to Python, and the arrays stay empty."""
     left, top, pixel_size = grid()
-    GPU.draw_timed(left, top, pixel_size, max_iter, GPU_TIMING_SECONDS)
+    timing = GPU.start_timing(left, top, pixel_size, max_iter, GPU_TIMING_SECONDS)
+    while not timing.advance():  # in a browser, the GPU's fences signal between the page's frames
+        yield 0.5
     yield 1.0
 # ::endcode
 
