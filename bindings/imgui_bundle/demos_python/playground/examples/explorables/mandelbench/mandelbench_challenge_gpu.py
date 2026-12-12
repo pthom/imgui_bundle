@@ -318,7 +318,7 @@ def main() -> None:
             hello_imgui.get_runner_params().app_shall_exit = True
         imgui.text(f"{status[0]}...")
 
-    immapp.run(gui, window_title="mandelbench: your shader", window_size=(420, 120), fps_idle=0)
+    immapp.run(gui, window_title="mandelbench: your shader", window_size=(420, 120), fps_idle=0, ini_disable=True)
     print("\n".join(report))
 
 

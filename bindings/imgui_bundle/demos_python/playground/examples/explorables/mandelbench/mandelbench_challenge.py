@@ -199,7 +199,7 @@ def show_picture(iterations: np.ndarray, last_abs_z: np.ndarray | None = None) -
         else:
             imgui.text_disabled("The mouse over a pixel: its count")
 
-    immapp.run(gui, window_title="mandelbench: your picture", window_size=(1000, 760))
+    immapp.run(gui, window_title="mandelbench: your picture", window_size=(1000, 760), ini_disable=True)
 
 
 if __name__ == "__main__":
