@@ -4087,7 +4087,7 @@ class YourTurn:
     tutor_shown: bool = False  # "See what it says": it shows under its button
     output_open: bool = True  # the Output panel: unfolded
     output_copied_at: float = -1e9  # when its copy button was last pressed
-    output_shown: Any = None  # the output it showed last: a new one scrolls it to its top (or end)
+    output_shown: Any = None  # the output it showed last, and whether its run had ended: a change scrolls to its end
     full_screen: bool = False  # on a phone: the editor covers the page, with Run in its bar
     # The full screen's room: the height that the phone's keyboard hides, once it stopped moving (the editor resizes
     # once, after the keyboard opened), and the latest one with when it changed
@@ -5012,17 +5012,26 @@ def output_panel_height(track: Track, folded: bool) -> float:
     header = imgui.get_frame_height() + imgui.get_style().item_spacing.y
     if folded or not YOUR_TURN.output_open:
         return header
-    return header + output_body_height() + imgui.get_style().item_spacing.y
+    return header + output_body_height(track) + imgui.get_style().item_spacing.y
 
 
-def output_body_height() -> float:
+def output_body_height(track: Track) -> float:
+    """OUTPUT_LINES whole lines of the output, and its horizontal scroll bar when a line is wider than the panel"""
+    run = track.run
+    assert isinstance(run, bench_challenge.PythonRun)
     code_font = rich_md.get_code_font()
-    return OUTPUT_LINES * code_font.size * OUTPUT_FONT * 1.25 + 2 * imgui.get_style().window_padding.y
+    imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
+    line_height, text_width = imgui.get_font_size(), imgui.calc_text_size(run.output.text()).x  # lines with no gap
+    imgui.pop_font()
+    style = imgui.get_style()
+    too_wide = text_width > imgui.get_content_region_avail().x - 2 * style.window_padding.x - style.scrollbar_size
+    return OUTPUT_LINES * line_height + (style.scrollbar_size if too_wide else 0.0)
 
 
 def output_panel(track: Track, folded: bool = False) -> None:
     """What the visitor's print() wrote in the first check of the last run, under Run: its fold, how many lines, a copy
-    button, then the lines (their own scroll; the last ones in view after an error). Nothing when nothing printed.
+    button, then the lines (their own scroll). After a run, the last lines in view, and the panel's bottom in the page's
+    view. Nothing when nothing printed.
     folded: closed whatever the visitor chose (the full screen, while the keyboard shows)."""
     count = printed_lines(track)
     if not count:
@@ -5049,19 +5058,23 @@ def output_panel(track: Track, folded: bool = False) -> None:
         return
     code_font = rich_md.get_code_font()
     imgui.push_style_color(imgui.Col_.child_bg, imgui.get_style_color_vec4(imgui.Col_.frame_bg))
-    imgui.begin_child("output", ImVec2(0, output_body_height()), imgui.ChildFlags_.always_use_window_padding,
+    # No padding above and below: the lines scroll into it, and a half line would show there
+    imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(imgui.get_style().window_padding.x, 0))
+    imgui.begin_child("output", ImVec2(0, output_body_height(track)), imgui.ChildFlags_.always_use_window_padding,
                       imgui.WindowFlags_.horizontal_scrollbar)
+    imgui.pop_style_var()
     imgui.pop_style_color()
     imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
     imgui.text_unformatted(run.output.text())
     imgui.pop_font()
-    if YOUR_TURN.output_shown is not run.output:  # a new run's output: its top, or its last lines after an error
-        YOUR_TURN.output_shown = run.output
-        if run.outcome.failure is not None:
-            imgui.set_scroll_here_y(1.0)  # the last line at the bottom: the max scroll is unknown at a first frame
-        else:
-            imgui.set_scroll_y(0.0)
+    shown = (run.output, run.outcome.done)
+    scrolls_to_the_end = shown != YOUR_TURN.output_shown  # a new output, or its run just ended
+    if scrolls_to_the_end:
+        YOUR_TURN.output_shown = shown
+        imgui.set_scroll_y(1e9)  # its end: clamped at the next frame, once the panel knows its height and scroll bar
     imgui.end_child()
+    if scrolls_to_the_end:
+        imgui.set_scroll_here_y(1.0)  # the page too, on a phone: the panel's bottom in view, not cut
 
 
 # ---- The view
