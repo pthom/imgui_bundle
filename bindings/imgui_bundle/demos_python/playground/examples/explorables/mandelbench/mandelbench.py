@@ -4033,7 +4033,8 @@ class Track:
     picture: np.ndarray | None = None  # the visitor's row's picture, in RGB (Python, and a failed check's)
     picture_changed: bool = False
     picture_at: float = 0.0  # when it was made, during a run
-    bests: dict[str, bench_challenge.Best] = field(default_factory=dict)  # per picture: the visitor's best
+    # Per picture, then per official version started from (its name, as Best.against): the visitor's best
+    bests: dict[str, dict[str, bench_challenge.Best]] = field(default_factory=dict)
     race_picture: str = bench_challenge.WHOLE_SET  # the picture the visitor races on, chosen in its tiles
     ran_picture: str = bench_challenge.WHOLE_SET  # the picture of the last run
     # Per picture, the last verified result: its code, and its score's phrase. A post lists those of its code
@@ -4111,9 +4112,7 @@ def start_your_turn() -> None:
         if saved_picture in bench_challenge.PICTURES:
             track.race_picture = saved_picture
         for picture in bench_challenge.PICTURES:
-            best = bench_challenge.load_best(track.name, picture)
-            if best is not None:
-                track.bests[picture] = best
+            track.bests[picture] = bench_challenge.load_bests(track.name, picture)
     if bench_runs.load_pref(INTRO_SEEN_PREF) != "1":
         open_your_turn_card("intro")
 
@@ -4286,12 +4285,12 @@ def finish_run(track: Track) -> None:
     if outcome.verified and score:
         track.verified[track.ran_picture] = (track.ran_code, score_phrase(score, AGAINST_NAMES[STRATEGIES[
             track.ran_from].section]))
-    best = track.bests.get(track.ran_picture)
+    against = AGAINST_NAMES[STRATEGIES[track.ran_from].section]
+    bests = track.bests.setdefault(track.ran_picture, {})  # a score compares with its starting version's only
+    best = bests.get(against)
     if outcome.verified and score and (best is None or score > best.score):
-        best = bench_challenge.Best(score, AGAINST_NAMES[STRATEGIES[track.ran_from].section],
-                                    bench_challenge.now_text(), track.ran_code)
-        track.bests[track.ran_picture] = best
-        bench_challenge.save_best(track.name, track.ran_picture, best)
+        bests[against] = bench_challenge.Best(score, against, bench_challenge.now_text(), track.ran_code)
+        bench_challenge.save_bests(track.name, track.ran_picture, bests)
 
 
 def show_run_failure(track: Track) -> None:
@@ -4741,8 +4740,9 @@ def verdict(track: Track, wide: bool, width: float) -> None:
 
 
 def best_line(track: Track) -> None:
-    """The visitor's best verified result on this track, on this device, and a button that loads its code"""
-    best = track.bests.get(track.race_picture)
+    """The visitor's best verified result on this track, on this picture, from the official version it starts from,
+    on this device, and a button that loads its code"""
+    best = track.bests.get(track.race_picture, {}).get(AGAINST_NAMES[STRATEGIES[track.strategy()].section])
     if best is None:
         return
     with imgui_kit.flow("your best"):

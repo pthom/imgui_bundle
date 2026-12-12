@@ -533,20 +533,24 @@ def save_code(track: str, code: str) -> None:
 
 
 def best_key(track: str, picture: str) -> str:
-    """The whole set keeps the key it had before the pictures"""
-    return f"your_turn_best_{track}" if picture == "whole set" else f"your_turn_best_{track}_{picture}"
+    """Where a track's bests on a picture are kept"""
+    return f"your_turn_best_{track}" if picture == WHOLE_SET else f"your_turn_best_{track}_{picture}"
 
 
-def load_best(track: str, picture: str) -> Best | None:
+def load_bests(track: str, picture: str) -> dict[str, Best]:
+    """A track's bests on a picture, one per official version they started from (its name, as Best.against)"""
     text = load_pref(best_key(track, picture))
     try:
-        return Best(**json.loads(text)) if text else None
-    except (ValueError, TypeError):
-        return None
+        kept = json.loads(text) if text else {}
+        if "score" in kept:  # one Best alone, as the first version of the page kept it
+            kept = {kept["against"]: kept}
+        return {against: Best(**best) for against, best in kept.items()}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return {}
 
 
-def save_best(track: str, picture: str, best: Best) -> None:
-    save_pref(best_key(track, picture), json.dumps(best.__dict__))
+def save_bests(track: str, picture: str, bests: dict[str, Best]) -> None:
+    save_pref(best_key(track, picture), json.dumps({against: best.__dict__ for against, best in bests.items()}))
 
 
 def now_text() -> str:

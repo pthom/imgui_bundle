@@ -164,3 +164,16 @@ def test_a_wrong_abs_z_fails() -> None:
     outcome = run_to_end(NUMPY_CODE.replace("flat_last_abs_z[escaped_places] = n, abs_z[escaped]",
                                             "flat_last_abs_z[escaped_places] = n, 0.0"))
     assert outcome.failed_check is not None
+
+
+def test_a_best_per_starting_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A best from plain Python never replaces one from NumPy; a best kept alone (the first format) is read back"""
+    kept: dict[str, str] = {"your_turn_best_python": '{"score": 1.5, "against": "NumPy", "when": "", "code": "a"}'}
+    monkeypatch.setattr(bench_challenge, "load_pref", lambda key: kept.get(key, ""))
+    monkeypatch.setattr(bench_challenge, "save_pref", kept.__setitem__)
+    bests = bench_challenge.load_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET)
+    assert bests["NumPy"].score == 1.5
+    bests["plain Python"] = bench_challenge.Best(2.0, "plain Python", "", "b")
+    bench_challenge.save_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET, bests)
+    again = bench_challenge.load_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET)
+    assert again["NumPy"].code == "a" and again["plain Python"].code == "b"
