@@ -229,6 +229,7 @@ class Failure:
     title: str  # "The shader did not compile", "Stopped after one row"
     text: str  # the details: the compiler's message, "the whole picture would take about 18 minutes"
     line: int = 0  # from 1, in the editor
+    kind: str = "error"  # ERROR, TOO_SLOW or GPU_LOST
 
 
 @dataclass
@@ -255,6 +256,7 @@ class Outcome:
         return max((one.share for one in self.checks), default=0.0)
 
 
+ERROR, TOO_SLOW, GPU_LOST = "error", "too slow", "GPU lost"  # the kinds of a Failure
 RUN_ENDED = object()  # what next() gives at the end of the visitor's generator: a bare yield gives None
 # The visitor's code: any error, at its line, and exit() too (SystemExit): the page goes on
 YOUR_ERRORS = (Exception, SystemExit)
@@ -373,7 +375,7 @@ class PythonRun:
             text = f"One step between two yields took {step:.1f} s: {estimate}, and freeze the page meanwhile."
         else:
             text = f"At this pace, {estimate}, and the page would stutter meanwhile."
-        self.stop(Failure("Stopped: too slow", f"{text} Your code is saved."))
+        self.stop(Failure("Stopped: too slow", f"{text} Your code is saved.", kind=TOO_SLOW))
 
     def end_pass(self) -> None:
         """A run of my_strategy() is done: checked while the views are left, else timed"""
@@ -455,7 +457,8 @@ class ShaderRun:
         if next(self.steps, "done") == "done":
             self.stop(self.outcome.failure)
         elif self.gpu.is_lost():
-            self.stop(Failure("The GPU stopped", "The browser took the GPU back: reload the page. Your code is saved."))
+            self.stop(Failure("The GPU stopped", "The browser took the GPU back: reload the page. Your code is saved.",
+                              kind=GPU_LOST))
 
     def all_steps(self) -> Iterator[None]:
         views = [*range(1, len(self.views)), 0]  # the hidden views first, the picture last
@@ -490,7 +493,8 @@ class ShaderRun:
         whole = seconds * picture_pixels / (view.pixels[0] * view.pixels[1])  # the whole picture, about
         if whole > self.picture_max_seconds:
             self.stop(Failure("Too slow to time here", f"Your shader would take about {whole:.1f} s per picture on "
-                              "this GPU: the page does not time it, to keep the GPU alive. Your code is saved."))
+                              "this GPU: the page does not time it, to keep the GPU alive. Your code is saved.",
+                              kind=TOO_SLOW))
             return False
         self.outcome.checks = [check(self.counts[j], self.official_counts(self.views[j]), TOLERANCES[GLSL], j,
                                      self.max_iter)

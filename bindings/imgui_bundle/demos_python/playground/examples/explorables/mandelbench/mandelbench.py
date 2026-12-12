@@ -4012,6 +4012,9 @@ INTRO_SEEN_PREF = "your_turn_intro_seen"
 # The pictures, as the texts name them: a check, and after a verdict or above the rows
 PICTURE_TEXTS = {bench_challenge.WHOLE_SET: "the benchmark's picture", bench_challenge.MINI_BROT: "the mini-brot"}
 ON_PICTURE = {bench_challenge.WHOLE_SET: "", bench_challenge.MINI_BROT: ", on the mini-brot"}
+# The visitor's row, after a run that stopped, by the failure's kind
+ROW_STOPS = {bench_challenge.ERROR: "Did not run", bench_challenge.TOO_SLOW: "Stopped", bench_challenge.GPU_LOST:
+             "The GPU stopped"}
 PICTURE_NAMES = {bench_challenge.WHOLE_SET: "the whole set", bench_challenge.MINI_BROT: "the mini-brot"}
 TILE_LABELS = {bench_challenge.WHOLE_SET: "The whole set", bench_challenge.MINI_BROT: "A mini-brot"}
 TILE_EM = (3.6, 2.4)  # a picture's tile: its thumbnail, in em (a phone: two thirds)
@@ -4517,7 +4520,7 @@ def yours_row(track: Track, width: float, height: float) -> None:
         return
     outcome = run.outcome
     nothing_ran = outcome.done and outcome.best is None and not run.progress
-    if nothing_ran and outcome.failure is not None and "slow" not in outcome.failure.title.lower():
+    if nothing_ran and outcome.failure is not None and outcome.failure.kind == bench_challenge.ERROR:
         return  # a compile error, an error at once: the official row still shows, alone
     against = START_NAMES[STRATEGIES[track.ran_from].section]
     reference = python_speed(track.ran_picture)
@@ -4531,7 +4534,7 @@ def yours_row(track: Track, width: float, height: float) -> None:
             f"Timing: run {outcome.runs + 1}"
         gain_text = ""
     elif outcome.failure is not None and outcome.best is None:
-        line, gain_text = "Stopped" if "slow" in outcome.failure.title.lower() else "Did not run", ""
+        line, gain_text = ROW_STOPS[outcome.failure.kind], ""
     else:
         line = f"{speed_text(speed)} iterations/s" if speed else ""
         if outcome.best and track.name == bench_challenge.PYTHON:
@@ -4691,20 +4694,16 @@ def verdict(track: Track, wide: bool, width: float) -> None:
         return
     outcome, against = run.outcome, AGAINST_NAMES[STRATEGIES[track.ran_from].section]
     failure, failed, score = outcome.failure, outcome.failed_check, track_score(track)
-    if failure is not None and outcome.best is None or failure is not None and failure.line:
-        kind = "warn" if "slow" in failure.title.lower() else "bad"
-        with verdict_box(kind, width):
-            verdict_title(STOP_MARK if kind == "warn" else FAILED_MARK, kind, failure.title, wide)
+    if failure is not None:  # an error (red), or a stop (orange)
+        is_error = failure.kind == bench_challenge.ERROR
+        box = "bad" if is_error else "warn"
+        with verdict_box(box, width):
+            verdict_title(FAILED_MARK if is_error else STOP_MARK, box, failure.title, wide)
             where = f"Line {failure.line}: " if failure.line and not failure.text.startswith("Line") else ""
             text = f"{where}{failure.text}".rstrip(".") + "."
-            if outcome.best is None and not run.progress and kind != "warn":
+            if is_error and outcome.best is None and not run.progress:
                 text += " Nothing ran: the official row still shows."
             verdict_small(text)
-        return
-    if failure is not None:  # the GPU stopped during the timing
-        with verdict_box("warn", width):
-            verdict_title(STOP_MARK, "warn", failure.title, wide)
-            verdict_small(failure.text)
         return
     if failed is not None:
         tolerance = bench_challenge.TOLERANCES[track.name]
