@@ -5,8 +5,12 @@ import re
 import sys
 from pathlib import Path
 
+import imgui_bundle
 import numpy as np
 import pytest
+
+if not imgui_bundle.has_submodule("immapp_cpp"):  # bench_runs, which bench_challenge imports, needs immapp
+    pytest.skip("immapp not available in this build (the minimal wheel)", allow_module_level=True)
 
 PAGE = (Path(__file__).parent.parent / "bindings/imgui_bundle/demos_python/playground/examples/explorables/"
         "mandelbench")
