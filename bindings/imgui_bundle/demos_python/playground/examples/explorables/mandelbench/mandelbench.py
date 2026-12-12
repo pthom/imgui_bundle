@@ -4885,6 +4885,27 @@ def experimental_tag() -> None:
     imgui.pop_font()
 
 
+def is_touch_screen() -> bool:
+    return bool(imgui.get_io().config_flags & imgui.ConfigFlags_.is_touch_screen)
+
+
+def copy_button(track: Track, height: float) -> None:
+    """On a touch screen, where the editor has no menu to copy"""
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}##copy the code", ImVec2(height, height)):
+        copy_code(track)
+
+
+def copy_code(track: Track) -> None:
+    """The selection, or else the whole code, to the clipboard. Its note says which"""
+    if track.editor.any_cursor_has_selection():
+        track.editor.copy()
+        YOUR_TURN.note = "Copied the selection."
+    else:
+        imgui.set_clipboard_text(track.code())
+        YOUR_TURN.note = "Copied all the code."
+    YOUR_TURN.note_since = imgui.get_time()
+
+
 def editor_bar(track: Track, wide: bool) -> None:
     """Start from, Reset, Download as a script, and the code's size. On a phone, shorter: icons. Each part of the
     flow is a group: the flow measures an item's last widget"""
@@ -4919,6 +4940,9 @@ def editor_bar(track: Track, wide: bool) -> None:
         if track.name == bench_challenge.GLSL_TRACK:
             experimental_tag()
         imgui.end_group()
+        if is_touch_screen():
+            imgui_kit.flow_next()
+            copy_button(track, height)
         imgui_kit.flow_next()
         imgui.begin_group()
         code_size_stepper(height)
@@ -4945,11 +4969,11 @@ def code_editor(track: Track, height: float) -> None:
     follow_edits(track)
 
 
-def run_label(track: Track) -> str:
-    """Run's label: "Run and check", or its progress while it runs"""
+def run_label(track: Track, short: bool = False) -> str:
+    """Run's label: "Run and check" ("Run" when short), or its progress while it runs"""
     run = track.run
     if run is None or run.outcome.done:
-        return f"{icons_fontawesome_6.ICON_FA_PLAY}  Run and check"
+        return f"{icons_fontawesome_6.ICON_FA_PLAY}  {'Run' if short else 'Run and check'}"
     if track.official_runs:
         total = len(track.starts) + 1  # the official versions, then the visitor's
         return f"Timing the official rows: {total - len(track.official_runs)} / {total}"
@@ -5184,7 +5208,10 @@ def keyboard_height() -> float:
 
 
 def full_screen_verdict(track: Track) -> tuple[str, str, str]:
-    """The last run's verdict, in one line: its mark, its color's kind, its text"""
+    """The last run's verdict, in one line: its mark, its color's kind, its text. For a few seconds after a copy, its
+    note instead"""
+    if YOUR_TURN.note and imgui.get_time() - YOUR_TURN.note_since < NOTE_SECONDS:
+        return PASSED_MARK, "ok", YOUR_TURN.note
     run = track.run
     on = PICTURE_NAMES[track.race_picture]
     if run is None or track.ran_picture != track.race_picture:
@@ -5218,15 +5245,19 @@ def full_screen_editor(height: float) -> None:
     run_x_max = imgui.get_cursor_screen_pos().x + imgui.get_content_region_avail().x  # Run's right edge
     if imgui.button(f"{icons_fontawesome_6.ICON_FA_XMARK}##close the full screen", ImVec2(bar_height, bar_height)):
         close_full_screen()
-    label = run_label(track)
+    label = run_label(track, short=True)  # the room goes to the track and its picture
     width = run_width(label, FULL_SCREEN_RUN_EM)
     title_x = imgui.get_item_rect_max().x + style.item_spacing.x
     run_x = run_x_max - width
+    copy_x = run_x - style.item_spacing.x - bar_height if is_touch_screen() else run_x  # Copy, left of Run
     title = f"{'Python' if track.name == bench_challenge.PYTHON_TRACK else 'GLSL'} · {PICTURE_NAMES[track.race_picture]}"
     imgui.set_cursor_screen_pos(ImVec2(title_x, bar_top + (bar_height - imgui.get_text_line_height()) / 2))
-    imgui.push_clip_rect(ImVec2(title_x, bar_top), ImVec2(run_x - style.item_spacing.x, bar_top + bar_height), True)
+    imgui.push_clip_rect(ImVec2(title_x, bar_top), ImVec2(copy_x - style.item_spacing.x, bar_top + bar_height), True)
     imgui.text(title)
     imgui.pop_clip_rect()
+    if copy_x < run_x:
+        imgui.set_cursor_screen_pos(ImVec2(copy_x, bar_top))
+        copy_button(track, bar_height)
     imgui.set_cursor_screen_pos(ImVec2(run_x, bar_top))
     run_button(track, label, width)
     verdict_line(track)
