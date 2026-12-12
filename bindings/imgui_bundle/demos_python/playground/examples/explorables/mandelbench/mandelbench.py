@@ -2368,7 +2368,8 @@ def band(width: float, wide: bool, compact: bool) -> None:
                 imgui.align_text_to_frame_padding()
                 imgui.text("Iterations")
                 imgui.same_line()
-            imgui.begin_disabled(BENCHMARK.running() is not None)  # a play starts once the benchmark is done
+            # A play starts once the benchmark is done, and while no run of Your turn computes: they would share the cores
+            imgui.begin_disabled(BENCHMARK.running() is not None or your_turn_computes())
             play_max_iter = current_race().play_max_iter
             choice = PLAY_MAX_ITERS.index(play_max_iter) if play_max_iter else -1  # -1: no limit is filled
             # The current limit in the accent color, as the Benchmark button when it is the choice: one blue item
@@ -2379,9 +2380,11 @@ def band(width: float, wide: bool, compact: bool) -> None:
             imgui.end_group()
 
             imgui_kit.flow_next()
+            imgui.begin_disabled(your_turn_computes())
             if imgui.button(icons_fontawesome_6.ICON_FA_ARROW_ROTATE_RIGHT):
                 current_race().start()
             imgui.set_item_tooltip("Run again")
+            imgui.end_disabled()
             imgui_kit.flow_next()  # its help, on a card
             if band_help_mark(wide):
                 show_short_note(None, (imgui.get_item_rect_min(), imgui.get_item_rect_max()), about_band=True)
@@ -4222,6 +4225,11 @@ def official_glsl_framebuffer(picture: str) -> Any:
         GPU.draw(*bench_challenge.PICTURES[picture].grid(), FAST_MAX_ITER,
                  framebuffer=YOUR_TURN.official_glsl_picture[1])
     return YOUR_TURN.official_glsl_picture[1]
+
+
+def your_turn_computes() -> bool:
+    """A run of Your turn computes: the benchmark waits, as Your turn waits for it"""
+    return any(track.run is not None and not track.run.outcome.done for track in YOUR_TURN.tracks)
 
 
 def advance_your_turn() -> None:
