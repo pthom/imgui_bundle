@@ -121,7 +121,7 @@ r"""::md About, new to the set
 
 Read [its Wikipedia page](https://en.wikipedia.org/wiki/Mandelbrot_set), or watch
 [Holly Krieger explain it on Numberphile](https://www.youtube.com/watch?v=NGMRB4O922I). Then
-[take a guided tour of the set](https://imgui-bundle.pages.dev/playground/?demo=mandeltour), down to a zoom of
+[take a guided tour of the set](https://codeballads.studio/mandeltour/), down to a zoom of
 10^28: made by the same author, with Dear ImGui Bundle.
 """
 
@@ -194,7 +194,7 @@ page: numba does not run in a browser, and Cython and mypyc would need a WebAsse
 Not very deep. A double holds about 16 digits: at a zoom of about 10^13, neighboring pixels are only a few steps of a
 double apart, and the picture breaks up. The GPU's float32 reaches that point much sooner. Beyond it, renderers use
 perturbation: one point is computed with many more digits, and the pixels around it as small differences from it.
-The [guided tour](https://imgui-bundle.pages.dev/playground/?demo=mandeltour) does that, down to 10^28.
+The [guided tour](https://codeballads.studio/mandeltour/) does that, down to 10^28.
 """
 
 # ruff: noqa: E402  # the story comes first
@@ -3702,7 +3702,7 @@ def reading_bar(name: str, wide: bool) -> None:
 
 # In About, in a browser only: the desktop app is there already
 DESKTOP_COMMAND = "You can also run this benchmark on your desktop:\n```bash\nuvx mandelbench\n```\n\n"
-TOUR_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandeltour"
+TOUR_URL = "https://codeballads.studio/mandeltour/"
 TOUR_PICTURE_URL = "https://imgui-bundle.pages.dev/resources/playground/mandelbrot_engines_about.jpg"
 TOUR_PICTURE_EM = 16  # the tour's picture, beside the callout's paragraph (under it, in a narrow callout: its width)
 TOUR_BESIDE_EM = 32  # a callout at least this wide, in em, has the picture beside its paragraph

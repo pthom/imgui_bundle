@@ -3,7 +3,8 @@ same texts, sources and credits.
 
     python pyodide_projects/projects/mandeltour/make_facts_json.py
 
-`just cf_stage` runs it before each deploy. The loader shows the ranked facts (the top 10) only.
+Run it after each change to tour_facts.py, and commit facts.js: the page's deploy copies it from git. The loader
+shows the ranked facts (the top 10) only.
 """
 import html
 import json

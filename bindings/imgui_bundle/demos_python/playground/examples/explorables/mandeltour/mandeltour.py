@@ -540,7 +540,7 @@ DEBUG_LINES: list[str] = []  # the last lines, shown over the picture
 
 # A view as a link: the page's address carries it ("&view=re,im,width,iterations") and follows the view when it
 # rests. On the desktop, "Copy link" links to the tour's own page.
-PAGE_URL = "https://imgui-bundle.pages.dev/mandeltour/"
+PAGE_URL = "https://codeballads.studio/mandeltour/"
 VIEW_PARAM = "view"
 MAX_LINK_ITERATIONS = 500000  # a link asks at most for this many iterations (the slider's end)
 COPIED_SECONDS = 3.0  # "Copy link": its outcome shows this long
