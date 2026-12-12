@@ -5188,7 +5188,8 @@ def full_screen_verdict(track: Track) -> tuple[str, str, str]:
         return FAILED_MARK, "bad", "Not the same picture: the rows show the differences"
     if score is None:
         return "", "", ""
-    return PASSED_MARK, "ok", score_phrase(score, AGAINST_NAMES[STRATEGIES[track.ran_from].section]) + f", on {on}"
+    # The picture is in the bar above: the line keeps to the score, in one line on a phone
+    return PASSED_MARK, "ok", score_phrase(score, AGAINST_NAMES[STRATEGIES[track.ran_from].section])
 
 
 def full_screen_editor(height: float) -> None:
