@@ -4074,7 +4074,7 @@ class YourTurn:
     note_since: float = 0.0
     glsl_picture: tuple[Any, Any] | None = None  # the visitor's shader's picture: its ImGui id, and its framebuffer
     # The official shader's picture on a picture other than the whole set (the GPU strategy keeps the whole set's)
-    official_glsl_picture: tuple[Any, Any] | None = None
+    official_glsl_pictures: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     started: bool = False
     phone_code_size_set: bool = False  # on a phone, the code starts at PHONE_CODE_SIZE, once
     tutor_message: str = ""  # the last one copied for an AI tutor
@@ -4124,21 +4124,31 @@ def start_your_turn() -> None:
         open_your_turn_card("intro")
 
 
-def official_python_counts(view: bench_challenge.View,
-                           found: dict[bench_challenge.View, bench_challenge.Reading] = {}  # noqa: B006
-                           ) -> bench_challenge.Reading:
+official_python_readings: dict[bench_challenge.View, bench_challenge.Reading] = {}  # computed once per view
+# Views whose official reading computes a step at each frame, for a tile: its first display does not freeze the page
+official_python_steps: dict[bench_challenge.View, Iterator[None]] = {}
+
+
+def official_python_counts(view: bench_challenge.View) -> bench_challenge.Reading:
     """The official counts of Python and |z|, on a view: the official NumPy's (plain Python's are the same, in
-    doubles). Computed once per view (found: the readings so far)"""
-    if view not in found:
-        numpy_code = official_source(next(k for k, s in enumerate(STRATEGIES) if s.section == "NumPy"))
-        run = bench_challenge.PythonRun(numpy_code, official_python_counts, SLOW_MAX_ITER, view, checked=False)
-        run.start_pass(view)
-        assert run.run is not None
-        for _ in run.run:
-            pass
-        found[view] = bench_challenge.Reading(run.iterations, run.last_abs_z)
-        official_python_pictures[view] = colors(run.iterations, run.last_abs_z, SLOW_MAX_ITER)
-    return found[view]
+    doubles). At once, where the check needs them"""
+    for _ in official_python_steps.pop(view, None) or official_python_computing(view):
+        pass
+    return official_python_readings[view]
+
+
+def official_python_computing(view: bench_challenge.View) -> Iterator[None]:
+    """The official NumPy on a view, a step at a time, then its reading and its picture kept"""
+    if view in official_python_readings:
+        return
+    numpy_code = official_source(next(k for k, s in enumerate(STRATEGIES) if s.section == "NumPy"))
+    run = bench_challenge.PythonRun(numpy_code, official_python_counts, SLOW_MAX_ITER, view, checked=False)
+    run.start_pass(view)
+    assert run.run is not None
+    for _ in run.run:
+        yield
+    official_python_readings[view] = bench_challenge.Reading(run.iterations, run.last_abs_z)
+    official_python_pictures[view] = colors(run.iterations, run.last_abs_z, SLOW_MAX_ITER)
 
 
 official_times: dict[tuple[int, str], float] = {}  # an official Python version's time on a picture, but the whole set's
@@ -4224,11 +4234,11 @@ def official_glsl_framebuffer(picture: str) -> Any:
     """Where the official shader draws a picture: the GPU strategy's own texture for the whole set, else its own"""
     if picture == bench_challenge.WHOLE_SET:
         return None
-    if YOUR_TURN.official_glsl_picture is None:
-        YOUR_TURN.official_glsl_picture = GPU.new_picture()
+    if picture not in YOUR_TURN.official_glsl_pictures:
+        YOUR_TURN.official_glsl_pictures[picture] = GPU.new_picture()
         GPU.draw(*bench_challenge.PICTURES[picture].grid(), FAST_MAX_ITER,
-                 framebuffer=YOUR_TURN.official_glsl_picture[1])
-    return YOUR_TURN.official_glsl_picture[1]
+                 framebuffer=YOUR_TURN.official_glsl_pictures[picture][1])
+    return YOUR_TURN.official_glsl_pictures[picture][1]
 
 
 def your_turn_computes() -> bool:
@@ -4237,7 +4247,14 @@ def your_turn_computes() -> bool:
 
 
 def advance_your_turn() -> None:
-    """At each frame, whatever the place: the run that computes, if any"""
+    """At each frame, whatever the place: the run that computes, if any, and the official pictures on their way"""
+    for view, steps in list(official_python_steps.items()):
+        slice_end = time.perf_counter() + SLICE_SECONDS
+        while time.perf_counter() < slice_end and next(steps, "done") != "done":
+            pass
+        if view in official_python_readings:
+            official_python_steps.pop(view, None)
+        hello_imgui.request_refresh()
     for track in YOUR_TURN.tracks:
         run = track.run
         if run is None or (run.outcome.done and track.picture is not None):
@@ -4497,9 +4514,13 @@ def official_picture(i: int, picture: str, where: str = "row", dimmed: bool = Fa
     def show(size: ImVec2) -> None:
         if STRATEGIES[i].on_gpu and GPU is not None:
             imgui.image(imgui.ImTextureRef(official_glsl_picture_id(picture)), size)
-        else:
-            official_python_counts(view)  # its picture too, once
+        elif view in official_python_pictures:
             show_rgb(f"##your turn {i} {picture} {where}", official_python_pictures[view], size.x)
+        else:  # computed a step at each frame: a picture not computed yet meanwhile
+            official_python_steps.setdefault(view, official_python_computing(view))
+            imgui.dummy(size)
+            imgui.get_window_draw_list().add_rect_filled(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
+                                                         imgui.get_color_u32(ImVec4(*NOT_YET, 255) / 255))
         if dimmed:  # a veil of the window's color (an image of immvision ignores the style's alpha)
             ground_color = imgui.get_style_color_vec4(imgui.Col_.window_bg)
             imgui.get_window_draw_list().add_rect_filled(
@@ -4510,8 +4531,7 @@ def official_picture(i: int, picture: str, where: str = "row", dimmed: bool = Fa
 
 def official_glsl_picture_id(picture: str) -> Any:
     official_glsl_framebuffer(picture)
-    assert YOUR_TURN.official_glsl_picture is not None
-    return YOUR_TURN.official_glsl_picture[0]
+    return YOUR_TURN.official_glsl_pictures[picture][0]
 
 
 def yours_row(track: Track, width: float, height: float) -> None:

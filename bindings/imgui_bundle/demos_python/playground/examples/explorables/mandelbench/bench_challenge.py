@@ -219,7 +219,6 @@ GLSL_ROUNDS = 5  # the GPU: this many timings of each shader, the official and t
 GLSL_WARM_UP_SECONDS = 2.0  # before them, both shaders compute for this long: an idle card is slow at first
 GLSL_TIMING_SECONDS = 0.1  # one timing, as the benchmark's (GPU_TIMING_SECONDS)
 GLSL_PICTURE_MAX_SECONDS = (2.0, 0.3)  # a shader slower than this per picture is not timed: a computer's GPU, a phone's
-PHONE_MAX_ITER = 16000  # a phone's GPU dies on a longer loop for one pixel (as the tour's)
 WARM_UP_PIXELS = (8, 8)  # the shader's first draw, untimed: its size
 
 
@@ -432,7 +431,7 @@ class ShaderRun:
         self.gpu, self.framebuffer, self.official_counts = gpu, picture_framebuffer, official_counts
         self.official_framebuffer = official_framebuffer
         self.views = check_views(picture)
-        self.max_iter = min(max_iter, PHONE_MAX_ITER) if on_phone else max_iter
+        self.max_iter = max_iter  # the pictures' 4096 stay below a phone GPU's limit (the tour's: 16 000)
         self.picture_max_seconds = GLSL_PICTURE_MAX_SECONDS[1 if on_phone else 0]
         self.outcome = Outcome()
         self.shaders: Any = None
