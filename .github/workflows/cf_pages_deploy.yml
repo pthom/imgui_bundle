@@ -57,7 +57,7 @@ jobs:
         run: pip install -r docs/book/requirements.txt
       # install typst
       - name: Install Typst
-        uses: typst-community/setup-typst@00ad6338f0b34724ea002136bfb701a6c18585b0  # v5.3.0b2
+        uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597  # v5.3.0b2
       #
       # Optional ssh / debug
       # =====================================================
