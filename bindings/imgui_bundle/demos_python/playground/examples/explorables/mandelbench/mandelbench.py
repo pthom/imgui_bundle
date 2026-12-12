@@ -4042,7 +4042,7 @@ class Track:
     official_runs: list[tuple[int, bench_challenge.PythonRun]] = field(default_factory=list)
     undo_index: int = 0  # the editor's, at the last save
     edited_at: float | None = None  # the last edit not saved yet
-    official: Callable[[bench_challenge.View], np.ndarray] | None = None  # the official counts, per view
+    official: Callable[[bench_challenge.View], bench_challenge.Reading] | None = None  # the official reading, per view
     works: dict[str, int] = field(default_factory=dict)  # per picture: its iterations at max_iter, its speeds' numerator
 
     def code(self) -> str:
@@ -4119,17 +4119,18 @@ def start_your_turn() -> None:
 
 
 def official_python_counts(view: bench_challenge.View,
-                           found: dict[bench_challenge.View, np.ndarray] = {}) -> np.ndarray:  # noqa: B006
-    """The official counts of Python, on a view: the official NumPy's (plain Python's are the same, in doubles).
-    Computed once per view (found: the counts so far)"""
+                           found: dict[bench_challenge.View, bench_challenge.Reading] = {}  # noqa: B006
+                           ) -> bench_challenge.Reading:
+    """The official counts of Python and |z|, on a view: the official NumPy's (plain Python's are the same, in
+    doubles). Computed once per view (found: the readings so far)"""
     if view not in found:
         numpy_code = official_source(next(k for k, s in enumerate(STRATEGIES) if s.section == "NumPy"))
-        run = bench_challenge.PythonRun(numpy_code, lambda _: np.zeros(0), SLOW_MAX_ITER, view)
+        run = bench_challenge.PythonRun(numpy_code, official_python_counts, SLOW_MAX_ITER, view, checked=False)
         run.start_pass(view)
         assert run.run is not None
         for _ in run.run:
             pass
-        found[view] = run.iterations
+        found[view] = bench_challenge.Reading(run.iterations, run.last_abs_z)
         official_python_pictures[view] = colors(run.iterations, run.last_abs_z, SLOW_MAX_ITER)
     return found[view]
 
@@ -4153,11 +4154,11 @@ def track_work(track: Track, picture: str) -> int:
     """The iterations of a picture at the track's limit, counted once"""
     if picture not in track.works:
         counts = official_python_counts if track.name == bench_challenge.PYTHON else official_glsl_counts(track)
-        track.works[picture] = int(counts(bench_challenge.PICTURES[picture]).sum())
+        track.works[picture] = int(counts(bench_challenge.PICTURES[picture]).counts.sum())
     return track.works[picture]
 
 
-def official_glsl_counts(track: Track) -> Callable[[bench_challenge.View], np.ndarray]:
+def official_glsl_counts(track: Track) -> Callable[[bench_challenge.View], bench_challenge.Reading]:
     if track.official is None:
         track.official = bench_challenge.official_glsl_counts(GPU, track.max_iter)
     return track.official
@@ -4273,8 +4274,8 @@ def finish_run(track: Track) -> None:
         if failed is not None:
             track.picture = colors(run.iterations, run.last_abs_z, track.max_iter)
     elif failed is not None:
-        counts = run.counts[failed.view]
-        track.picture = colors(counts, np.full(counts.shape, 2.0, np.float32), track.max_iter)
+        reading = run.counts[failed.view]
+        track.picture = colors(reading.counts, reading.abs_z, track.max_iter)
     if failed is not None and track.picture is not None:
         track.picture[failed.differs] = DIFFERS_COLOR
     track.picture_changed = True

@@ -195,10 +195,10 @@ class GpuPicture:
             self.seconds = seconds
         return seconds
 
-    def counts(self, shaders: Shaders, left: float, top: float, pixel_size: float, max_iter: int, width: int,
-               height: int) -> np.ndarray:
-        """Each pixel's count, as escape() gives it, for a picture of this size: an int32 array, its first row the
-        top"""
+    def read_back(self, shaders: Shaders, left: float, top: float, pixel_size: float, max_iter: int, width: int,
+                  height: int) -> tuple[np.ndarray, np.ndarray]:
+        """Each pixel's count, as escape() gives it, and |z| then, for a picture of this size: two arrays, their first
+        row the top"""
         if (width, height) not in self.counts_targets:
             self.counts_targets[(width, height)] = self.new_target(width, height)[1]
         framebuffer = self.counts_targets[(width, height)]
@@ -207,4 +207,5 @@ class GpuPicture:
             GL.glPixelStorei(GL.GL_PACK_ALIGNMENT, 1)
             data = GL.glReadPixels(0, 0, width, height, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)
         rgba = np.frombuffer(bytes(data), np.uint8).reshape(height, width, 4).astype(np.int32)
-        return rgba[:, :, 0] + 256 * rgba[:, :, 1]
+        log_z = (rgba[:, :, 2] + 256 * rgba[:, :, 3]) / 65535 * 16
+        return rgba[:, :, 0] + 256 * rgba[:, :, 1], np.exp2(log_z).astype(np.float32)

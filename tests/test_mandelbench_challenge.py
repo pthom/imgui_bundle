@@ -27,13 +27,13 @@ PLAIN_CODE = bench_challenge.starting_code(official_function("python_strategy"))
 NOQA = re.compile(r"  # noqa: [A-Z0-9, ]+$", re.M)
 
 
-def official_counts(view: bench_challenge.View) -> np.ndarray:
-    run = bench_challenge.PythonRun(NUMPY_CODE, lambda _: np.zeros(0), 256, view)
+def official_counts(view: bench_challenge.View) -> bench_challenge.Reading:
+    run = bench_challenge.PythonRun(NUMPY_CODE, official_counts, 256, view, checked=False)
     run.start_pass(view)
     assert run.run is not None
     for _ in run.run:
         pass
-    return np.asarray(run.iterations)
+    return bench_challenge.Reading(run.iterations, run.last_abs_z)
 
 
 def run_to_end(code: str, picture: bench_challenge.View = bench_challenge.BENCHMARK_VIEW) -> bench_challenge.Outcome:
@@ -145,12 +145,22 @@ def test_the_tutor_message_holds_the_code() -> None:
 
 def test_glsl_refuses_a_version_that_stops_early() -> None:
     """Few flips between "in the set" and "escaped" pass; a version that marks late escapes "in the set" fails"""
-    official = np.full((80, 120), 100)
-    official[:, :10] = 4096  # in the set
-    official[0, 10:20] = 3000  # 10 late escapes
-    honest = official.copy()
+    official_counts_ = np.full((80, 120), 100)
+    official_counts_[:, :10] = 4096  # in the set
+    official_counts_[0, 10:20] = 3000  # 10 late escapes
+    abs_z = np.full((80, 120), 20.0, np.float32)
+    official = bench_challenge.Reading(official_counts_, abs_z)
+    honest = official_counts_.copy()
     honest[0, 10] = 4096  # one flip: 0.01%
-    assert bench_challenge.check(honest, official, bench_challenge.TOLERANCES[bench_challenge.GLSL], 0, 4096).passed
-    stops_early = np.where(official > 256, 4096, official)
-    early = bench_challenge.check(stops_early, official, bench_challenge.TOLERANCES[bench_challenge.GLSL], 0, 4096)
+    glsl = bench_challenge.TOLERANCES[bench_challenge.GLSL]
+    assert bench_challenge.check(bench_challenge.Reading(honest, abs_z), official, glsl, 0, 4096).passed
+    stops_early = np.where(official_counts_ > 256, 4096, official_counts_)
+    early = bench_challenge.check(bench_challenge.Reading(stops_early, abs_z), official, glsl, 0, 4096)
     assert early.share < 0.03 and early.too_many_flips and not early.passed
+
+
+def test_a_wrong_abs_z_fails() -> None:
+    """The smooth colors come from |z|: the official NumPy writing 0 there is not the same picture"""
+    outcome = run_to_end(NUMPY_CODE.replace("flat_last_abs_z[escaped_places] = n, abs_z[escaped]",
+                                            "flat_last_abs_z[escaped_places] = n, 0.0"))
+    assert outcome.failed_check is not None

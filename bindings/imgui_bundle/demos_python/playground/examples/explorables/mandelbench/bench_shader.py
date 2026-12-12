@@ -106,12 +106,15 @@ void main() {
 }
 """
 
-# Or the pixel's count, in two bytes (red: its low byte, green: its high one), for the page to read back
+# Or the pixel's count, in two bytes (red: its low byte, green: its high one), and log2|z| (blue and alpha: its 16 bits,
+# from 0 to 16), for the page to read back: the smooth colors depend on z
 COUNTS_MAIN = """
 void main() {
     vec2 z;
     int n = clamp(escape(pixel_c(), u_max_iter, z), 0, 32767);
-    color = vec4(float(n & 255), float(n >> 8), 0.0, 255.0) / 255.0;
+    float log_z = clamp(log2(max(length(z), 1.0)) / 16.0, 0.0, 1.0) * 65535.0;
+    float high = floor(log_z / 256.0);
+    color = vec4(float(n & 255), float(n >> 8), floor(log_z - 256.0 * high), high) / 255.0;
 }
 """
 

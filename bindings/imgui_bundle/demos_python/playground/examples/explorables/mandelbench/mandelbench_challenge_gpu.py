@@ -144,12 +144,15 @@ void main() {
 }
 """
 
-# Or the pixel's count, in two bytes (red: its low byte, green: its high one), for the page to read back
+# Or the pixel's count, in two bytes (red: its low byte, green: its high one), and log2|z| (blue and alpha: its 16 bits,
+# from 0 to 16), for the page to read back: the smooth colors depend on z
 COUNTS_MAIN = """
 void main() {
     vec2 z;
     int n = clamp(escape(pixel_c(), u_max_iter, z), 0, 32767);
-    color = vec4(float(n & 255), float(n >> 8), 0.0, 255.0) / 255.0;
+    float log_z = clamp(log2(max(length(z), 1.0)) / 16.0, 0.0, 1.0) * 65535.0;
+    float high = floor(log_z / 256.0);
+    color = vec4(float(n & 255), float(n >> 8), floor(log_z - 256.0 * high), high) / 255.0;
 }
 """
 
@@ -238,8 +241,8 @@ class Gpu:
         GL.glUseProgram(0)
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, 0)
 
-    def counts(self, counts_program: int, view: Any) -> np.ndarray:
-        """Each pixel's count on a view, read back: its first row the top"""
+    def read_back(self, counts_program: int, view: Any) -> tuple[np.ndarray, np.ndarray]:
+        """Each pixel's count on a view, and |z| then, read back: their first row the top"""
         GL = self.GL
         pixels_x, pixels_y = view[2]
         if view[2] not in self.framebuffers:
@@ -251,7 +254,8 @@ class Gpu:
         data = GL.glReadPixels(0, 0, pixels_x, pixels_y, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, 0)
         rgba = np.frombuffer(bytes(data), np.uint8).reshape(pixels_y, pixels_x, 4).astype(np.int32)
-        return rgba[:, :, 0] + 256 * rgba[:, :, 1]
+        log_z = (rgba[:, :, 2] + 256 * rgba[:, :, 3]) / 65535 * 16
+        return rgba[:, :, 0] + 256 * rgba[:, :, 1], np.exp2(log_z)
 
     def time_one(self, colors_program: int, pictures: list[int]) -> float:
         """The time of one picture: as many as last TIMING_SECONDS, by batches that grow while they are short"""
@@ -284,8 +288,10 @@ def steps(report: list[str]) -> Iterator[str]:
     passed, work = True, 0
     for k, view in enumerate(VIEWS):
         yield f"Checking view {k + 1} of {len(VIEWS)}"
-        reference, counts = gpu.counts(official[1], view), gpu.counts(yours[1], view)
-        share = float((counts != reference).mean())
+        (reference, _), (counts, abs_z) = gpu.read_back(official[1], view), gpu.read_back(yours[1], view)
+        # A pixel differs by its count, or by a |z| that is not the escape's (the smooth colors come from it)
+        z_differs = (counts < MAX_ITER) & ~((abs_z > 0.99 * ESCAPE_RADIUS) & (abs_z < ESCAPE_RADIUS ** 2 + 4))
+        share = float(((counts != reference) | z_differs).mean())
         flips = float(((counts >= MAX_ITER) != (reference >= MAX_ITER)).mean())
         same = share <= TOLERANCE and flips <= FLIPS_TOLERANCE
         passed = passed and same

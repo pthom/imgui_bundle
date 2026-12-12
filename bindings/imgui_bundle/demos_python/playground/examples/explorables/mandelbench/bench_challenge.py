@@ -83,6 +83,19 @@ class Tolerance:
 TOLERANCES = {PYTHON: Tolerance(0.001, 1), GLSL: Tolerance(0.03, None, flips=0.001)}
 
 
+# The smooth colors come from |z| at the escape. In doubles, on a pixel with the same count, it may differ by this share.
+# In float32, it varies as the counts do near the set's edge: it must only be the escape's, past the radius, below the
+# next step's bound (ESCAPE_RADIUS^2 + |c|, the views' |c| below 4); and 1% below the radius, for its 16 bits read back
+Z_TOLERANCE = 0.01
+
+
+@dataclass
+class Reading:
+    """What a version computed on a view: each pixel's count, and |z| then"""
+    counts: np.ndarray
+    abs_z: np.ndarray
+
+
 @dataclass
 class Check:
     """A version's counts against the official ones, on one view"""
@@ -105,13 +118,24 @@ class Check:
         return self.share <= self.tolerance.share and self.off_by_more == 0 and not self.too_many_flips
 
 
-def check(counts: np.ndarray, official: np.ndarray, tolerance: Tolerance, view: int, max_iter: int) -> Check:
+def check(yours: Reading, official: Reading, tolerance: Tolerance, view: int, max_iter: int) -> Check:
     """A version's counts against the official ones, on a view of its run (view: its index). A count left at -1 (a
-    pixel never computed) differs."""
-    gap = np.abs(counts.astype(np.int64) - official)
-    off_by_more = 0 if tolerance.by is None else int(np.count_nonzero(gap > tolerance.by))
-    flips = float(((counts >= max_iter) != (official >= max_iter)).mean())
-    return Check(gap > 0, off_by_more, tolerance, view, flips)
+    pixel never computed) differs. So does |z|, beyond Z_TOLERANCE, on an escaped pixel of the same count."""
+    counts = yours.counts
+    gap = np.abs(counts.astype(np.int64) - official.counts)
+    escaped = counts < max_iter
+    abs_z = yours.abs_z.astype(np.float64)
+    off_by_more = 0
+    if tolerance.by is None:  # float32: the escape's |z|, else the pixel differs (a NaN too)
+        is_escape_z = (abs_z > (1 - Z_TOLERANCE) * ESCAPE_RADIUS) & (abs_z < ESCAPE_RADIUS ** 2 + 4)
+        z_differs = escaped & ~is_escape_z
+    else:  # doubles: the same |z|, on the same count; else never a rounding, but another iteration's, or none
+        with np.errstate(divide="ignore", invalid="ignore"):
+            z_ratio = abs_z / official.abs_z
+        z_differs = escaped & (gap == 0) & ~(np.abs(z_ratio - 1) <= Z_TOLERANCE)
+        off_by_more = int(np.count_nonzero(gap > tolerance.by)) + int(np.count_nonzero(z_differs))
+    flips = float(((counts >= max_iter) != (official.counts >= max_iter)).mean())
+    return Check((gap > 0) | z_differs, off_by_more, tolerance, view, flips)
 
 
 def share_text(share: float) -> str:
@@ -250,7 +274,7 @@ class PythonRun:
     Each run executes the code again, in a new module, and its time counts that too: nothing computed in a run is left
     for the next one."""
 
-    def __init__(self, code: str, official_counts: Callable[[View], np.ndarray], max_iter: int,
+    def __init__(self, code: str, official_counts: Callable[[View], Reading], max_iter: int,
                  picture: View = BENCHMARK_VIEW, checked: bool = True) -> None:
         """picture: the one it races on. checked: False times it only (an official version, on a new picture)"""
         self.official_counts, self.max_iter, self.picture_view = official_counts, max_iter, picture
@@ -345,7 +369,8 @@ class PythonRun:
             if view is self.picture_view:
                 self.picture = (self.iterations, self.last_abs_z)
                 self.time_pass()
-            self.outcome.checks.append(check(self.iterations, self.official_counts(view), TOLERANCES[PYTHON],
+            self.outcome.checks.append(check(Reading(self.iterations, self.last_abs_z), self.official_counts(view),
+                                             TOLERANCES[PYTHON],
                                              self.views.index(view), self.max_iter))
             if not self.outcome.checks[-1].passed:
                 self.stop()
@@ -383,7 +408,7 @@ class ShaderRun:
     failed check skips the other views, its time still taken. One step at each frame."""
 
     def __init__(self, gpu: Any, code: str, picture_framebuffer: Any, max_iter: int, on_phone: bool,
-                 official_counts: Callable[[View], np.ndarray], picture: View = BENCHMARK_VIEW,
+                 official_counts: Callable[[View], Reading], picture: View = BENCHMARK_VIEW,
                  official_framebuffer: Any = None) -> None:
         """official_framebuffer: where the official shader's picture goes (None: the GPU strategy's own)"""
         self.gpu, self.framebuffer, self.official_counts = gpu, picture_framebuffer, official_counts
@@ -393,7 +418,7 @@ class ShaderRun:
         self.picture_max_seconds = GLSL_PICTURE_MAX_SECONDS[1 if on_phone else 0]
         self.outcome = Outcome()
         self.shaders: Any = None
-        self.counts: dict[int, np.ndarray] = {}  # by view, in self.views: its counts, read back
+        self.counts: dict[int, Reading] = {}  # by view, in self.views: its counts and |z|, read back
         self.progress = 0.0
         self.steps = self.all_steps()
         try:
@@ -421,7 +446,7 @@ class ShaderRun:
         rounds = len(views) + 1  # for the progress: the checks, then the timing
         # A few pixels first, untimed: a driver may compile the shader at its first draw, which the probe of the first
         # view must not count
-        self.gpu.counts(self.shaders, *self.views[1].grid(), self.max_iter, *WARM_UP_PIXELS)
+        self.gpu.read_back(self.shaders, *self.views[1].grid(), self.max_iter, *WARM_UP_PIXELS)
         yield
         for k, i in enumerate(views):
             self.progress = k / rounds
@@ -443,7 +468,7 @@ class ShaderRun:
         """A view's counts, read back and checked. False: the shader is too slow to go on"""
         view = self.views[i]
         start = time.perf_counter()
-        self.counts[i] = self.gpu.counts(self.shaders, *view.grid(), self.max_iter, *view.pixels)
+        self.counts[i] = Reading(*self.gpu.read_back(self.shaders, *view.grid(), self.max_iter, *view.pixels))
         seconds = time.perf_counter() - start
         picture_pixels = self.views[0].pixels[0] * self.views[0].pixels[1]
         whole = seconds * picture_pixels / (view.pixels[0] * view.pixels[1])  # the whole picture, about
@@ -470,13 +495,13 @@ class ShaderRun:
             outcome.runs += 1
 
 
-def official_glsl_counts(gpu: Any, max_iter: int) -> Callable[[View], np.ndarray]:
-    """The official shader's counts on each view, computed once"""
-    found: dict[View, np.ndarray] = {}
+def official_glsl_counts(gpu: Any, max_iter: int) -> Callable[[View], Reading]:
+    """The official shader's counts and |z| on each view, computed once"""
+    found: dict[View, Reading] = {}
 
-    def counts(view: View) -> np.ndarray:
+    def counts(view: View) -> Reading:
         if view not in found:
-            found[view] = gpu.counts(gpu.official, *view.grid(), max_iter, *view.pixels)
+            found[view] = Reading(*gpu.read_back(gpu.official, *view.grid(), max_iter, *view.pixels))
         return found[view]
     return counts
 
