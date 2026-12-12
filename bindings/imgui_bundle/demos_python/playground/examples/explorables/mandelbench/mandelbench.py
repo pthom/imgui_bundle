@@ -3996,6 +3996,7 @@ GOLD_TEXT = "#f6d48f"
 VERDICT_COLORS = {"ok": "#6fcf8f", "bad": "#e5606c", "warn": "#f2a63b"}  # the verdict's frame, and its mark
 YOURS_GROUND = "#232a36"  # the visitor's row: its ground, framed in the accent
 DIFFERS_COLOR = (255, 40, 60)  # a failed check: the pixels that differ, on the row's picture
+PHONE_CODE_SIZE = 0.85  # on a phone, the code's size at the first visit: about 40 characters a line at 322 px
 EDITOR_LINES_ON_PHONE = 12  # the editor's height on a phone, in lines at least: the page scrolls below it
 DESKTOP_ROW_EM, PHONE_ROW_EM = 4.4, 3.4  # a row's height
 YOURS_ONLY_BELOW_EM = 40  # a phone place shorter than this, in em, shows the visitor's row only (no official one)
@@ -4051,6 +4052,7 @@ class YourTurn:
     note_since: float = 0.0
     glsl_picture: tuple[Any, Any] | None = None  # the visitor's shader's picture: its ImGui id, and its framebuffer
     started: bool = False
+    phone_code_size_set: bool = False  # on a phone, the code starts at PHONE_CODE_SIZE, once
 
     def track(self) -> Track:
         return self.tracks[self.shown]
@@ -4342,14 +4344,19 @@ def challenge_row(text: RowText, width: float, height: float, picture: Callable[
     imgui.dummy(ImVec2(width, height))
 
 
+pictures_shown: dict[int, np.ndarray] = {}  # per strategy: the official picture that Your turn shows
+
+
 def benchmark_picture(i: int) -> Callable[[ImVec2], None]:
     """An official strategy's picture, from the benchmark"""
     def show(size: ImVec2) -> None:
         if STRATEGIES[i].on_gpu and GPU is not None:
             imgui.image(imgui.ImTextureRef(GPU.texture_id), size)
         else:
-            immvision.image_display(f"##your turn {i}", BENCHMARK.results[i].rgb, (int(size.x), 0),
-                                    refresh_image=False)
+            rgb = BENCHMARK.results[i].rgb
+            is_new = pictures_shown.get(i) is not rgb  # a new picture: its texture is made again
+            pictures_shown[i] = rgb
+            immvision.image_display(f"##your turn {i}", rgb, (int(size.x), 0), refresh_image=is_new)
     return show
 
 
@@ -4698,6 +4705,10 @@ def your_turn(wide: bool) -> None:
     place scrolls below them, to the best and the links."""
     start_your_turn()
     track = YOUR_TURN.track()
+    if not wide and not YOUR_TURN.phone_code_size_set:
+        YOUR_TURN.phone_code_size_set = True
+        if CODE_SIZE.index == len(CODE_SIZES) - 1:  # the default: not chosen by the visitor
+            CODE_SIZE.index = CODE_SIZES.index(PHONE_CODE_SIZE)
     if wide:
         your_turn_head(wide)
         room = imgui.get_content_region_avail()
@@ -4925,14 +4936,15 @@ def your_turn_card(wide: bool) -> None:
               "confirm": "Replace your code?"}
     card_header(titles[card])
     if card == "intro":
-        footer = thumb_height() + 2 * imgui.get_style().item_spacing.y + imgui.get_style().window_padding.y
+        footer = thumb_height() + 2 * imgui.get_style().item_spacing.y
         card_body(imgui.get_content_region_avail().y - footer, intro_text)
         imgui.separator()
+        button_top = imgui.get_cursor_pos_y()
         if accent_button("Let's go", ImVec2(0, thumb_height())):
             close_your_turn_card()
         imgui.same_line()
-        imgui.align_text_to_frame_padding()
         push_font_at(None, em_size(0.85))
+        imgui.set_cursor_pos_y(button_top + (thumb_height() - imgui.get_text_line_height()) / 2)
         imgui.text_disabled("Reopen it with More info.")
         imgui.pop_font()
     elif card == "post":
