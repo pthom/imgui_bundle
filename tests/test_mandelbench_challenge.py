@@ -86,7 +86,7 @@ def test_compiler_logs() -> None:
 def test_the_python_script_holds_the_page_code() -> None:
     """Its default code is the page's NumPy start, its official versions the page's, its views the page's"""
     script = (PAGE / "mandelbench_challenge.py").read_text(encoding="utf-8")
-    assert NOQA.sub("", bench_challenge.official_code_in_script(bench_challenge.PYTHON)) == \
+    assert NOQA.sub("", bench_challenge.official_code_in_script(bench_challenge.PYTHON_TRACK)) == \
         bench_challenge.without_ai_note(NUMPY_CODE)
     assert script.startswith(bench_challenge.ai_note("#"))
     for code in (NUMPY_CODE, PLAIN_CODE):
@@ -104,16 +104,16 @@ def test_the_python_script_holds_the_page_code() -> None:
 def test_the_gpu_script_holds_the_page_shader() -> None:
     script = (PAGE / "mandelbench_challenge_gpu.py").read_text(encoding="utf-8")
     assert script.startswith(bench_challenge.ai_note("#"))
-    assert bench_challenge.official_code_in_script(bench_challenge.GLSL) == \
+    assert bench_challenge.official_code_in_script(bench_challenge.GLSL_TRACK) == \
         f'ESCAPE_FUNCTION = r"""{bench_shader.ESCAPE_FUNCTION}"""\n'
     for part in (bench_shader.VERTEX_SHADER, bench_shader.SHADER_INPUTS, bench_shader.COLORS_MAIN,
                  bench_shader.COUNTS_MAIN):
         assert part in script
 
 
-@pytest.mark.parametrize("track", [bench_challenge.PYTHON, bench_challenge.GLSL])
+@pytest.mark.parametrize("track", [bench_challenge.PYTHON_TRACK, bench_challenge.GLSL_TRACK])
 def test_a_filled_script_compiles(track: str) -> None:
-    code = "def my_strategy(a, b, c):\n    yield 1.0\n" if track == bench_challenge.PYTHON else "int escape() {}"
+    code = "def my_strategy(a, b, c):\n    yield 1.0\n" if track == bench_challenge.PYTHON_TRACK else "int escape() {}"
     text = bench_challenge.script_with_code(track, code)
     compile(text, bench_challenge.SCRIPTS[track], "exec")
     assert code.rstrip() in text
@@ -122,7 +122,7 @@ def test_a_filled_script_compiles(track: str) -> None:
 def test_the_ai_note_tops_every_starting_code() -> None:
     assert NUMPY_CODE.startswith(bench_challenge.ai_note("#")) and PLAIN_CODE.startswith(bench_challenge.ai_note("#"))
     assert bench_challenge.glsl_starting_code(bench_shader.ESCAPE_FUNCTION).startswith(bench_challenge.ai_note("//"))
-    filled = bench_challenge.script_with_code(bench_challenge.PYTHON, NUMPY_CODE)
+    filled = bench_challenge.script_with_code(bench_challenge.PYTHON_TRACK, NUMPY_CODE)
     assert filled.count(bench_challenge.AI_NOTE[0]) == 1  # once, at the top of the file
 
 
@@ -134,12 +134,12 @@ def test_the_mini_brot_races_too() -> None:
 
 
 def test_a_script_races_on_a_picture() -> None:
-    text = bench_challenge.script_with_code(bench_challenge.PYTHON, NUMPY_CODE, "mini-brot")
+    text = bench_challenge.script_with_code(bench_challenge.PYTHON_TRACK, NUMPY_CODE, "mini-brot")
     assert 'PICTURE = "mini-brot"' in text
 
 
 def test_the_tutor_message_holds_the_code() -> None:
-    message = bench_challenge.tutor_message(bench_challenge.GLSL, "int escape() {}")
+    message = bench_challenge.tutor_message(bench_challenge.GLSL_TRACK, "int escape() {}")
     assert "coach me step by step" in message and "```glsl\nint escape() {}\n```" in message
 
 
@@ -152,7 +152,7 @@ def test_glsl_refuses_a_version_that_stops_early() -> None:
     official = bench_challenge.Reading(official_counts_, abs_z)
     honest = official_counts_.copy()
     honest[0, 10] = 4096  # one flip: 0.01%
-    glsl = bench_challenge.TOLERANCES[bench_challenge.GLSL]
+    glsl = bench_challenge.TOLERANCES[bench_challenge.GLSL_TRACK]
     assert bench_challenge.check(bench_challenge.Reading(honest, abs_z), official, glsl, 0, 4096).passed
     stops_early = np.where(official_counts_ > 256, 4096, official_counts_)
     early = bench_challenge.check(bench_challenge.Reading(stops_early, abs_z), official, glsl, 0, 4096)
@@ -171,11 +171,11 @@ def test_a_best_per_starting_version(monkeypatch: pytest.MonkeyPatch) -> None:
     kept: dict[str, str] = {"your_turn_best_python": '{"score": 1.5, "against": "NumPy", "when": "", "code": "a"}'}
     monkeypatch.setattr(bench_challenge, "load_pref", lambda key: kept.get(key, ""))
     monkeypatch.setattr(bench_challenge, "save_pref", kept.__setitem__)
-    bests = bench_challenge.load_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET)
+    bests = bench_challenge.load_bests(bench_challenge.PYTHON_TRACK, bench_challenge.WHOLE_SET)
     assert bests["NumPy"].score == 1.5
     bests["plain Python"] = bench_challenge.Best(2.0, "plain Python", "", "b")
-    bench_challenge.save_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET, bests)
-    again = bench_challenge.load_bests(bench_challenge.PYTHON, bench_challenge.WHOLE_SET)
+    bench_challenge.save_bests(bench_challenge.PYTHON_TRACK, bench_challenge.WHOLE_SET, bests)
+    again = bench_challenge.load_bests(bench_challenge.PYTHON_TRACK, bench_challenge.WHOLE_SET)
     assert again["NumPy"].code == "a" and again["plain Python"].code == "b"
 
 
