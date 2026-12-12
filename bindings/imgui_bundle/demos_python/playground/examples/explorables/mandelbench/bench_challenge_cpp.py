@@ -184,7 +184,7 @@ def bands(height: int, workers: int) -> list[tuple[int, int]]:
 # ======================================================================================================================
 PICTURE_MAX_SECONDS = 5.0  # a version slower than this per picture is stopped (the official one: about 0.02 s)
 JOB_MAX_FACTOR = 2.0  # a job not done after this many times its allowed time: an endless loop, the workers end
-JOB_MIN_SECONDS = 1.0  # and at least this long, for a tiny view
+JOB_MIN_SECONDS = 3.0  # and at least this long, for a tiny view: a busy device starts its workers slowly
 ROUNDS = 5  # the timing: this many runs of each row, in turn
 COMPILING, CHECKING, TIMING = "compiling", "checking", "timing"  # a run's phases (the compile: its download too)
 WARM_UP_ROUNDS = 1  # before them, untimed: new workers are slower at first
