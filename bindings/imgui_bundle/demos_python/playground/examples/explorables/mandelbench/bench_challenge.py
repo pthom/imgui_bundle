@@ -1,6 +1,7 @@
 """Your turn, for mandelbench.py: a visitor's version of a strategy, checked and timed against the official ones.
 
-Two tracks: Python (plain or NumPy, one function, my_strategy()) and GLSL (one function of the shader, escape()).
+Three tracks: Python (plain or NumPy, one function, my_strategy()), GLSL (one function of the shader, escape()) and
+C++ (one function, mandelbrot(): bench_challenge_cpp.py runs it).
 A version must compute the same picture: the same iteration counts as the official version of its language, on the
 benchmark's picture and on a few hidden views (other places of the plane, other sizes). Then it is timed as the
 official ones are: the best of a few runs.
@@ -25,7 +26,8 @@ import numpy as np
 from bench_runs import load_pref, save_pref
 
 HERE = Path(__file__).parent
-PYTHON_TRACK, GLSL_TRACK = "python", "glsl"  # the two tracks (their names, in the page's storage)
+PYTHON_TRACK, GLSL_TRACK, CPP_TRACK = "python", "glsl", "cpp"  # the tracks (their names, in the page's storage)
+LANGUAGES = {PYTHON_TRACK: "python", GLSL_TRACK: "glsl", CPP_TRACK: "cpp"}  # in markdown's code blocks
 YOUR_CODE = "<your code>"  # the visitor's code, as Python names it in a traceback
 
 
@@ -81,7 +83,9 @@ class Tolerance:
 # (0.4% to 1.8% of them on a Mac's GPU, at 4096 iterations). A wrong radius changes more than half of them. Few of
 # those pixels flip between "in the set" and "escaped" (0.05% at most), where a version that stops at 256 iterations
 # flips 0.2% to 0.8%, and all the neck's late escapes.
-TOLERANCES = {PYTHON_TRACK: Tolerance(0.001, 1), GLSL_TRACK: Tolerance(0.03, None, flips=0.001)}
+# C++ computes in doubles, as Python: 1 iteration allows a compiler that fuses a multiply and an add (FMA)
+TOLERANCES = {PYTHON_TRACK: Tolerance(0.001, 1), GLSL_TRACK: Tolerance(0.03, None, flips=0.001),
+              CPP_TRACK: Tolerance(0.001, 1)}
 
 
 # The smooth colors come from |z| at the escape. In doubles, on a pixel with the same count, it may differ by this share.
@@ -629,8 +633,9 @@ def now_text() -> str:
 # Each result is a discussion of its own, in its track's category of pthom/mandelbench, where upvotes are the votes.
 # The address opens GitHub's "new discussion" page, prefilled
 NEW_DISCUSSION_URLS = {PYTHON_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-python",
-                       GLSL_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-glsl"}
-TRACK_TITLES = {PYTHON_TRACK: "Your turn: Python", GLSL_TRACK: "Your turn: GLSL"}
+                       GLSL_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-glsl",
+                       CPP_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-cpp"}
+TRACK_TITLES = {PYTHON_TRACK: "Your turn: Python", GLSL_TRACK: "Your turn: GLSL", CPP_TRACK: "Your turn: C++"}
 URL_MAX_LENGTH = 8000  # GitHub refuses longer addresses: a longer text goes to the clipboard, and the page asks for it
 
 
@@ -651,7 +656,7 @@ def post_text(track: str, started_from: str, scores: list[tuple[str, str]], chec
               with_ai: bool | None, code: str) -> str:
     """The result, as markdown: each picture's score for this code (a picture and its phrase), the check (as the
     verdict words it), the device, the use of AI (None: not answered yet), then the code"""
-    language = "python" if track == PYTHON_TRACK else "glsl"
+    language = LANGUAGES[track]
     ai = "yes" if with_ai else "no" if with_ai is not None else "(yes or no: answer below)"
     score_lines = "".join(f"- {PICTURE_LINES[picture]}: {phrase}, on this device\n" for picture, phrase in scores)
     return (f"**{TRACK_TITLES[track]}**, from {started_from}\n"
@@ -668,12 +673,13 @@ def post_text(track: str, started_from: str, scores: list[tuple[str, str]], chec
 #    For an AI tutor: a message the visitor pastes into their AI assistant, which asks it to coach, not to solve
 # ======================================================================================================================
 YOUR_TURN_URL = "https://codeballads.studio/mandelbench/?view=your_turn"
-TRACK_THINGS = {PYTHON_TRACK: "Mandelbrot code", GLSL_TRACK: "Mandelbrot shader (its escape() function, in GLSL)"}
+TRACK_THINGS = {PYTHON_TRACK: "Mandelbrot code", GLSL_TRACK: "Mandelbrot shader (its escape() function, in GLSL)",
+                CPP_TRACK: "Mandelbrot function in C++ (it runs on all the cores, each on its own band of rows)"}
 
 
 def tutor_message(track: str, code: str) -> str:
     """The message, with the editor's code (its note to AI assistants included)"""
-    language = "python" if track == PYTHON_TRACK else "glsl"
+    language = LANGUAGES[track]
     return (f"I'm doing a learning exercise from {YOUR_TURN_URL}: make this {TRACK_THINGS[track]} faster, while it "
             "computes the same picture (the page checks it).\n"
             "Please coach me step by step: give hints and ask questions before giving code, explain each idea, and let "
@@ -684,8 +690,15 @@ def tutor_message(track: str, code: str) -> str:
 # ======================================================================================================================
 #    The scripts: the visitor's code, in a file to run on their own machine
 # ======================================================================================================================
-SCRIPTS = {PYTHON_TRACK: "mandelbench_challenge.py", GLSL_TRACK: "mandelbench_challenge_gpu.py"}
-SCRIPT_START, SCRIPT_END = "# ---- Your code: from here", "# ---- Your code: to here"  # in each script, alone on lines
+SCRIPTS = {PYTHON_TRACK: "mandelbench_challenge.py", GLSL_TRACK: "mandelbench_challenge_gpu.py",
+           CPP_TRACK: "mandelbench_challenge.cpp"}
+SCRIPT_MARKS = ("---- Your code: from here", "---- Your code: to here")  # in each script, alone on lines, as comments
+
+
+def script_marks(track: str) -> tuple[str, str]:
+    """A script's marks, in its language's comments"""
+    comment = "//" if track == CPP_TRACK else "#"
+    return f"{comment} {SCRIPT_MARKS[0]}", f"{comment} {SCRIPT_MARKS[1]}"
 
 
 def script_with_code(track: str, code: str, picture: str = WHOLE_SET) -> str:
@@ -693,17 +706,19 @@ def script_with_code(track: str, code: str, picture: str = WHOLE_SET) -> str:
     text = (HERE / SCRIPTS[track]).read_text(encoding="utf-8")
     text = text.replace(f'PICTURE = "{WHOLE_SET}"', f'PICTURE = "{picture}"', 1)  # the script's own default
     code = without_ai_note(code)
-    head, rest = text.split(SCRIPT_START + "\n", 1)
-    _, tail = rest.split(SCRIPT_END + "\n", 1)
+    start, end = script_marks(track)
+    head, rest = text.split(start + "\n", 1)
+    _, tail = rest.split(end + "\n", 1)
     if track == GLSL_TRACK:
         code = f'ESCAPE_FUNCTION = r"""{code.rstrip()}\n"""'
-    return f"{head}{SCRIPT_START}\n{code.rstrip()}\n{SCRIPT_END}\n{tail}"
+    return f"{head}{start}\n{code.rstrip()}\n{end}\n{tail}"
 
 
 def official_code_in_script(track: str) -> str:
     """The code between a script's marks, as the file holds it"""
     text = (HERE / SCRIPTS[track]).read_text(encoding="utf-8")
-    return text.split(SCRIPT_START + "\n", 1)[1].split(SCRIPT_END + "\n", 1)[0]
+    start, end = script_marks(track)
+    return text.split(start + "\n", 1)[1].split(end + "\n", 1)[0]
 
 
 def score_text(score: float) -> str:

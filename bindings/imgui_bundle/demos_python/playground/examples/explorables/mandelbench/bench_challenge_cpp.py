@@ -27,7 +27,6 @@ import bench_challenge
 from bench_challenge import BENCHMARK_VIEW, ERROR, TOO_SLOW, Failure, Outcome, Reading, Tolerance, View
 
 HERE = Path(__file__).parent
-CPP_TRACK = "cpp"  # the track's name, in the page's storage
 MAX_ITER = 4096  # as the official C++ rows (mandelbench.py's FAST_MAX_ITER)
 TOLERANCE = Tolerance(0.001, 1)  # as Python's: doubles
 
@@ -68,8 +67,10 @@ void {YOUR_FUNCTION}(double left, double top, double pixel_size, int width, int 
     std::fflush(nullptr);
 }}
 """
-SIGNATURE = ("mandelbrot() must keep its name and its parameters: (double left, double top, double pixel_size, "
-             "int width, int row0, int row1, int max_iter, int* iterations, float* last_abs_z)")
+PARAMETERS = ("(double left, double top, double pixel_size, int width, int row0, int row1, int max_iter, "
+              "int* iterations, float* last_abs_z)")
+SIGNATURE = f"mandelbrot() must keep its name and its parameters: {PARAMETERS}"
+COMPILER_FAILED = "The C++ compiler could not start"  # a failure's title: its download, or its start, failed
 
 
 def full_source(code: str) -> str:
@@ -158,8 +159,8 @@ class Workers(Protocol):
         """The visitor's module: the next jobs of "yours" use it"""
         ...
 
-    def start(self, module: str, function: str, view: View, max_iter: int) -> Job:
-        """A picture, computed by all the workers. module: "official" or "yours"."""
+    def start(self, module: str, function: str, view: View, max_iter: int, threads: int) -> Job:
+        """A picture, computed by this many workers (1, or size). module: "official" or "yours"."""
         ...
 
     def restart(self) -> None:
@@ -185,6 +186,7 @@ PICTURE_MAX_SECONDS = 5.0  # a version slower than this per picture is stopped (
 JOB_MAX_FACTOR = 2.0  # a job not done after this many times its allowed time: an endless loop, the workers end
 JOB_MIN_SECONDS = 1.0  # and at least this long, for a tiny view
 ROUNDS = 5  # the timing: this many runs of each row, in turn
+COMPILING, CHECKING, TIMING = "compiling", "checking", "timing"  # a run's phases (the compile: its download too)
 WARM_UP_ROUNDS = 1  # before them, untimed: new workers are slower at first
 
 
@@ -194,9 +196,11 @@ class CppRun:
     tuned one and the visitor's, timed in turn, ROUNDS times each. advance() at each frame: it never waits."""
 
     def __init__(self, code: str, compiler: Compiler, workers: Workers, official_readings: dict[View, Reading],
-                 picture: View = BENCHMARK_VIEW, max_iter: int = MAX_ITER) -> None:
-        """official_readings: the official counts, per view, kept by the caller from a run to the next"""
+                 picture: View = BENCHMARK_VIEW, max_iter: int = MAX_ITER, threads: int | None = None) -> None:
+        """official_readings: the official counts, per view, kept by the caller from a run to the next.
+        threads: 1, or all the workers (None)"""
         self.code, self.compiler, self.workers, self.max_iter = code, compiler, workers, max_iter
+        self.threads = workers.size if threads is None else threads
         self.official_readings = official_readings
         self.views = bench_challenge.check_views(picture)
         self.outcome = Outcome()
@@ -206,8 +210,15 @@ class CppRun:
         self.compile_log = ""
         self.downloading: tuple[int, int] | None = None  # the compiler's download, while it goes on
         self.progress = 0.0
-        self.iterations: np.ndarray | None = None  # the visitor's counts on the picture, once computed
-        self.last_abs_z: np.ndarray | None = None
+        self.readings: dict[int, Reading] = {}  # the visitor's counts and |z|, by view (in self.views)
+        # Where the run is, for the page's rows: COMPILING, CHECKING (self.view_checked: in self.views), TIMING (the
+        # round, from 1, 0 while warming up; the row being timed; the rows timed so far)
+        self.phase = COMPILING
+        self.compile_seconds = 0.0  # since the compile started (the download excluded)
+        self.view_checked = 0
+        self.round = 0
+        self.row: tuple[str, str] | None = None
+        self.rows_timed: set[tuple[str, str]] = set()
         self.steps = self.all_steps()
 
     def stop(self, failure: Failure | None = None) -> None:
@@ -220,42 +231,53 @@ class CppRun:
 
     def all_steps(self) -> Iterator[None]:
         self.compiler.start(full_source(self.code))
+        compile_start = time.perf_counter()
         while (compiled := self.compiler.result()) is None:
             self.downloading = self.compiler.progress()
+            if self.downloading is not None and self.downloading[0] < self.downloading[1]:
+                compile_start = time.perf_counter()
+            self.compile_seconds = time.perf_counter() - compile_start
             yield
         self.downloading, self.compile_log = None, compiled.log
         if compiled.error:
-            self.stop(Failure("The C++ compiler could not start", compiled.error))
+            self.stop(Failure(COMPILER_FAILED, compiled.error))
             return
         if compiled.module is None:
             self.errors = error_lines(compiled.log, self.code)
             self.stop(compile_failure(compiled.log, self.code))
             return
         self.workers.load(compiled.module)
+        self.phase = CHECKING
         views = [*range(1, len(self.views)), 0]  # the hidden views first, the picture last
         rounds = len(views) + 1  # for the progress: the checks, then the timing
         for k, i in enumerate(views):
-            self.progress = k / rounds
+            self.progress, self.view_checked = k / rounds, i
             yield from self.check_view(i)
             if self.outcome.done:
                 return
             if self.outcome.failed_check is not None:
                 break  # the other views would not change the verdict: its time is still taken
+        yield from self.official_reading(self.views[0])  # the rows' speeds: a failed check may have skipped it
+        self.phase = TIMING
         for k in range(WARM_UP_ROUNDS + ROUNDS):
             self.progress = (len(views) + k / (WARM_UP_ROUNDS + ROUNDS)) / rounds
+            self.round = k + 1 - WARM_UP_ROUNDS
             for row in (OFFICIAL_ROW, TUNED_ROW, YOUR_ROW):
-                job = self.workers.start(*row, self.views[0], self.max_iter)
+                self.row = row
+                job = self.workers.start(*row, self.views[0], self.max_iter, self.threads)
                 yield from self.wait(job, self.views[0])
                 if self.outcome.done:
                     return
                 if k >= WARM_UP_ROUNDS:
                     self.timed(row, job.seconds())
+                    self.rows_timed.add(row)
+        self.row = None
 
     def official_reading(self, view: View) -> Iterator[None]:
         """The official counts on a view, computed once"""
         if view in self.official_readings:
             return
-        job = self.workers.start(*OFFICIAL_ROW, view, self.max_iter)
+        job = self.workers.start(*OFFICIAL_ROW, view, self.max_iter, self.workers.size)
         while job.waiting:
             yield
         self.official_readings[view] = Reading(job.iterations, job.last_abs_z)
@@ -264,38 +286,42 @@ class CppRun:
         """The visitor's counts on a view, checked. Stops the run when it is too slow, or crashed"""
         view = self.views[i]
         yield from self.official_reading(view)
-        job = self.workers.start(*YOUR_ROW, view, self.max_iter)
+        job = self.workers.start(*YOUR_ROW, view, self.max_iter, self.threads)
         yield from self.wait(job, view)
         if self.outcome.done:
             return
+        self.readings[i] = Reading(job.iterations, job.last_abs_z)
         if i == 0:
             text, count = job.printed()
             self.output.write(text)
             self.output.count += max(0, count - text.count("\n"))  # the lines that the workers did not send
-            self.iterations, self.last_abs_z = job.iterations, job.last_abs_z
         whole = job.seconds() * pixels(self.views[0]) / pixels(view)  # the whole picture, about
         if whole > PICTURE_MAX_SECONDS:
             self.stop(Failure("Stopped: too slow", f"Your code would take about {whole:.1f} s per picture: the page "
                               f"stops at {PICTURE_MAX_SECONDS:g} s. Your code is saved.", kind=TOO_SLOW))
             return
-        yours = Reading(job.iterations, job.last_abs_z)
-        self.outcome.checks.append(bench_challenge.check(yours, self.official_readings[view], TOLERANCE, i,
+        self.outcome.checks.append(bench_challenge.check(self.readings[i], self.official_readings[view], TOLERANCE, i,
                                                          self.max_iter))
         self.outcome.checks.sort(key=lambda one: one.view)
 
     def wait(self, job: Job, view: View) -> Iterator[None]:
-        """Until the job is done. A crash, or a job far too long (an endless loop: the workers end), stops the run"""
+        """Until the job is done, and a frame at least (on the desktop, a job is done at once: the page still shows the
+        run's progress). A crash, or a job far too long (an endless loop: the workers end), stops the run"""
         limit = max(JOB_MIN_SECONDS, JOB_MAX_FACTOR * PICTURE_MAX_SECONDS * pixels(view) / pixels(self.views[0]))
         start = time.perf_counter()
         while job.waiting and not job.error:
             if time.perf_counter() - start > limit:
                 self.workers.restart()
-                self.stop(Failure("Stopped: an endless loop, or too slow", f"Your code ran {limit:.0f} s on a "
-                                  "picture without an end. Your code is saved.", kind=TOO_SLOW))
+                self.stop(Failure("Stopped: an endless loop, or too slow", f"A band of rows did not come back within "
+                                  f"{limit:.0f} s. Your code is saved; the next Run starts fresh.", kind=TOO_SLOW))
                 return
             yield
+        if not job.error:
+            yield
+            return
         if job.error:
-            self.stop(Failure("Your code crashed", f"In mandelbrot(): {job.error}", kind=ERROR))
+            self.stop(Failure("Your code crashed", f"In mandelbrot(): {job.error}. No line: a crash in WebAssembly "
+                              "does not say where. An index past an array's end is the usual cause.", kind=ERROR))
 
     def timed(self, row: tuple[str, str], seconds: float) -> None:
         outcome = self.outcome
@@ -330,8 +356,9 @@ class DesktopCompiler:
         source_path = self.folder / "your_code.cpp"
         source_path.write_text(source, encoding="utf-8")
         library = self.folder / f"your_code_{self.count}{'.dll' if _windows() else '.so'}"
-        done = subprocess.run(self.command(source_path, library), shell=True, capture_output=True, text=True,
-                              cwd=self.folder)
+        # The file by its name, in its folder: the messages read "your_code.cpp:29:27: error", as in a browser
+        done = subprocess.run(self.command(Path(source_path.name), library), shell=True, capture_output=True,
+                              text=True, cwd=self.folder)
         log = done.stdout + done.stderr
         if done.returncode != 0 or not library.exists():
             self.compiled = Compiled(None, log)
@@ -388,7 +415,7 @@ class DesktopWorkers:
     def load(self, module: object) -> None:
         self.yours = module
 
-    def start(self, module: str, function: str, view: View, max_iter: int) -> DesktopJob:
+    def start(self, module: str, function: str, view: View, max_iter: int, threads: int) -> DesktopJob:
         width, height = view.pixels
         job = DesktopJob(np.full((height, width), -1, np.int32), np.zeros((height, width), np.float32))
         fill = getattr(self.official if module == OFFICIAL else self.yours, function)
@@ -399,7 +426,10 @@ class DesktopWorkers:
                  job.last_abs_z.ctypes.data)
 
         start = time.perf_counter()
-        list(self.pool.map(band, bands(height, self.size)))
+        if threads == 1:
+            band((0, height))
+        else:
+            list(self.pool.map(band, bands(height, self.size)))
         job.duration = time.perf_counter() - start
         return job
 

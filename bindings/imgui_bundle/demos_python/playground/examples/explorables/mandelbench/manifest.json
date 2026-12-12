@@ -1,5 +1,9 @@
 [
   "bench_challenge.py",
+  "bench_challenge_cpp.py",
+  "bench_cpp_compiler.js",
+  "bench_cpp_web.py",
+  "bench_cpp_worker.js",
   "bench_kernel.cpp",
   "bench_kernel.wasm",
   "bench_kernel_standalone.wasm",
@@ -11,6 +15,7 @@
   "bench_webgl.py",
   "bench_worker.js",
   "build_wasm.sh",
+  "mandelbench_challenge.cpp",
   "mandelbench_challenge.py",
   "mandelbench_challenge_gpu.py"
 ]

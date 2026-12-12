@@ -138,3 +138,20 @@ def test_cpp_file_compiles_and_passes(tmp_path: Path) -> None:
     output = subprocess.run([str(program)], capture_output=True, text=True, check=True).stdout
     assert output.count("0.00% of pixels differ: same picture") == len(bench_challenge.CHECK_VIEWS)
     assert "Official C++ tuned" in output and "NOT the same picture" not in output
+
+
+def test_one_thread(workers: cpp.DesktopWorkers) -> None:
+    one = cpp.CppRun(STARTING_CODE, cpp.DesktopCompiler(command), workers, OFFICIAL_READINGS, threads=1)
+    while not one.outcome.done:
+        one.advance()
+    assert one.outcome.verified and one.threads == 1
+    assert one.outcome.best and one.outcome.official_best and one.tuned_best and one.tuned_best < one.outcome.best
+
+
+def test_the_download_has_the_visitors_code() -> None:
+    code = STARTING_CODE.replace("int n = 0;", "int n = 0;  // mine")
+    text = bench_challenge.script_with_code(bench_challenge.CPP_TRACK, code, bench_challenge.MINI_BROT)
+    assert "int n = 0;  // mine" in text and 'const std::string PICTURE = "mini-brot";' in text
+    assert text.startswith(bench_challenge.ai_note("//")) and text.count(bench_challenge.ai_note("//")) == 1
+    assert bench_challenge.official_code_in_script(bench_challenge.CPP_TRACK) == \
+        bench_challenge.without_ai_note(STARTING_CODE)
