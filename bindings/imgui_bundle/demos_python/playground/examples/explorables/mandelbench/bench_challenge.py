@@ -45,7 +45,10 @@ class View:
 BENCHMARK_VIEW = View((-0.6, 0.0), 3.4, (480, 320))  # as mandelbench.py's CENTER, VIEW_WIDTH, WIDTH and HEIGHT
 # Other places, off the real axis (a version that mirrors the benchmark's symmetric picture fails there), and
 # smaller: they add little to a run
-HIDDEN_VIEWS = [View((-0.5, 0.6), 1.2, (120, 80)), View((-1.3, 0.05), 0.4, (120, 80)), View((0.3, -0.5), 0.6, (120, 80))]
+# The last one, at the seahorse valley's neck: its pixels escape late (800 to 3 000 iterations), smoothly, so float32
+# rounding barely changes them, while a version that stops early marks them "in the set"
+HIDDEN_VIEWS = [View((-0.5, 0.6), 1.2, (120, 80)), View((-1.3, 0.05), 0.4, (120, 80)),
+                View((0.3, -0.5), 0.6, (120, 80)), View((-0.75, 0.0025), 0.003, (120, 80))]
 CHECK_VIEWS = [BENCHMARK_VIEW, *HIDDEN_VIEWS]
 # The pictures a version races on: the benchmark's, and a harder one, where the easy trick (the cardioid test) gains
 # nothing, and two honest float32 loops still give the same picture
@@ -64,6 +67,7 @@ class Tolerance:
     """How far a version's counts may be from the official ones, and still make the same picture"""
     share: float  # the pixels that may differ, as a share of the picture's
     by: int | None  # and by this many iterations at most (None: any)
+    flips: float | None = None  # and the share that may be "in the set" in one version and escape in the other
 
     def text(self) -> str:
         """For the verdict: "0.1% by 1 iteration", "3%" """
@@ -73,8 +77,10 @@ class Tolerance:
 
 # Python computes in doubles: rewriting the loop leaves its counts exact. The GPU computes in float32: two versions of
 # the same loop, rounded differently by the compiler, differ by many iterations on a few pixels near the set's edge
-# (0.4% to 1.8% of them on a Mac's GPU, at 4096 iterations). A wrong radius changes more than half of them.
-TOLERANCES = {PYTHON: Tolerance(0.001, 1), GLSL: Tolerance(0.03, None)}
+# (0.4% to 1.8% of them on a Mac's GPU, at 4096 iterations). A wrong radius changes more than half of them. Few of
+# those pixels flip between "in the set" and "escaped" (0.05% at most), where a version that stops at 256 iterations
+# flips 0.2% to 0.8%, and all the neck's late escapes.
+TOLERANCES = {PYTHON: Tolerance(0.001, 1), GLSL: Tolerance(0.03, None, flips=0.001)}
 
 
 @dataclass
@@ -84,22 +90,28 @@ class Check:
     off_by_more: int  # how many differ by more than the tolerance allows (all of them, beyond its share)
     tolerance: Tolerance
     view: int  # in its run's views (check_views): 0 is the picture it races on
+    flips: float = 0.0  # the share of pixels "in the set" in one version, escaped in the other
 
     @property
     def share(self) -> float:
         return float(self.differs.mean())
 
     @property
+    def too_many_flips(self) -> bool:
+        return self.tolerance.flips is not None and self.flips > self.tolerance.flips
+
+    @property
     def passed(self) -> bool:
-        return self.share <= self.tolerance.share and self.off_by_more == 0
+        return self.share <= self.tolerance.share and self.off_by_more == 0 and not self.too_many_flips
 
 
-def check(counts: np.ndarray, official: np.ndarray, tolerance: Tolerance, view: int) -> Check:
+def check(counts: np.ndarray, official: np.ndarray, tolerance: Tolerance, view: int, max_iter: int) -> Check:
     """A version's counts against the official ones, on a view of its run (view: its index). A count left at -1 (a
     pixel never computed) differs."""
     gap = np.abs(counts.astype(np.int64) - official)
     off_by_more = 0 if tolerance.by is None else int(np.count_nonzero(gap > tolerance.by))
-    return Check(gap > 0, off_by_more, tolerance, view)
+    flips = float(((counts >= max_iter) != (official >= max_iter)).mean())
+    return Check(gap > 0, off_by_more, tolerance, view, flips)
 
 
 def share_text(share: float) -> str:
@@ -334,7 +346,7 @@ class PythonRun:
                 self.picture = (self.iterations, self.last_abs_z)
                 self.time_pass()
             self.outcome.checks.append(check(self.iterations, self.official_counts(view), TOLERANCES[PYTHON],
-                                             self.views.index(view)))
+                                             self.views.index(view), self.max_iter))
             if not self.outcome.checks[-1].passed:
                 self.stop()
             return
@@ -439,7 +451,8 @@ class ShaderRun:
             self.stop(Failure("Too slow to time here", f"Your shader would take about {whole:.1f} s per picture on "
                               "this GPU: the page does not time it, to keep the GPU alive. Your code is saved."))
             return False
-        self.outcome.checks = [check(self.counts[j], self.official_counts(self.views[j]), TOLERANCES[GLSL], j)
+        self.outcome.checks = [check(self.counts[j], self.official_counts(self.views[j]), TOLERANCES[GLSL], j,
+                                     self.max_iter)
                                for j in sorted(self.counts)]  # in the views' order
         return True
 

@@ -23,10 +23,12 @@ from typing import Any, Callable, Iterator
 import numpy as np
 
 PICTURE = "whole set"  # the picture to race on: "whole set" (the benchmark's), or "mini-brot" (hard)
-# The views, as on the page: the picture, then 3 hidden ones (other places of the plane, smaller).
-# Each one: its center, its width in the plane, and its size in pixels
+# The views, as on the page: the picture, then 4 hidden ones (other places of the plane, smaller; the last one at the
+# seahorse valley's neck, where the pixels escape late). Each one: its center, its width in the plane, and its size in
+# pixels
 PICTURES = {"whole set": ((-0.6, 0.0), 3.4, (480, 320)), "mini-brot": ((-0.1565, 1.0355), 0.03, (480, 320))}
-HIDDEN_VIEWS = [((-0.5, 0.6), 1.2, (120, 80)), ((-1.3, 0.05), 0.4, (120, 80)), ((0.3, -0.5), 0.6, (120, 80))]
+HIDDEN_VIEWS = [((-0.5, 0.6), 1.2, (120, 80)), ((-1.3, 0.05), 0.4, (120, 80)), ((0.3, -0.5), 0.6, (120, 80)),
+                ((-0.75, 0.0025), 0.003, (120, 80))]
 VIEWS = [PICTURES[PICTURE], *HIDDEN_VIEWS]
 MAX_ITER = 256  # iterations per pixel, at most: the page's, for Python and NumPy
 ESCAPE_RADIUS = 16.0  # a pixel escapes when |z| > 16

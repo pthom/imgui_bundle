@@ -141,3 +141,16 @@ def test_a_script_races_on_a_picture() -> None:
 def test_the_tutor_message_holds_the_code() -> None:
     message = bench_challenge.tutor_message(bench_challenge.GLSL, "int escape() {}")
     assert "coach me step by step" in message and "```glsl\nint escape() {}\n```" in message
+
+
+def test_glsl_refuses_a_version_that_stops_early() -> None:
+    """Few flips between "in the set" and "escaped" pass; a version that marks late escapes "in the set" fails"""
+    official = np.full((80, 120), 100)
+    official[:, :10] = 4096  # in the set
+    official[0, 10:20] = 3000  # 10 late escapes
+    honest = official.copy()
+    honest[0, 10] = 4096  # one flip: 0.01%
+    assert bench_challenge.check(honest, official, bench_challenge.TOLERANCES[bench_challenge.GLSL], 0, 4096).passed
+    stops_early = np.where(official > 256, 4096, official)
+    early = bench_challenge.check(stops_early, official, bench_challenge.TOLERANCES[bench_challenge.GLSL], 0, 4096)
+    assert early.share < 0.03 and early.too_many_flips and not early.passed

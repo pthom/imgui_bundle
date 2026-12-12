@@ -4702,20 +4702,25 @@ def verdict(track: Track, wide: bool, width: float) -> None:
         tolerance = bench_challenge.TOLERANCES[track.name]
         view_text = "On a hidden view, " if failed.view > 0 else ""
         share = bench_challenge.share_text(failed.share)
+        what = f"{share} of pixels differ, in red"
         allowed = f"up to {tolerance.text()} may differ"
-        more = f", {failed.off_by_more} of them by more than {tolerance.by}" if failed.off_by_more and \
-            failed.share <= tolerance.share else ""
+        if failed.off_by_more and failed.share <= tolerance.share:
+            what = f"{share} of pixels differ, {failed.off_by_more} of them by more than {tolerance.by}, in red"
+        elif failed.too_many_flips and failed.share <= tolerance.share:
+            what = (f"{bench_challenge.share_text(failed.flips)} of pixels are in the set in one version and escape in "
+                    "the other, in red")
+            allowed = f"up to {bench_challenge.share_text(tolerance.flips or 0.0)} may"
         with verdict_box("bad", width):
             verdict_title(FAILED_MARK, "bad", "Not the same picture", wide)
             if wide:
-                verdict_small(f"{view_text}{share} of pixels differ{more}, in red on your row's picture ({allowed}). "
-                              "Your time is shown, but it is not a win.")
+                verdict_small(f"{view_text}{what} on your row's picture ({allowed}). Your time is shown, but it is not "
+                              "a win.")
                 imgui.begin_disabled()
                 imgui.button("Post my result")
                 imgui.end_disabled()
                 imgui.same_line()
             else:  # a phone: short, the rest of the room for the code
-                verdict_small(f"{view_text}{share} of pixels differ{more}, in red ({allowed}).")
+                verdict_small(f"{view_text}{what} ({allowed}).")
             if imgui.button("Show the differences"):
                 open_your_turn_card("differences")
         return
