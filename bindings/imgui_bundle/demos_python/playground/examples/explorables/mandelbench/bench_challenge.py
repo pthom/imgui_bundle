@@ -210,8 +210,11 @@ def starting_code(official_source: str) -> str:
 # ======================================================================================================================
 STEP_MAX_SECONDS = 2.0  # a step of the visitor's Python (between two yields) that lasts longer stops the run
 PICTURE_MAX_SECONDS = 30.0  # and so does a pace at which the whole picture would take longer
-TIMING_SECONDS = 2.0  # after the check, the benchmark's picture runs again until this much computing time has passed
-TIMING_RUNS = 3  # or this many runs, at least
+# The timing, as the benchmark times the official strategies (REPEAT_SECONDS in mandelbench.py): the picture runs again
+# until this much computing time has passed, twice at least (once, for a run this long)
+TIMING_SECONDS = 0.5
+LONG_RUN_SECONDS = 1.0
+TIMING_MAX_SECONDS = 10.0  # and never longer
 GLSL_ROUNDS = 5  # the GPU: this many timings of each shader, the official and the visitor's, in turn
 GLSL_WARM_UP_SECONDS = 2.0  # before them, both shaders compute for this long: an idle card is slow at first
 GLSL_TIMING_SECONDS = 0.1  # one timing, as the benchmark's (GPU_TIMING_SECONDS)
@@ -277,7 +280,8 @@ def error_text(error: BaseException) -> str:
 class PythonRun:
     """The visitor's my_strategy(), run on the main thread as the official ones: a step between two of its yields at a
     time. It runs on the benchmark's picture, checked; then on the hidden views, checked; then again on the benchmark's
-    picture, timed, until TIMING_SECONDS or TIMING_RUNS. A failed check ends the run, its time kept.
+    picture, timed as the benchmark times the official versions (TIMING_SECONDS). A failed check ends the run, its time
+    kept.
     Each run executes the code again, in a new module, and its time counts that too: nothing computed in a run is left
     for the next one."""
 
@@ -386,7 +390,9 @@ class PythonRun:
                 self.stop()
             return
         self.time_pass()
-        if self.timing_seconds >= TIMING_SECONDS or self.outcome.runs >= TIMING_RUNS:
+        best = self.outcome.best or 0.0
+        ran_enough = self.outcome.runs >= 2 or best >= LONG_RUN_SECONDS
+        if ran_enough and self.timing_seconds >= TIMING_SECONDS or self.timing_seconds >= TIMING_MAX_SECONDS:
             self.stop()
 
     def time_pass(self) -> None:
