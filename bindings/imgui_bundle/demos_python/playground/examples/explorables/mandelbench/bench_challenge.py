@@ -536,19 +536,18 @@ def post_url(track: str, title: str, text: str) -> tuple[str, bool]:
     return f"{NEW_DISCUSSION_URLS[track]}&title={urllib.parse.quote(title)}&body={urllib.parse.quote(asked)}", False
 
 
-PICTURE_LINES = {"whole set": "the whole set (the benchmark's picture)",
-                 "mini-brot": "the mini-brot (hard), -0.1565 + 1.0355i, width 0.03"}  # in a post
+PICTURE_LINES = {WHOLE_SET: "The whole set", MINI_BROT: "A mini-brot (hard, -0.1565 + 1.0355i, width 0.03)"}  # in a post
 
 
-def post_text(track: str, started_from: str, score: str, check: str, device: str, with_ai: bool | None,
-              code: str, picture: str = "whole set") -> str:
-    """The result, as markdown: the score and the check (as the verdict words them), the device, the use of AI (None:
-    not answered yet), then the code"""
+def post_text(track: str, started_from: str, scores: list[tuple[str, str]], check: str, device: str,
+              with_ai: bool | None, code: str) -> str:
+    """The result, as markdown: each picture's score for this code (a picture and its phrase), the check (as the
+    verdict words it), the device, the use of AI (None: not answered yet), then the code"""
     language = "python" if track == PYTHON else "glsl"
     ai = "yes" if with_ai else "no" if with_ai is not None else "(yes or no: answer below)"
+    score_lines = "".join(f"- {PICTURE_LINES[picture]}: {phrase}, on this device\n" for picture, phrase in scores)
     return (f"**{TRACK_TITLES[track]}**, from {started_from}\n"
-            f"- Picture: {PICTURE_LINES[picture]}\n"
-            f"- Score: {score}, on this device\n"
+            f"{score_lines}"
             f"- Check: {check}\n"
             f"- Device: {device}\n"
             f"- Written with AI: {ai}\n\n"
