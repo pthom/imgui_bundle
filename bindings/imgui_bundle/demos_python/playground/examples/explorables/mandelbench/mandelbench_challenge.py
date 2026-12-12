@@ -13,7 +13,8 @@ and timed against the official ones.
 Edit my_strategy(), between the marks "Your code" below. On the page (https://codeballads.studio/mandelbench/), "Your
 turn" then "Download as a script" puts your code there.
 
-It needs NumPy. show_picture() also needs Dear ImGui Bundle (pip install imgui-bundle): the script runs without it.
+It needs NumPy: pip install numpy. show_picture() also needs Dear ImGui Bundle (pip install imgui-bundle): the
+script runs without it.
 
 Measured on this machine. The page in a browser gives other times: compare within one place.
 """

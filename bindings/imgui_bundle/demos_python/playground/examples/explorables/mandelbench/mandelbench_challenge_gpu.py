@@ -15,8 +15,8 @@ session...). The page in a browser runs the same check with WebGL.
 Edit escape(), between the marks "Your code" below. On the page (https://codeballads.studio/mandelbench/), "Your turn",
 then "GLSL" and "Download as a script" puts your code there.
 
-It needs Dear ImGui Bundle and PyOpenGL: pip install imgui-bundle PyOpenGL. It opens a window for a few seconds (an
-OpenGL context needs one), then prints the check and the times.
+It needs NumPy, Dear ImGui Bundle and PyOpenGL: pip install numpy imgui-bundle PyOpenGL. It opens a window for a few
+seconds (an OpenGL context needs one), then prints the check and the times.
 
 Measured on this machine. The page in a browser gives other times: compare within one place.
 """
