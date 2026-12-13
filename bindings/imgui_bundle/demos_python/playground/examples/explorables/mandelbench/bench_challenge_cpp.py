@@ -11,7 +11,9 @@ compiler that fuses a multiply and an add (FMA) on the desktop.
 No GUI here, and no browser: the compiler and the workers come as two small objects (Compiler, Workers), one pair for
 the browser (bench_cpp_web.py), one for the desktop (below).
 """
+import base64
 import ctypes
+import json
 import re
 import subprocess
 import tempfile
@@ -84,9 +86,13 @@ WASM_FILE = "your_code.wasm"
 # Each worker's copy of the module grows its memory up to this, at most (a picture's arrays take 1.2 MB): past it, an
 # allocation fails and the code stops, reported as a crash, before the workers together exhaust the tab's memory
 WASM_MAX_MEMORY = 64 * 1024 * 1024  # a multiple of WebAssembly's page, 64 KB
+# Clang's remarks on the loops: the loop vectorizer's (done, refused and why), and the SLP vectorizer's packs (its
+# refusals are too many to read: 115 lines on the tuned version)
+REMARK_ARGS = ["-Rpass=loop-vectorize", "-Rpass-missed=loop-vectorize", "-Rpass-analysis=loop-vectorize",
+               "-Rpass=slp-vectorizer"]
 WASM_ARGS = ["clang++", "-O3", "-msimd128", "-mexec-model=reactor", "-fno-exceptions",
              f"-Wl,--export={YOUR_FUNCTION}", "-Wl,--export=malloc", "-Wl,--export=free",
-             f"-Wl,--max-memory={WASM_MAX_MEMORY}", "your_code.cpp", "-o", WASM_FILE]
+             f"-Wl,--max-memory={WASM_MAX_MEMORY}", *REMARK_ARGS, "your_code.cpp", "-o", WASM_FILE]
 
 # clang's "your_code.cpp:38:20: error: expected ';'", MSVC's "your_code.cpp(38): error C2143: ..."
 ERROR_LINE = re.compile(r"your_code\.cpp(?::(\d+):\d+:|\((\d+)\)\s*:)\s*(?:fatal )?error\s*\w*:\s*(.*)")
@@ -113,6 +119,122 @@ def error_lines(log: str, code: str) -> list[tuple[int, str]]:
     found = [ERROR_LINE.search(line) for line in log.splitlines()]
     errors = [(int(one.group(1) or one.group(2)), one.group(3).strip()) for one in found if one]
     return [(number, text) for number, text in errors if number <= code_lines]
+
+
+# ======================================================================================================================
+#    Clang's remarks: what it did with each loop, at its line, in plain words
+# ======================================================================================================================
+REMARK_LINE = re.compile(r"your_code\.cpp:(\d+):\d+: remark: (.*?) \[-Rpass[^\]]*\]")
+VECTORIZED = re.compile(r"vectorized loop \(vectorization width: (\d+)")
+# Clang's words, and the plain ones (None: not worth a line)
+GLOSSES = [("Cannot vectorize uncountable loop", "its length is unknown: it can stop early"),
+           ("could not determine number of loop iterations", "its number of iterations is unknown"),
+           ("value that could not be identified as reduction is used outside the loop",
+            "a value it computes (a count, a last value) is used after it, and is not a simple sum"),
+           ("vectorization is not beneficial", "clang judged it slower vectorized"),
+           ("call instruction cannot be vectorized", "it calls a function that clang cannot vectorize"),
+           ("unsafe dependent memory operations", "an iteration may depend on another through memory"),
+           ("control flow cannot be substituted for a select", "an if inside it cannot become a choice (a select)"),
+           ("interleaving is not beneficial", None),
+           ("loop not vectorized", None)]  # the last: the bare refusal, whose reasons come in other remarks
+
+
+@dataclass
+class Remark:
+    """What clang did with the loop at a line of the visitor's code"""
+    line: int  # from 1, in the editor
+    vectorized: bool  # done, by the loop vectorizer or the SLP one
+    gloss: str  # the plain words, in one line
+    words: list[str] = field(default_factory=list)  # clang's own
+
+
+def remarks(log: str, code: str) -> list[Remark]:
+    """The remarks on the visitor's lines, one per line, in their order. Clang reports a function twice when it is
+    inlined (the page's wrapper calls it): the same words are kept once. A vectorized loop that holds a loop clang
+    did not vectorize is likely only a copy for a rare case (an inner loop that never runs): the gloss says so."""
+    code_lines = code.splitlines()
+    found: dict[int, list[str]] = {}
+    for line in log.splitlines():
+        match = REMARK_LINE.search(line)
+        if not match or int(match.group(1)) > len(code_lines):
+            continue
+        words = found.setdefault(int(match.group(1)), [])
+        if match.group(2) not in words:
+            words.append(match.group(2))
+    result = []
+    for number in sorted(found):
+        words = found[number]
+        widths = [int(m.group(1)) for word in words if (m := VECTORIZED.search(word))]
+        packed = any("SLP vectorized" in word for word in words)
+        reasons = []  # in GLOSSES' order: the most telling first
+        for word in words:
+            gloss = next((plain for clang, plain in GLOSSES if clang in word), word)
+            if gloss and gloss not in reasons and not VECTORIZED.search(word) and "SLP vectorized" not in word:
+                reasons.append(gloss)
+        order = [plain for _, plain in GLOSSES]
+        reasons.sort(key=lambda gloss: order.index(gloss) if gloss in order else len(order))
+        refused = any(word.startswith("loop not vectorized") for word in words)
+        if not widths and not packed and not refused:
+            continue  # only the cost model's notes: nothing done, nothing refused
+        if widths:
+            gloss = f"vectorized, {widths[0]} at a time"
+        elif packed:
+            gloss = "packed by the SLP vectorizer: several values in one instruction"
+        else:
+            gloss = "not vectorized" + (f": {'; '.join(reasons)}" if reasons else "")
+        result.append(Remark(number, bool(widths) or packed, gloss, words))
+    for remark in result:
+        if remark.gloss.startswith("vectorized,"):
+            inner = next((other for other in result if other.line > remark.line and not other.vectorized
+                          and is_inside(code_lines, remark.line, other.line)), None)
+            if inner is not None:
+                remark.gloss += (f", but not the loop inside (line {inner.line}): likely only a copy of this loop "
+                                 "for a rare case, such as max_iter 0. Your pixels do not use it")
+    return result
+
+
+def is_inside(code_lines: list[str], outer: int, inner: int) -> bool:
+    """A line inside the loop at another line, by their indentation: every line between them is deeper"""
+    def indent(line: str) -> int:
+        return len(line) - len(line.lstrip())
+    depth = indent(code_lines[outer - 1])
+    between = [line for line in code_lines[outer:inner - 1] if line.strip()]
+    return indent(code_lines[inner - 1]) > depth and all(indent(line) > depth or line.strip() == "{"
+                                                         for line in between)
+
+
+def remarks_text(found: list[Remark]) -> str:
+    """The remarks, a line each: "Line 23 ⚠ not vectorized: its length is unknown" """
+    return "\n".join(f"Line {one.line} {remark_mark(one)} {one.gloss}" for one in found)
+
+
+def remark_mark(remark: Remark) -> str:
+    """✓ done, ⚠ refused"""
+    return "\u2713" if remark.vectorized else "\u26a0"
+
+
+# ======================================================================================================================
+#    Compiler Explorer: the code, compiled for WebAssembly (as here) and for x86-64, in a new tab
+# ======================================================================================================================
+COMPILER_EXPLORER = "https://godbolt.org/clientstate/"
+# Its ids for clang for WebAssembly (trunk) and x86-64 clang 21, the page's clang's version (from
+# https://godbolt.org/api/compilers/c++)
+EXPLORER_COMPILERS = [("wasm32clang", "-O3 -msimd128 -fno-exceptions"), ("clang2110", "-O3 -march=x86-64-v3")]
+# Compiler Explorer's clang for WebAssembly has no C++ library: in the code it gets, <cmath> becomes std::sqrt from
+# clang's built-in (the other headers would fail there, not on x86-64)
+EXPLORER_CMATH = ("// #include <cmath>: Compiler Explorer's WebAssembly clang has no C++ library. std::sqrt, clang's:\n"
+                  "namespace std { inline double sqrt(double x) { return __builtin_sqrt(x); } "
+                  "inline float sqrt(float x) { return __builtin_sqrtf(x); } }")
+
+
+def compiler_explorer_url(code: str) -> str:
+    """godbolt.org with this code and the two compilers, as a "client state" address: the code is in the address,
+    and leaves the page only when the visitor opens it"""
+    source = code.replace("#include <cmath>", EXPLORER_CMATH, 1)
+    state = {"sessions": [{"id": 1, "language": "c++", "source": source,
+                           "compilers": [{"id": compiler, "options": options}
+                                         for compiler, options in EXPLORER_COMPILERS]}]}
+    return COMPILER_EXPLORER + base64.urlsafe_b64encode(json.dumps(state).encode()).decode().rstrip("=")
 
 
 # ======================================================================================================================

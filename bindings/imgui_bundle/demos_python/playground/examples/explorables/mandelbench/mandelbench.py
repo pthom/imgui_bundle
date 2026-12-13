@@ -4115,6 +4115,8 @@ class Track:
     works: dict[str, int] = field(default_factory=dict)  # per picture: its iterations at max_iter, its speeds' numerator
     one_thread: bool = False  # the C++ track: on 1 thread, else on all the cores
     checkpoints: list[bench_challenge.Checkpoint] = field(default_factory=list)  # the newest first
+    remarks: list[bench_challenge_cpp.Remark] = field(default_factory=list)  # C++: clang's, on the last run's loops
+    remarks_run: Any = None  # the run they come from
     # The C++ track's official rows, as its last timed run found them, per picture and mode (one_thread): the official
     # C++'s and the tuned one's best, in seconds
     cpp_timings: dict[tuple[str, bool], tuple[float, float]] = field(default_factory=dict)
@@ -4352,6 +4354,7 @@ def run_track(track: Track) -> None:
     track.ran_from, track.ran_code, track.picture = track.strategy(), track.code(), None
     track.ran_picture = picture = track.race_picture
     track.ran_one_thread, track.left_while_running = track.one_thread, False
+    track.remarks = []
     view = bench_challenge.PICTURES[picture]
     if track.name == bench_challenge.CPP_TRACK:
         compiler, workers = cpp_backends()
@@ -4418,6 +4421,9 @@ def advance_your_turn() -> None:
         hello_imgui.request_refresh()
         if YOUR_TURN.track() is not track:
             track.left_while_running = True
+        if isinstance(run, bench_challenge_cpp.CppRun) and run.phase != bench_challenge_cpp.COMPILING \
+                and track.remarks_run is not run:
+            show_remarks(track, run)
         if run.outcome.done:
             finish_run(track)
         elif isinstance(run, bench_challenge.PythonRun) and imgui.get_time() - track.picture_at > 0.25:
@@ -4491,6 +4497,17 @@ def show_run_failure(track: Track) -> None:
     errors = run.errors if isinstance(run, bench_challenge_cpp.CppRun) else [(failure.line, failure.text)]
     for line, text in errors:
         track.editor.add_marker(line - 1, imgui.get_color_u32(red), line_ground, text, text)
+
+
+def show_remarks(track: Track, run: bench_challenge_cpp.CppRun) -> None:
+    """Clang's remarks on the loops, once the code compiled: each loop's line number in green (done) or orange
+    (refused), the plain words as its tooltip; the Output panel has them all"""
+    track.remarks, track.remarks_run = bench_challenge_cpp.remarks(run.compile_log, track.ran_code), run
+    for remark in track.remarks:
+        tint = hex_color(VERDICT_COLORS["ok" if remark.vectorized else "warn"])
+        tooltip = f"{bench_challenge_cpp.remark_mark(remark)} {remark.gloss[:1].upper()}{remark.gloss[1:]}."
+        track.editor.add_marker(remark.line - 1, imgui.get_color_u32(tint),
+                                imgui.get_color_u32(ImVec4(tint.x, tint.y, tint.z, 0.12)), tooltip, tooltip)
 
 
 def track_score(track: Track) -> float | None:
@@ -5374,6 +5391,9 @@ def editor_bar(track: Track, wide: bool) -> None:
         if track.name == bench_challenge.GLSL_TRACK:
             experimental_tag()
         imgui.end_group()
+        if track.name == bench_challenge.CPP_TRACK:
+            imgui_kit.flow_next()
+            explorer_button(track, wide, height)
         imgui_kit.flow_next()
         count = len(track.checkpoints)
         checkpoints_button(track, f"Checkpoints ({count})" if wide else str(count), height)
@@ -5490,20 +5510,43 @@ def printed_lines(track: Track) -> int:
     return run.output.printed() if isinstance(run, (bench_challenge.PythonRun, bench_challenge_cpp.CppRun)) else 0
 
 
-def shown_output(track: Track) -> tuple[str, str] | None:
-    """The Output panel's header and its text: what the code printed in its first check, or the C++ compiler's
-    messages when it did not compile. None: no panel"""
+@dataclass
+class OutputParts:
+    """The Output panel: its header, its text, then a part under a fold (closed at first), then more text"""
+    header: str
+    text: str
+    fold_title: str = ""  # "" : no fold
+    fold_text: str = ""
+    after: str = ""  # after the fold: the prints, when clang's remarks come first
+    wraps: bool = False  # the text wraps at the panel's width (sentences), else it scrolls (prints, logs)
+
+    def all_text(self) -> str:
+        """What Copy copies"""
+        return "\n\n".join(part for part in (self.text, self.fold_text, self.after) if part)
+
+
+def shown_output(track: Track) -> OutputParts | None:
+    """The Output panel: what the code printed in its first check; for C++, what clang did with its loops first
+    (clang's own words under a fold), or its messages when it did not compile. None: no panel"""
     run = track.run
     if isinstance(run, bench_challenge_cpp.CppRun) and run.outcome.done and run.phase == bench_challenge_cpp.COMPILING:
         compiler = "clang" if IN_BROWSER else "the compiler"
-        return (f"{compiler}'s messages", run.compile_log.rstrip()) if run.compile_log.strip() else None
+        return OutputParts(f"{compiler}'s messages", run.compile_log.rstrip()) if run.compile_log.strip() else None
     count = printed_lines(track)
-    if not count or run is None:
+    prints = ""
+    if count and run is not None:
+        assert isinstance(run, (bench_challenge.PythonRun, bench_challenge_cpp.CppRun))
+        shown = min(count, bench_challenge.OUTPUT_MAX_LINES)
+        lines = f"{count_text(count)} lines" if shown == count else f"{shown} of {count_text(count)} lines"
+        prints = f"{lines}, the first check"
+    if track.remarks:
+        words = [word for remark in track.remarks for word in (f"Line {remark.line}: {w}" for w in remark.words)]
+        after = f"Printed · {prints}\n{run.output.text()}" if prints and run is not None else ""
+        return OutputParts("what clang did with your loops", bench_challenge_cpp.remarks_text(track.remarks),
+                           f"clang's own words ({len(words)} lines)", "\n".join(words), after, wraps=True)
+    if not prints or run is None:
         return None
-    shown = min(count, bench_challenge.OUTPUT_MAX_LINES)
-    lines = f"{count_text(count)} lines" if shown == count else f"{shown} of {count_text(count)} lines"
-    assert isinstance(run, (bench_challenge.PythonRun, bench_challenge_cpp.CppRun))
-    return f"{lines}, the first check", run.output.text()
+    return OutputParts(prints, run.output.text())  # type: ignore[union-attr]
 
 
 def output_panel_height(track: Track, folded: bool) -> float:
@@ -5522,7 +5565,9 @@ def output_body_height(track: Track) -> float:
     assert output is not None
     code_font = rich_md.get_code_font()
     imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
-    line_height, text_width = imgui.get_font_size(), imgui.calc_text_size(output[1]).x  # lines with no gap
+    unwrapped = "\n\n".join(part for part in (output.fold_text, output.after) if part) if output.wraps else \
+        output.all_text()
+    line_height, text_width = imgui.get_font_size(), imgui.calc_text_size(unwrapped).x  # lines with no gap
     imgui.pop_font()
     style = imgui.get_style()
     too_wide = text_width > imgui.get_content_region_avail().x - 2 * style.window_padding.x - style.scrollbar_size
@@ -5538,7 +5583,7 @@ def output_panel(track: Track, folded: bool = False) -> None:
     run = track.run
     if output is None or run is None:
         return
-    header, text = output
+    header, text = output.header, output.all_text()
     is_open = YOUR_TURN.output_open and not folded
     arrow = icons_fontawesome_6.ICON_FA_CHEVRON_DOWN if is_open else icons_fontawesome_6.ICON_FA_CHEVRON_RIGHT
     imgui.push_style_color(imgui.Col_.button, ImVec4(0, 0, 0, 0))
@@ -5564,16 +5609,27 @@ def output_panel(track: Track, folded: bool = False) -> None:
     imgui.pop_style_var()
     imgui.pop_style_color()
     imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
-    imgui.text_unformatted(text)
+    if output.wraps:
+        imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x)
+        imgui.text_wrapped(output.text)
+        imgui.pop_text_wrap_pos()
+    else:
+        imgui.text_unformatted(output.text)
+    if output.fold_title:
+        if imgui.tree_node(f"{output.fold_title}###clang's words"):
+            imgui.text_unformatted(output.fold_text)
+            imgui.tree_pop()
+    if output.after:
+        imgui.text_unformatted(output.after)
     imgui.pop_font()
     shown = (run, run.outcome.done)
     scrolls_to_the_end = shown != YOUR_TURN.output_shown  # a new output, or its run just ended
     if scrolls_to_the_end:
         YOUR_TURN.output_shown = shown
-        is_compiler_log = run.outcome.failure is not None and bool(text) and not printed_lines(track)
+        reads_from_the_top = not printed_lines(track) or bool(track.remarks)
         # Prints: their end, clamped at the next frame, once the panel knows its height and scroll bar. A compiler's
-        # messages: their top, where the first error is
-        imgui.set_scroll_y(0.0 if is_compiler_log else 1e9)
+        # messages and its remarks: their top, where the first one is
+        imgui.set_scroll_y(0.0 if reads_from_the_top else 1e9)
     imgui.end_child()
     if scrolls_to_the_end:
         imgui.set_scroll_here_y(1.0)  # the page too, on a phone: the panel's bottom in view, not cut
@@ -5974,6 +6030,18 @@ def keep_checkpoint(track: Track, code: str, result: str, kind: str) -> None:
 def is_best(track: Track, checkpoint: bench_challenge.Checkpoint) -> bool:
     return any(best.code.rstrip() == checkpoint.code.rstrip() for bests in track.bests.values()
                for best in bests.values())
+
+
+def explorer_button(track: Track, wide: bool, height: float) -> None:
+    """ "Compiler Explorer ↗": godbolt.org in a new tab, the code compiled for WebAssembly (as here) and x86-64. The
+    code leaves the page only at this tap"""
+    arrow = icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE
+    clicked = imgui.button(f"{'Compiler Explorer' if wide else 'CE'}  {arrow}###compiler explorer", ImVec2(0, height))
+    url = bench_challenge_cpp.compiler_explorer_url(track.code())
+    opened_by_page = imgui_touch.set_item_opens_url(url)  # a touch screen: the browser opens it, from the tap
+    imgui.set_item_tooltip("Compiler Explorer (godbolt.org): your code as WebAssembly, as here, and as x86-64")
+    if clicked and not opened_by_page:
+        webbrowser.open(url)
 
 
 def checkpoints_button(track: Track, label: str, height: float) -> None:
