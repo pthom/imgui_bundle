@@ -4055,10 +4055,9 @@ GOLD_TEXT = "#f6d48f"
 # The verdict's frame, and its mark. "info": a run on its way (the C++ compiler's download, its compile)
 VERDICT_COLORS = {"ok": "#6fcf8f", "bad": "#e5606c", "warn": "#f2a63b", "info": "#6ea6f5"}
 YOURS_GROUND = "#232a36"  # the visitor's row: its ground, framed in the accent
-DIFFERS_COLOR = (255, 40, 60)  # a failed check: the pixels that differ, on the row's picture
+DIFFERS_COLOR = (255, 40, 60)  # a failed check: the pixels that differ, on its picture
 PHONE_CODE_SIZE = 0.85  # on a phone, the code's size at the first visit: about 40 characters a line at 322 px
 EDITOR_LINES_ON_PHONE = 8  # the editor's height on a phone, in lines at least: the page scrolls below it
-DESKTOP_ROW_EM, PHONE_ROW_EM = 4.4, 3.4  # a row's height
 YOURS_ONLY_BELOW_EM = 40  # a phone place shorter than this, in em, shows the visitor's row only (no official one)
 INTRO_EM = 40  # the intro's card on a wide window, in em (about 640 px)
 SHEET_MARGIN_PX = (8.0, 10.0)  # the intro's sheet on a phone: from the place's sides, and from its top and bottom
@@ -4066,20 +4065,15 @@ CARD_FADE_PX = 36.0  # the fade at the bottom of a card's text, while more is be
 SAVE_AFTER_SECONDS = 1.0  # the code is saved this long after the typing stops
 NOTE_SECONDS = 4.0  # a short note ("Saved to Downloads/...") shows this long
 INTRO_SEEN_PREF = "your_turn_intro_seen"
-# The pictures, as the texts name them: a check, and after a verdict or above the rows
-PICTURE_TEXTS = {bench_challenge.WHOLE_SET: "the benchmark's picture", bench_challenge.MINI_BROT: "the mini-brot"}
-ON_PICTURE = {bench_challenge.WHOLE_SET: "", bench_challenge.MINI_BROT: ", on the mini-brot"}
 # The visitor's row, after a run that stopped, by the failure's kind
 ROW_STOPS = {bench_challenge.ERROR: "Did not run", bench_challenge.TOO_SLOW: "Stopped", bench_challenge.GPU_LOST:
              "The GPU stopped"}
+# The pictures, as the texts name them
 PICTURE_NAMES = {bench_challenge.WHOLE_SET: "the whole set", bench_challenge.MINI_BROT: "the mini-brot"}
-TILE_LABELS = {bench_challenge.WHOLE_SET: "The whole set", bench_challenge.MINI_BROT: "A mini-brot"}
-TILE_EM = (3.6, 2.4)  # a picture's tile: its thumbnail, in em (a phone: two thirds)
 OUTPUT_LINES = 6  # the Output panel: the lines in view, in the code's font at OUTPUT_FONT of its size
 OUTPUT_FONT = 0.85
 RUN_EM, FULL_SCREEN_RUN_EM = 10, 5  # Run's width at least, in em: under the editor, and in the full screen's bar
 KEYBOARD_SETTLE_SECONDS = 0.3  # the full screen editor takes the keyboard's room once it stayed this long
-PENDING_ALPHA = 0.45  # an official row on the mini-brot, not timed yet: its picture, this faint
 OWN_WORDS = "Please write the explanation in your own words: we want to read you, not an AI."  # above Post's button
 # The verdict's marks
 PASSED_MARK, FAILED_MARK, STOP_MARK = (icons_fontawesome_6.ICON_FA_CHECK, icons_fontawesome_6.ICON_FA_XMARK,
@@ -4097,15 +4091,15 @@ class Track:
     run: bench_challenge.PythonRun | bench_challenge.ShaderRun | bench_challenge_cpp.CppRun | None = None
     ran_from: int = 0  # the strategy that the last run started from
     ran_code: str = ""  # its code
-    picture: np.ndarray | None = None  # the visitor's row's picture, in RGB (Python, and a failed check's)
+    # A Run races both pictures in turn: a run per picture, the pictures still to race, and the run last finished
+    runs: dict[str, Any] = field(default_factory=dict)
+    pictures_left: list[str] = field(default_factory=list)
+    finished: Any = None
+    picture: np.ndarray | None = None  # a failed check's picture, its differing pixels in red, in RGB
     picture_changed: bool = False
-    picture_at: float = 0.0  # when it was made, during a run
     # Per picture, then per official version started from (its name, as Best.against): the visitor's best
     bests: dict[str, dict[str, bench_challenge.Best]] = field(default_factory=dict)
-    race_picture: str = bench_challenge.WHOLE_SET  # the picture the visitor races on, chosen in its tiles
-    ran_picture: str = bench_challenge.WHOLE_SET  # the picture of the last run
-    # Per picture, the last verified result: its code, and its score's phrase. A post lists those of its code
-    verified: dict[str, tuple[str, str]] = field(default_factory=dict)
+    ran_picture: str = bench_challenge.WHOLE_SET  # the picture of the current run, or of the last one
     # Before the visitor's run, on a picture other than the whole set: the official versions not timed there yet
     official_runs: list[tuple[int, bench_challenge.PythonRun]] = field(default_factory=list)
     undo_index: int = 0  # the editor's, at the last save
@@ -4137,6 +4131,9 @@ class YourTurn:
     shown: int = 0  # in tracks
     card: str | None = None  # "intro", "post", "differences", "confirm", "checkpoints"
     checkpoint_picked: int | None = None  # the checkpoints card: the one shown with its diff (in track.checkpoints)
+    multipliers_copied: str = ""  # the last line "Copy the multipliers" copied
+    multipliers_copied_at: float = -1e9  # when
+    multipliers_copied_on: str = ""  # on which track
     card_since: float = 0.0
     confirm: Callable[[], None] | None = None  # the confirm card: what its button does
     confirm_text: str = ""
@@ -4201,9 +4198,6 @@ def start_your_turn() -> None:
         track.editor.set_text(bench_challenge.saved_code(track.name) or official_source(track.strategy()))
         track.undo_index = track.editor.get_undo_index()
         track.one_thread = bench_runs.load_pref(f"your_turn_one_thread_{track.name}") == "1"
-        saved_picture = bench_runs.load_pref(f"your_turn_picture_{track.name}")
-        if saved_picture in bench_challenge.PICTURES:
-            track.race_picture = saved_picture
         for picture in bench_challenge.PICTURES:
             track.bests[picture] = bench_challenge.load_bests(track.name, picture)
         track.checkpoints = bench_challenge.load_checkpoints(track.name)
@@ -4245,11 +4239,10 @@ official_python_pictures: dict[bench_challenge.View, np.ndarray] = {}  # its pic
 def official_seconds(i: int, picture: str, track: Track) -> float | None:
     """An official version's time for a picture: the GPU's, as the visitor's last run on it timed it (else the
     benchmark's, for the whole set); Python's, as the benchmark timed it, or the first run on another picture"""
-    run = track.run
+    run = last_runs(track).get(picture)
     if track.name == bench_challenge.CPP_TRACK:  # timed in the visitor's run only, in its mode
-        ran_here = isinstance(run, bench_challenge_cpp.CppRun) and track.ran_picture == picture
-        return run.outcome.official_best if ran_here and run is not None else None
-    if STRATEGIES[i].on_gpu and run is not None and track.ran_picture == picture and run.outcome.official_best:
+        return run.outcome.official_best if isinstance(run, bench_challenge_cpp.CppRun) else None
+    if STRATEGIES[i].on_gpu and run is not None and run.outcome.official_best:
         return float(run.outcome.official_best)
     if picture == bench_challenge.WHOLE_SET:
         return BENCHMARK.results[i].best
@@ -4348,13 +4341,19 @@ def can_run() -> str:
 
 
 def run_track(track: Track) -> None:
-    """Run and check: the code saved first (a frozen tab costs a reload, not the code), then the run starts"""
+    """Run and check: the code saved first (a frozen tab costs a reload, not the code), then a run on each picture, in
+    turn"""
     save_track_code(track)
     track.editor.clear_markers()
     track.ran_from, track.ran_code, track.picture = track.strategy(), track.code(), None
-    track.ran_picture = picture = track.race_picture
     track.ran_one_thread, track.left_while_running = track.one_thread, False
-    track.remarks = []
+    track.remarks, track.runs, track.pictures_left = [], {}, list(bench_challenge.PICTURES)
+    start_picture(track)
+
+
+def start_picture(track: Track) -> None:
+    """The run on the next picture"""
+    track.ran_picture = picture = track.pictures_left.pop(0)
     view = bench_challenge.PICTURES[picture]
     if track.name == bench_challenge.CPP_TRACK:
         compiler, workers = cpp_backends()
@@ -4372,7 +4371,9 @@ def run_track(track: Track) -> None:
         track.run = bench_challenge.ShaderRun(GPU, track.ran_code, YOUR_TURN.glsl_picture[1], track.max_iter,
                                               on_phone(), official_glsl_counts(track), view,
                                               official_glsl_framebuffer(picture))
-    track_work(track, picture)
+    track.runs[picture] = track.run
+    if track.name != bench_challenge.CPP_TRACK:  # C++: once its first run computed the official counts
+        track_work(track, picture)
     show_run_failure(track)
 
 
@@ -4403,7 +4404,7 @@ def advance_your_turn() -> None:
         hello_imgui.request_refresh()
     for track in YOUR_TURN.tracks:
         run = track.run
-        if run is None or (run.outcome.done and track.picture is not None):
+        if run is None or track.finished is run:
             continue
         if track.official_runs:  # the official versions on a new picture, first
             i, official_run = track.official_runs[0]
@@ -4426,63 +4427,45 @@ def advance_your_turn() -> None:
             show_remarks(track, run)
         if run.outcome.done:
             finish_run(track)
-        elif isinstance(run, bench_challenge.PythonRun) and imgui.get_time() - track.picture_at > 0.25:
-            python_picture(track)
-        elif isinstance(run, bench_challenge_cpp.CppRun) and track.picture is None and 0 in run.readings:
-            reading = run.readings[0]  # the picture raced on, checked: the row shows it while the rows are timed
-            track.picture, track.picture_changed = colors(reading.counts, reading.abs_z, track.max_iter), True
-
-
-def python_picture(track: Track) -> None:
-    """The visitor's row's picture, from the benchmark's picture as the run fills it"""
-    run = track.run
-    assert isinstance(run, bench_challenge.PythonRun)
-    arrays = run.picture or ((run.iterations, run.last_abs_z) if run.view is run.picture_view else None)
-    if arrays is not None:
-        iterations, last_abs_z = arrays
-        track.picture, track.picture_changed = colors(iterations, last_abs_z, track.max_iter), True
-        track.picture_at = imgui.get_time()
+            if track.pictures_left and run.outcome.failure is None:  # an error or a stop would come again
+                start_picture(track)
+            else:
+                track.pictures_left = []
+                keep_checkpoint(track, track.ran_code, *run_result(track))
 
 
 def finish_run(track: Track) -> None:
-    """A run ended: its picture (a failed check's with its differing pixels in red), its error at its line, and the
-    visitor's best"""
+    """A run on a picture ended: a failed check's picture with its differing pixels in red (the first one's), its
+    error at its line, and the visitor's best there"""
     run = track.run
     assert run is not None
+    track.finished = run
     outcome = run.outcome
     failed = outcome.failed_check
-    if isinstance(run, bench_challenge.PythonRun):
-        python_picture(track)
-        if failed is not None:
-            track.picture = colors(run.iterations, run.last_abs_z, track.max_iter)
-    elif isinstance(run, bench_challenge_cpp.CppRun):
+    if isinstance(run, bench_challenge_cpp.CppRun):
         if run.phase != bench_challenge_cpp.COMPILING and IN_BROWSER:  # the compiler is in the browser's cache
             import bench_cpp_web
             bench_runs.save_pref(CPP_COMPILER_PREF, bench_cpp_web.COMPILER_URL)
-        reading = run.readings.get(failed.view if failed is not None else 0)
-        if reading is not None:
-            track.picture = colors(reading.counts, reading.abs_z, track.max_iter)
         if outcome.official_best and run.tuned_best:
             track.cpp_timings[(track.ran_picture, track.ran_one_thread)] = (outcome.official_best, run.tuned_best)
-    elif failed is not None:
-        reading = run.counts[failed.view]
+    if failed is not None and track.picture is None:
+        if isinstance(run, bench_challenge.PythonRun):
+            reading = bench_challenge.Reading(run.iterations, run.last_abs_z)
+        elif isinstance(run, bench_challenge_cpp.CppRun):
+            reading = run.readings[failed.view]
+        else:
+            reading = run.counts[failed.view]
         track.picture = colors(reading.counts, reading.abs_z, track.max_iter)
-    if failed is not None and track.picture is not None:
         track.picture[failed.differs] = DIFFERS_COLOR
-    track.picture_changed = True
-    if track.picture is None:
-        track.picture = np.full((HEIGHT, WIDTH, 3), NOT_YET, np.uint8)  # nothing ran: the run is over all the same
+        track.picture_changed = True
     show_run_failure(track)
     score = track_score(track)
     against = against_name(track, ran=True)
-    if outcome.verified and score:
-        track.verified[track.ran_picture] = (track.ran_code, score_phrase(score, against))
     bests = track.bests.setdefault(track.ran_picture, {})  # a score compares with its starting version's only
     best = bests.get(against)
     if outcome.verified and score and (best is None or score > best.score):
         bests[against] = bench_challenge.Best(score, against, bench_challenge.now_text(), track.ran_code)
         bench_challenge.save_bests(track.name, track.ran_picture, bests)
-    keep_checkpoint(track, track.ran_code, *run_result(track))
 
 
 def show_run_failure(track: Track) -> None:
@@ -4510,10 +4493,13 @@ def show_remarks(track: Track, run: bench_challenge_cpp.CppRun) -> None:
                                 imgui.get_color_u32(ImVec4(tint.x, tint.y, tint.z, 0.12)), tooltip, tooltip)
 
 
-def track_score(track: Track) -> float | None:
-    """How many times faster than the official version it started from, in the last run, on its picture"""
-    official = official_seconds(track.ran_from, track.ran_picture, track)
-    yours = track.run.outcome.best if track.run is not None else None
+def track_score(track: Track, picture: str | None = None) -> float | None:
+    """How many times faster than the official version it started from, in the last Run, on a picture (None: the
+    picture of the current run)"""
+    picture = picture or track.ran_picture
+    official = official_seconds(track.ran_from, picture, track)
+    run = last_runs(track).get(picture)
+    yours = run.outcome.best if run is not None else None
     return official / yours if official and yours else None
 
 
@@ -4580,99 +4566,99 @@ def try_to_beat(i: int) -> None:
     NAV.go(YOUR_TURN_PLACE)
 
 
-# ---- The rows: the official ones, and the visitor's
+# ---- The rows: the official versions and the visitor's, each with its figure on both pictures
+ROW_CELL_EM = (4.2, 3.4)  # a picture's column in the rows: its width, in em (on a phone)
+ROW_EM = (2.9, 2.6)  # a row's height, in em (on a phone)
+CELL_FONT_EM = 1.15  # a row's figure, in em
+
+
 @dataclass
-class RowText:
-    """A row's texts and its bar"""
+class Cell:
+    """A row's figure on a picture: "1.8x", "✗ 61%", "45%" """
+    text: str
+    kind: str = ""  # "": a figure; "bad": a failed check or a stop; "pending": not known yet
+
+
+@dataclass
+class Row:
+    """A row of Your turn: its name, its line under it, its figure on each picture"""
     name: str
-    suffix: str  # after the name, dimmed: " (official)", ", from NumPy"
-    line: str  # under the name, dimmed
-    gain: str  # at its right, large
-    gain_value: float | None  # over plain Python: its bar's length (None: a stub)
-    yours: bool = False
-    failed: bool = False
-    pending: bool = False  # an official row not timed yet on its picture: a dashed bar
+    line: str
+    cells: list[Cell]
+    suffix: str = ""  # after the name, dimmed: " (official)", ", from NumPy"
     tag: str = ""  # after the name, small and framed: its role ("reference", "target")
     tag_gold: bool = False  # the tag in the challenge's gold (the target), else dimmed
+    yours: bool = False
     timing: bool = False  # being timed now: framed in gold
 
 
-def challenge_row(text: RowText, width: float, height: float, picture: Callable[[ImVec2], None],
-                  progress: float | None) -> None:
-    """A row as the benchmark's rows: its picture, its name and its line over its bar, its gain at its right. The
-    visitor's is framed in the accent, on a ground of its own."""
+def cell_lefts(left: float, width: float, wide: bool) -> list[float]:
+    """Where the pictures' columns start, at the rows' right"""
+    cell, gap, count = em_size(ROW_CELL_EM[0 if wide else 1]), em_size(ROW_PAD_EM), len(bench_challenge.PICTURES)
+    return [left + width - (count - k) * cell - (count - 1 - k) * gap for k in range(count)]
+
+
+def draw_row(row: Row, width: float, wide: bool) -> None:
+    """A row: its name and its line in a box, then a box per picture with its figure. The visitor's on a ground of its
+    own, framed in the accent"""
     top_left, pad = imgui.get_cursor_screen_pos(), em_size(ROW_PAD_EM)
-    bottom_right = top_left + ImVec2(width, height)
+    height, cell = em_size(ROW_EM[0 if wide else 1]), em_size(ROW_CELL_EM[0 if wide else 1])
+    lefts = cell_lefts(top_left.x, width, wide)
     draw = imgui.get_window_draw_list()
-    ground_color = hex_color(YOURS_GROUND) if text.yours else imgui.get_style_color_vec4(imgui.Col_.frame_bg)
-    draw.add_rect_filled(top_left, bottom_right, imgui.get_color_u32(ground_color), em_size(0.3))
-    picture_width = min((height - 2 * pad) * WIDTH / HEIGHT, ROW_PICTURE_SHARE * width)
-    picture_top_left = ImVec2(top_left.x + pad, top_left.y + (height - picture_width * HEIGHT / WIDTH) / 2)
-    imgui.set_cursor_screen_pos(picture_top_left)
-    picture(ImVec2(picture_width, picture_width * HEIGHT / WIDTH))
-    if progress is not None:
-        progress_bar(picture_top_left, picture_width, progress)
-    gain_font = min(em_size(ROW_GAIN_FONT), 0.45 * height)
-    gain_width = text_width(f"{ROUGHLY}{count_text(88_800)}x", gain_font)
-    left, right = top_left.x + 2 * pad + picture_width, bottom_right.x - 2 * pad - gain_width
-    name_font, line_font, bar, gap = em_size(1.0), em_size(0.85), em_size(ROW_BAR_EM), em_size(0.3)
-    texts_top = top_left.y + (height - (name_font + line_font + 2 * gap + bar)) / 2
-    name_ink = imgui.get_color_u32(hex_color(ACCENT_LIGHT) if text.yours else imgui.get_style_color_vec4(
-        imgui.Col_.text))
+    ground = imgui.get_color_u32(hex_color(YOURS_GROUND) if row.yours else imgui.get_style_color_vec4(
+        imgui.Col_.frame_bg))
+    border_color = hex_color(GOLD) if row.timing else ACCENT if row.yours else imgui.get_style_color_vec4(
+        imgui.Col_.border)
+    border, thickness = imgui.get_color_u32(border_color), 2.0 if row.timing else 1.0
+    name_right = lefts[0] - pad
+    draw.add_rect_filled(top_left, ImVec2(name_right, top_left.y + height), ground, em_size(0.3))
+    draw.add_rect(top_left, ImVec2(name_right, top_left.y + height), border, em_size(0.3), thickness)
+    name_font, line_font, gap = em_size(1.0), em_size(0.8), em_size(0.15)
+    left, right = top_left.x + pad, name_right - pad
+    texts_top = top_left.y + (height - (name_font + gap + line_font)) / 2
     faint = imgui.get_color_u32(imgui.Col_.text_disabled)
-    name = fitting_in_font(text.name, right - left, name_font)
+    name_ink = imgui.get_color_u32(hex_color(ACCENT_LIGHT) if row.yours else imgui.get_style_color_vec4(
+        imgui.Col_.text))
+    name = fitting_in_font(row.name, right - left, name_font)
     text_at(ImVec2(left, texts_top), name_font, name_ink, name)
     suffix_left = left + text_width(name, name_font)
-    suffix = fitting_in_font(text.suffix, right - suffix_left, name_font)
+    suffix = fitting_in_font(row.suffix, right - suffix_left, name_font)
     text_at(ImVec2(suffix_left, texts_top), name_font, faint, suffix)
-    if text.tag:
-        row_tag(text.tag, text.tag_gold, ImVec2(suffix_left + text_width(suffix, name_font) + gap, texts_top), right,
+    if row.tag:
+        row_tag(row.tag, row.tag_gold, ImVec2(suffix_left + text_width(suffix, name_font) + 2 * gap, texts_top), right,
                 name_font)
-    line_top = texts_top + name_font + gap
-    text_at(ImVec2(left, line_top), line_font, faint, fitting_in_font(text.line, right - left, line_font))
-    bar_top = line_top + line_font + gap
-    track_color = imgui.get_color_u32(imgui.Col_.text, 0.12)
-    if text.pending:  # dashes: a time to come
-        dash = em_size(0.4)
-        for x in np.arange(left, right, 2 * dash):
-            draw.add_rect_filled(ImVec2(x, bar_top), ImVec2(min(x + dash, right), bar_top + bar),
-                                 imgui.get_color_u32(imgui.Col_.text_disabled, 0.6))
-    else:
-        draw.add_rect_filled(ImVec2(left, bar_top), ImVec2(right, bar_top + bar), track_color, bar / 2)
-    if text.gain_value:
-        low, high = (math.log10(g) for g in GAINS)
-        share = min(1.0, max(GAIN_STUB, (math.log10(text.gain_value) - low) / (high - low)))
-        is_gpu = YOUR_TURN.track().name == bench_challenge.GLSL_TRACK
-        color = imgui.get_color_u32(hex_color(GOLD)) if is_gpu else unit_color("M")
-        if text.failed:
-            color = imgui.get_color_u32(imgui.Col_.text_disabled)
-        draw.add_rect_filled(ImVec2(left, bar_top), ImVec2(left + share * (right - left), bar_top + bar), color,
-                             bar / 2)
-    font = gain_font * min(1.0, gain_width / max(text_width(text.gain, gain_font), 1.0))
-    text_at(ImVec2(bottom_right.x - pad - text_width(text.gain, font), top_left.y + (height - font) / 2), font,
-            imgui.get_color_u32(imgui.Col_.text_disabled if text.failed else imgui.Col_.text), text.gain)
-    border = hex_color(GOLD) if text.timing else ACCENT if text.yours else imgui.get_style_color_vec4(imgui.Col_.border)
-    draw.add_rect(top_left, bottom_right, imgui.get_color_u32(border), em_size(0.3), 2.0 if text.timing else 1.0)
+    text_at(ImVec2(left, texts_top + name_font + gap), line_font, faint, fitting_in_font(row.line, right - left,
+                                                                                          line_font))
+    cell_font = min(em_size(CELL_FONT_EM), 0.5 * height)
+    for cell_left, figure in zip(lefts, row.cells, strict=True):
+        box_min, box_max = ImVec2(cell_left, top_left.y), ImVec2(cell_left + cell, top_left.y + height)
+        draw.add_rect_filled(box_min, box_max, ground, em_size(0.3))
+        draw.add_rect(box_min, box_max, border, em_size(0.3), thickness)
+        color = imgui.get_color_u32(hex_color(VERDICT_COLORS["bad"])) if figure.kind == "bad" else \
+            faint if figure.kind == "pending" else imgui.get_color_u32(imgui.Col_.text)
+        font = cell_font * min(1.0, (cell - 2 * pad) / max(text_width(figure.text, cell_font), 1.0))
+        text_at(ImVec2(cell_left + (cell - text_width(figure.text, font)) / 2, top_left.y + (height - font) / 2), font,
+                color, figure.text)
     imgui.set_cursor_screen_pos(top_left)
     imgui.dummy(ImVec2(width, height))
 
 
 def row_tag(tag: str, gold: bool, top_left: ImVec2, right: float, name_font: float) -> None:
-    """A row's role after its name, small and framed: when it fits before the row's gain"""
-    font, pad = em_size(0.75), em_size(0.2)
+    """A row's role after its name, small and framed: when it fits"""
+    font, pad = em_size(0.72), em_size(0.2)
     width = text_width(tag, font) + 2 * pad
     if top_left.x + width > right:
         return
     color = hex_color(GOLD_TEXT) if gold else imgui.get_style_color_vec4(imgui.Col_.text_disabled)
     tag_top = top_left.y + (name_font - font) / 2
-    draw = imgui.get_window_draw_list()
     margin = em_size(0.05)
-    draw.add_rect(ImVec2(top_left.x, tag_top - margin), ImVec2(top_left.x + width, tag_top + font + margin),
-                  imgui.get_color_u32(ImVec4(color.x, color.y, color.z, 0.5)), em_size(0.2))
+    imgui.get_window_draw_list().add_rect(ImVec2(top_left.x, tag_top - margin),
+                                          ImVec2(top_left.x + width, tag_top + font + margin),
+                                          imgui.get_color_u32(ImVec4(color.x, color.y, color.z, 0.5)), em_size(0.2))
     text_at(ImVec2(top_left.x + pad, tag_top), font, imgui.get_color_u32(color), tag)
 
 
-# The official pictures that Your turn shows, by their label (a row's, a tile's): a new array makes a new texture
+# The official pictures that Your turn shows, by their label: a new array makes a new texture
 pictures_shown: dict[str, np.ndarray] = {}
 
 
@@ -4683,7 +4669,7 @@ def show_rgb(label: str, rgb: np.ndarray, width: float) -> None:
 
 
 def benchmark_picture(i: int, where: str = "row") -> Callable[[ImVec2], None]:
-    """An official strategy's picture, from the benchmark. where: a row or a tile (each has its texture)"""
+    """An official strategy's picture, from the benchmark. where: a row or a column's head (each has its texture)"""
     def show(size: ImVec2) -> None:
         if STRATEGIES[i].on_gpu and GPU is not None:
             imgui.image(imgui.ImTextureRef(GPU.texture_id), size)
@@ -4692,29 +4678,8 @@ def benchmark_picture(i: int, where: str = "row") -> Callable[[ImVec2], None]:
     return show
 
 
-def official_row(track: Track, i: int, width: float, height: float) -> None:
-    """An official version's row, on the picture raced on: from the benchmark for the whole set (the GPU's: timed
-    again in the visitor's last run), else from the first run there"""
-    picture = track.race_picture
-    seconds = official_seconds(i, picture, track)
-    speed = track_work(track, picture) / seconds if seconds else None
-    reference = python_speed(picture)
-    gain_value = speed / reference if speed and reference else None
-    pending = speed is None and picture != bench_challenge.WHOLE_SET
-    gain_text = f"{bench_challenge.score_text(gain_value)}" if gain_value else "" if pending else "..."
-    waiting = "Timing... (2 to 4 s, once)" if track.official_runs else "Timed at your first run"
-    if picture == bench_challenge.WHOLE_SET:
-        waiting = "Waiting for the benchmark"
-    line = f"{speed_text(speed)} iterations/s" if speed else waiting
-    shows = benchmark_picture(i) if picture == bench_challenge.WHOLE_SET else official_picture(i, picture,
-                                                                                               dimmed=pending)
-    challenge_row(RowText(STRATEGIES[i].name, " (official)", line, gain_text, gain_value, pending=pending), width,
-                  height, shows, None)
-
-
-def official_picture(i: int, picture: str, where: str = "row", dimmed: bool = False) -> Callable[[ImVec2], None]:
-    """An official version's picture, on a picture other than the whole set; dimmed until its official rows are
-    timed there"""
+def official_picture(i: int, picture: str, where: str = "row") -> Callable[[ImVec2], None]:
+    """An official version's picture, on a picture other than the whole set"""
     view = bench_challenge.PICTURES[picture]
 
     def show(size: ImVec2) -> None:
@@ -4727,11 +4692,6 @@ def official_picture(i: int, picture: str, where: str = "row", dimmed: bool = Fa
             imgui.dummy(size)
             imgui.get_window_draw_list().add_rect_filled(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
                                                          imgui.get_color_u32(ImVec4(*NOT_YET, 255) / 255))
-        if dimmed:  # a veil of the window's color (an image of immvision ignores the style's alpha)
-            ground_color = imgui.get_style_color_vec4(imgui.Col_.window_bg)
-            imgui.get_window_draw_list().add_rect_filled(
-                imgui.get_item_rect_min(), imgui.get_item_rect_max(),
-                imgui.get_color_u32(ImVec4(ground_color.x, ground_color.y, ground_color.z, 1 - PENDING_ALPHA)))
     return show
 
 
@@ -4740,75 +4700,40 @@ def official_glsl_picture_id(picture: str) -> Any:
     return YOUR_TURN.official_glsl_pictures[picture][0]
 
 
-def yours_row(track: Track, width: float, height: float) -> None:
-    """The visitor's row: its picture as it fills (or with its differing pixels in red), its speed and its gain"""
-    run = track.run
-    if run is None:
-        return
-    outcome = run.outcome
-    nothing_ran = outcome.done and outcome.best is None and not run.progress
-    if nothing_ran and outcome.failure is not None and outcome.failure.kind == bench_challenge.ERROR:
-        return  # a compile error, an error at once: the official row still shows, alone
-    against = START_NAMES[STRATEGIES[track.ran_from].section]
-    reference = python_speed(track.ran_picture)
-    work = track_work(track, track.ran_picture)
-    speed = work / outcome.best if outcome.best else None
-    gain_value = speed / reference if speed and reference else None
-    if track.official_runs:
-        line, gain_text = "Timing the official versions first...", ""
-    elif not outcome.done:
-        line = "Checking..." if not outcome.checks else "Checking the hidden views..." if outcome.runs == 0 else \
-            f"Timing: run {outcome.runs + 1}"
-        gain_text = ""
-    elif outcome.failure is not None and outcome.best is None:
-        line, gain_text = ROW_STOPS[outcome.failure.kind], ""
-    else:
-        line = f"{speed_text(speed)} iterations/s" if speed else ""
-        if outcome.best and track.name == bench_challenge.PYTHON_TRACK:
-            line += f" \u00b7 the picture in {seconds_text(outcome.best)}"
-        gain_text = (f"{'' if outcome.verified else ROUGHLY}{bench_challenge.score_text(gain_value)}"
-                     if gain_value else "")
-    failed = outcome.failed_check is not None
-    text = RowText("Yours", f", from {against}", line, gain_text, gain_value, yours=True, failed=failed)
-
-    def picture(size: ImVec2) -> None:
-        shows_texture = track.name == bench_challenge.GLSL_TRACK and not failed and YOUR_TURN.glsl_picture is not None
-        if shows_texture and outcome.best is not None:
-            assert YOUR_TURN.glsl_picture is not None
-            imgui.image(imgui.ImTextureRef(YOUR_TURN.glsl_picture[0]), size)
-        elif track.picture is not None:
-            immvision.image_display(f"##yours {track.name}", track.picture, (int(size.x), 0),
-                                    refresh_image=track.picture_changed)
-            track.picture_changed = False
-        else:
-            imgui.dummy(size)
-            imgui.get_window_draw_list().add_rect_filled(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
-                                                         imgui.get_color_u32(ImVec4(*NOT_YET, 255) / 255))
-    progress = None if outcome.done else run.progress
-    challenge_row(text, width, height, picture, progress)
-
-
-def picture_tiles(track: Track, wide: bool) -> None:
-    """ "On this device" (a wide window), then the pictures to race on, as tiles: a tap picks one, and the rows under
-    them change. The mini-brot's official rows wait for the first run there: a line says so."""
-    with imgui_kit.flow("pictures"):
-        if wide:
-            imgui_kit.flow_next()
-            imgui.align_text_to_frame_padding()
-            push_font_at(None, em_size(0.85))
-            dimmed_text("On this device")
-            imgui.pop_font()
-        for picture in bench_challenge.PICTURES:
-            imgui_kit.flow_next()
-            picture_tile(track, picture, wide)
+def picture_heads(track: Track, wide: bool, width: float) -> None:
+    """Above the rows: "On this device, both pictures" (and the C++ track's threads), then each picture's column head:
+    its thumbnail, its name, "hard" under the mini-brot's"""
+    if wide:
+        push_font_at(None, em_size(0.85))
+        imgui.align_text_to_frame_padding()
+        dimmed_text("On this device, both pictures")
+        imgui.pop_font()
     if track.name == bench_challenge.CPP_TRACK:
         threads_switch(track, wide)
-        return  # its official rows say when they are timed
-    pending = official_seconds(track.strategy(), track.race_picture, track) is None
-    if pending and track.race_picture != bench_challenge.WHOLE_SET and not track.official_runs:
-        push_font_at(None, em_size(0.85))
-        dimmed_text("The official versions are timed on this picture at your first Run, then kept.")
-        imgui.pop_font()
+    top_left = imgui.get_cursor_screen_pos()
+    cell = em_size(ROW_CELL_EM[0 if wide else 1])
+    thumb = ImVec2(0.8 * cell, 0.8 * cell * HEIGHT / WIDTH)
+    label_font = em_size(0.75)
+    faint = imgui.get_color_u32(imgui.Col_.text_disabled)
+    for left, picture in zip(cell_lefts(top_left.x, width, wide), bench_challenge.PICTURES, strict=True):
+        imgui.set_cursor_screen_pos(ImVec2(left + (cell - thumb.x) / 2, top_left.y))
+        i = track.strategy()
+        if picture == bench_challenge.WHOLE_SET:
+            benchmark_picture(i, "head")(thumb)
+        else:
+            official_picture(i, picture, "head")(thumb)
+        label = HEAD_LABELS[picture]
+        y = top_left.y + thumb.y + em_size(0.1)
+        text_at(ImVec2(left + (cell - text_width(label, label_font)) / 2, y), label_font, faint, label)
+        if picture == bench_challenge.MINI_BROT:
+            warn = imgui.get_color_u32(hex_color(VERDICT_COLORS["warn"]))
+            hard_left = left + (cell - text_width("hard", label_font)) / 2
+            text_at(ImVec2(hard_left, y + label_font), label_font, warn, "hard")
+    imgui.set_cursor_screen_pos(top_left)
+    imgui.dummy(ImVec2(width, thumb.y + em_size(0.1) + 2 * label_font + em_size(0.15)))
+
+
+HEAD_LABELS = {bench_challenge.WHOLE_SET: "The whole set", bench_challenge.MINI_BROT: "Mini-brot"}
 
 
 def threads_switch(track: Track, wide: bool) -> None:
@@ -4835,115 +4760,134 @@ def all_cores_count() -> int:
     return int(WORKERS.size) if IN_BROWSER else NB_THREADS
 
 
-def picture_tile(track: Track, picture: str, wide: bool) -> None:
-    """A picture to race on: its thumbnail and its name ("hard": a small tag), framed in the accent when chosen"""
-    scale = 1.0 if wide else 2 / 3
-    thumb = ImVec2(em_size(TILE_EM[0] * scale), em_size(TILE_EM[1] * scale))
-    pad, gap = em_size(0.2), em_size(0.4)
-    label = TILE_LABELS[picture]
-    tag = "hard" if picture == bench_challenge.MINI_BROT else ""
-    tag_font = em_size(0.75)
-    tag_width = text_width(tag, tag_font) + em_size(0.4) if tag else 0.0
-    height = max(thumb.y, imgui.get_frame_height()) + 2 * pad
-    size = ImVec2(pad + thumb.x + gap + imgui.calc_text_size(label).x + (gap + tag_width if tag else 0) + 2 * pad,
-                  height)
-    top_left = imgui.get_cursor_screen_pos()
-    chosen = track.race_picture == picture
-    draw = imgui.get_window_draw_list()
-    ground_color = hex_color(YOURS_GROUND) if chosen else imgui.get_style_color_vec4(imgui.Col_.frame_bg)
-    draw.add_rect_filled(top_left, top_left + size, imgui.get_color_u32(ground_color), em_size(0.3))
-    imgui.set_cursor_screen_pos(top_left + ImVec2(pad, (height - thumb.y) / 2))
-    i = track.strategy()
-    if picture == bench_challenge.WHOLE_SET:
-        benchmark_picture(i, "tile")(thumb)
-    else:
-        official_picture(i, picture, "tile")(thumb)
-    text_left = top_left.x + pad + thumb.x + gap
-    text_top = top_left.y + (height - imgui.get_font_size()) / 2
-    draw.add_text(ImVec2(text_left, text_top), imgui.get_color_u32(imgui.Col_.text), label)
-    if tag:
-        tag_left = text_left + imgui.calc_text_size(label).x + gap
-        tag_top = top_left.y + (height - tag_font) / 2
-        warn = hex_color(VERDICT_COLORS["warn"])
-        draw.add_rect(ImVec2(tag_left, tag_top - em_size(0.05)), ImVec2(tag_left + tag_width, tag_top + tag_font),
-                      imgui.get_color_u32(ImVec4(warn.x, warn.y, warn.z, 0.5)), em_size(0.2))
-        text_at(ImVec2(tag_left + em_size(0.2), tag_top), tag_font, imgui.get_color_u32(warn), tag)
-    border = hex_color(ACCENT_LIGHT) if chosen else imgui.get_style_color_vec4(imgui.Col_.border)
-    draw.add_rect(top_left, top_left + size, imgui.get_color_u32(border), em_size(0.3), 2.0 if chosen else 1.0)
-    imgui.set_cursor_screen_pos(top_left)
-    if area_button(f"picture {picture}", top_left, top_left + size) and not chosen:
-        track.race_picture = picture
-        bench_runs.save_pref(f"your_turn_picture_{track.name}", picture)
-    imgui.dummy(size)
-
-
 def track_rows(track: Track, width: float, wide: bool, yours_only: bool) -> None:
-    """The official rows of the track, then the visitor's. On a phone, the official version it started from only,
-    or none where the room is short"""
-    height = em_size(DESKTOP_ROW_EM if wide else PHONE_ROW_EM)
-    if track.name == bench_challenge.CPP_TRACK:
-        cpp_rows(track, width, height, yours_only)
-        return
-    official = track.starts if wide else [] if yours_only else [track.strategy()]
+    """The official rows of the track, then the visitor's. On a phone, the official version it started from only
+    (C++: both), or none where the room is short"""
     imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, em_size(ROW_GAP_EM)))
-    for i in official:
-        official_row(track, i, width, height)
-    if track.run is not None and track.ran_picture == track.race_picture:  # the last run raced on this picture
-        yours_row(track, width, height)
+    rows = cpp_official_rows(track) if track.name == bench_challenge.CPP_TRACK else \
+        [official_row(track, i) for i in (track.starts if wide else [track.strategy()])]
+    for row in [] if yours_only else rows:
+        draw_row(row, width, wide)
+    yours = yours_row(track)
+    if yours is not None:
+        draw_row(yours, width, wide)
     imgui.pop_style_var()
 
 
-def cpp_rows(track: Track, width: float, height: float, yours_only: bool) -> None:
-    """The C++ track's three rows: the official C++ (the reference), the tuned one (the target), and the visitor's. All
-    three timed in the visitor's run, in turn, in its mode (all the cores, or 1 thread). The official rows keep the last
-    times of this picture and mode: a run that timed nothing (it did not compile) leaves them"""
-    run = track.run if isinstance(track.run, bench_challenge_cpp.CppRun) else None
-    this_run = run if run is not None and track.ran_picture == track.race_picture and \
-        track.ran_one_thread == track.one_thread else None
-    running = this_run is not None and not this_run.outcome.done
-    timed = this_run is not None and this_run.tuned_best is not None
-    phases = this_run if running or timed else None  # the run the official rows follow
-    official_times = (this_run.outcome.official_best, this_run.tuned_best) if phases is not None and this_run else \
-        track.cpp_timings.get((track.race_picture, track.one_thread), (None, None))
-    threads = cpp_threads(track, ran=False)
-    mode = f"{threads} thread{'s' if threads > 1 else ''}"
-    work = track_work(track, track.race_picture)
-    reference = python_speed(track.race_picture)
-    rows = [(f"C++, {mode}", "reference", False, bench_challenge_cpp.OFFICIAL_ROW, official_times[0]),
-            (f"C++ tuned, {mode}", "target", True, bench_challenge_cpp.TUNED_ROW, official_times[1])]
-    imgui.push_style_var(imgui.StyleVar_.item_spacing, ImVec2(0, em_size(ROW_GAP_EM)))
-    for name, tag, gold, row, seconds in [] if yours_only else rows:
-        line, gain_text, gain_value = cpp_row_figures(phases, row, seconds, official_times[0], work, reference)
-        timing = running and this_run is not None and this_run.row == row
-        challenge_row(RowText(name, "", line, gain_text, gain_value, pending=seconds is None, tag=tag, tag_gold=gold,
-                              timing=timing), width, height, cpp_official_picture(track), None)
-    if this_run is not None:
-        cpp_yours_row(track, this_run, width, height, official_times[0], work, reference)
-    imgui.pop_style_var()
+def last_runs(track: Track) -> dict[str, Any]:
+    """The last Run's run per picture, in the mode shown (C++: a Run on 1 thread does not show on all the cores)"""
+    if track.name == bench_challenge.CPP_TRACK and track.ran_one_thread != track.one_thread:
+        return {}
+    return track.runs
 
 
-def cpp_row_figures(run: bench_challenge_cpp.CppRun | None, row: tuple[str, str], seconds: float | None,
-                    official: float | None, work: int, reference: float | None) -> tuple[str, str, float | None]:
-    """A C++ row's line, its gain over the official C++ (the reference: 1x), and its bar's value (over plain
-    Python). run: the run it follows (None: none, its times kept from the last one)"""
-    speed = work / seconds if seconds and work else None
-    gain_value = speed / reference if speed and reference else None
-    gain_text = bench_challenge.score_text(official / seconds) if seconds and official else ""
+def running_picture(track: Track) -> str | None:
+    """The picture whose run goes on now (None: none)"""
+    run = track.run
+    return track.ran_picture if run is not None and not run.outcome.done else None
+
+
+def speeds_line(speeds: list[float | None], missing: str) -> str:
+    """ "3.7 G · 2.9 G iterations/s", or what a missing speed waits for"""
+    known = [speed_text(speed) for speed in speeds if speed]
+    if not known:
+        return missing
+    line = f"{' · '.join(known)} iterations/s"
+    return line if len(known) == len(speeds) else f"{line} · {missing}"
+
+
+def official_row(track: Track, i: int) -> Row:
+    """An official Python or GLSL version: its speed on each picture, its gain over plain Python there"""
+    cells, speeds = [], []
+    for picture in bench_challenge.PICTURES:
+        seconds = official_seconds(i, picture, track)
+        work = track_work(track, picture) if seconds or picture == bench_challenge.WHOLE_SET else 0
+        speed = work / seconds if seconds and work else None
+        reference = python_speed(picture)
+        gain = speed / reference if speed and reference else None
+        cells.append(Cell(bench_challenge.score_text(gain)) if gain else Cell("·", "pending"))
+        speeds.append(speed)
+    if speeds[0] is None:
+        missing = "Waiting for the benchmark"
+    else:
+        missing = "the mini-brot: timing (2 to 4 s, once)" if track.official_runs else "the mini-brot at your first Run"
+    return Row(STRATEGIES[i].name, speeds_line(speeds, missing), cells, suffix=" (official)")
+
+
+def yours_row(track: Track) -> Row | None:
+    """The visitor's row: its speed on each picture, and its figure there (its gain; C++: over the official C++), its
+    progress while it runs. None: no Run yet"""
+    runs = last_runs(track)
+    if not runs:
+        return None
+    first = runs.get(bench_challenge.WHOLE_SET)
+    if first is not None and first.outcome.done and first.outcome.failure is not None and first.outcome.best is None \
+            and first.outcome.failure.kind == bench_challenge.ERROR and not first.progress:
+        return None  # it did not compile, or failed at once: the verdict says why
+    cells, speeds = [], []
+    for picture in bench_challenge.PICTURES:
+        cell, speed = your_cell(track, picture, runs.get(picture))
+        cells.append(cell)
+        speeds.append(speed)
+    against = START_NAMES[STRATEGIES[track.ran_from].section]
+    suffix = "" if track.name == bench_challenge.CPP_TRACK else f", from {against}"
+    name = "Yours, 1 thread" if track.name == bench_challenge.CPP_TRACK and track.ran_one_thread else "Yours"
+    current = running_picture(track)
+    if current is not None:
+        line = running_line(track, current)
+    elif any(run.outcome.failure is not None and run.outcome.best is None for run in runs.values()):
+        failure = next(run.outcome.failure for run in runs.values() if run.outcome.failure is not None)
+        line = ROW_STOPS[failure.kind]
+    else:
+        line = speeds_line(speeds, "")
+        if any(run.outcome.failed_check is not None for run in runs.values()):
+            line += " · not the same"
+    timing = isinstance(track.run, bench_challenge_cpp.CppRun) and current is not None \
+        and track.run.row == bench_challenge_cpp.YOUR_ROW
+    return Row(name, line, cells, suffix=suffix, yours=True, timing=timing)
+
+
+def your_cell(track: Track, picture: str, run: Any) -> tuple[Cell, float | None]:
+    """The visitor's figure on a picture, and its speed"""
     if run is None:
-        return (f"{speed_text(speed)} iterations/s", gain_text, gain_value) if speed else \
-            ("Timed at your first Run", "", None)
-    if not run.outcome.done and run.phase != bench_challenge_cpp.TIMING:
-        return ("Waits for the checks" if row != bench_challenge_cpp.YOUR_ROW else cpp_checking_line(run)), "", None
-    if not run.outcome.done and run.row == row:
-        return f"Timing: run {max(run.round, 1)} of {bench_challenge_cpp.ROUNDS}", gain_text, gain_value
-    if speed is None:
-        return ("Next" if not run.outcome.done else ""), "", None
-    timed = " \u00b7 timed" if not run.outcome.done else ""
-    return f"{speed_text(speed)} iterations/s{timed}", gain_text, gain_value
+        return Cell("…" if picture in track.pictures_left else "", "pending"), None
+    outcome = run.outcome
+    if not outcome.done:
+        return Cell(f"{run.progress:.0%}", "pending"), None
+    if outcome.failure is not None and outcome.best is None:
+        return Cell(STOP_MARK if outcome.failure.kind != bench_challenge.ERROR else FAILED_MARK, "bad"), None
+    work = track_work(track, picture)
+    speed = work / outcome.best if outcome.best and work else None
+    if outcome.failed_check is not None:
+        return Cell(f"{FAILED_MARK} {bench_challenge.share_text(outcome.failed_check.share)}", "bad"), speed
+    if track.name == bench_challenge.CPP_TRACK:
+        score = track_score(track, picture)
+        return (Cell(bench_challenge.score_text(score)) if score else Cell("·", "pending")), speed
+    reference = python_speed(picture)
+    gain = speed / reference if speed and reference else None
+    return (Cell(f"{'' if outcome.verified else ROUGHLY}{bench_challenge.score_text(gain)}") if gain else
+            Cell("·", "pending")), speed
+
+
+def running_line(track: Track, picture: str) -> str:
+    """The visitor's row while its run goes on, on a picture"""
+    run = track.run
+    on = f" · {PICTURE_NAMES[picture]}"
+    if isinstance(run, bench_challenge_cpp.CppRun):
+        if run.phase == bench_challenge_cpp.TIMING:
+            return f"Timing: run {max(run.round, 1)} of {bench_challenge_cpp.ROUNDS}{on}"
+        return cpp_checking_line(run) + (on if run.phase != bench_challenge_cpp.COMPILING else "")
+    if track.official_runs:
+        return f"Timing the official versions first{on}"
+    assert run is not None
+    outcome = run.outcome
+    if not outcome.checks:
+        return f"Checking...{on}"
+    return (f"Checking the hidden views...{on}" if outcome.runs == 0 else f"Timing: run {outcome.runs + 1}{on}")
 
 
 def cpp_checking_line(run: bench_challenge_cpp.CppRun) -> str:
-    """The visitor's row while its code is checked"""
+    """The visitor's row while its code is compiled and checked"""
     if run.phase == bench_challenge_cpp.COMPILING:
         return "Downloading..." if run.downloading else "Compiling..."
     hidden = len(bench_challenge.HIDDEN_VIEWS)
@@ -4952,59 +4896,42 @@ def cpp_checking_line(run: bench_challenge_cpp.CppRun) -> str:
     return f"Checking: view {run.view_checked} of {hidden}"
 
 
-def cpp_yours_row(track: Track, run: bench_challenge_cpp.CppRun, width: float, height: float, official: float | None,
-                  work: int, reference: float | None) -> None:
-    """The visitor's C++ row: its picture once checked (a failed check's differing pixels in red), its speed, its gain
-    over the official C++"""
-    outcome = run.outcome
-    if outcome.done and outcome.failure is not None and outcome.failure.kind == bench_challenge.ERROR \
-            and not run.readings:
-        return  # it did not compile, or crashed at once: the verdict says why
-    line, gain_text, gain_value = cpp_row_figures(run, bench_challenge_cpp.YOUR_ROW, outcome.best, official, work,
-                                                  reference)
-    if outcome.done and outcome.failure is not None and outcome.best is None:
-        line = ROW_STOPS[outcome.failure.kind]
-    elif outcome.done and outcome.best and not outcome.verified:
-        line += ", not verified"
-        gain_text = f"{ROUGHLY}{gain_text}" if gain_text else ""
-    name = "Yours, 1 thread" if track.ran_one_thread else "Yours"
-    timing = not outcome.done and run.row == bench_challenge_cpp.YOUR_ROW
-    failed = outcome.failed_check is not None
-    text = RowText(name, "", line, gain_text, gain_value, yours=True, failed=failed, timing=timing)
-
-    def picture(size: ImVec2) -> None:
-        if track.picture is not None:
-            immvision.image_display(f"##yours {track.name}", track.picture, (int(size.x), 0),
-                                    refresh_image=track.picture_changed)
-            track.picture_changed = False
+def cpp_official_rows(track: Track) -> list[Row]:
+    """The C++ track's official rows: the official C++ (the reference, 1x) and the tuned one (the target), timed in
+    the visitor's Run in its mode, else as the last Run in this mode timed them"""
+    runs = last_runs(track)
+    threads = cpp_threads(track, ran=False)
+    mode = f"{threads} thread{'s' if threads > 1 else ''}"
+    current = running_picture(track)
+    rows = []
+    for name, tag, gold, which in ((f"C++, {mode}", "reference", False, bench_challenge_cpp.OFFICIAL_ROW),
+                                   (f"C++ tuned, {mode}", "target", True, bench_challenge_cpp.TUNED_ROW)):
+        cells, speeds = [], []
+        for picture in bench_challenge.PICTURES:
+            official, tuned = cpp_official_times(track, runs.get(picture), picture)
+            seconds = official if which == bench_challenge_cpp.OFFICIAL_ROW else tuned
+            work = track_work(track, picture) if seconds else 0
+            speeds.append(work / seconds if seconds and work else None)
+            cells.append(Cell(bench_challenge.score_text(official / seconds)) if seconds and official else
+                         Cell("·", "pending"))
+        run = track.run if isinstance(track.run, bench_challenge_cpp.CppRun) and current is not None else None
+        timing = run is not None and run.row == which
+        if run is not None and run.phase != bench_challenge_cpp.TIMING:
+            line = "Waits for the checks"
+        elif run is not None and timing:
+            line = f"Timing: run {max(run.round, 1)} of {bench_challenge_cpp.ROUNDS} · {PICTURE_NAMES[current]}"
         else:
-            imgui.dummy(size)
-            imgui.get_window_draw_list().add_rect_filled(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
-                                                         imgui.get_color_u32(ImVec4(*NOT_YET, 255) / 255))
-    challenge_row(text, width, height, picture, None if outcome.done else run.progress)
+            line = speeds_line(speeds, "timed at your first Run")
+        rows.append(Row(name, line, cells, tag=tag, tag_gold=gold, timing=timing))
+    return rows
 
 
-cpp_official_pictures: dict[bench_challenge.View, np.ndarray] = {}  # the official C++'s pictures, in RGB
-
-
-def cpp_official_picture(track: Track) -> Callable[[ImVec2], None]:
-    """The official C++'s picture on the picture raced on: from its counts once a run computed them; until then the
-    benchmark's (the whole set), or a picture not computed yet"""
-    view = bench_challenge.PICTURES[track.race_picture]
-    if view not in cpp_official_pictures and view in CPP_OFFICIAL_READINGS:
-        reading = CPP_OFFICIAL_READINGS[view]
-        cpp_official_pictures[view] = colors(reading.counts, reading.abs_z, track.max_iter)
-
-    def show(size: ImVec2) -> None:
-        if view in cpp_official_pictures:
-            show_rgb(f"##your turn cpp {track.race_picture}", cpp_official_pictures[view], size.x)
-        elif track.race_picture == bench_challenge.WHOLE_SET:
-            benchmark_picture(track.strategy())(size)
-        else:
-            imgui.dummy(size)
-            imgui.get_window_draw_list().add_rect_filled(imgui.get_item_rect_min(), imgui.get_item_rect_max(),
-                                                         imgui.get_color_u32(ImVec4(*NOT_YET, 255) / 255))
-    return show
+def cpp_official_times(track: Track, run: Any, picture: str) -> tuple[float | None, float | None]:
+    """The official C++'s and the tuned one's best on a picture: from the run there if it timed them, else as the last
+    timed run in this mode found them"""
+    if isinstance(run, bench_challenge_cpp.CppRun) and run.tuned_best:
+        return run.outcome.official_best, run.tuned_best
+    return track.cpp_timings.get((picture, track.one_thread), (None, None))
 
 
 # ---- The verdict, under the rows
@@ -5046,118 +4973,192 @@ def verdict_small(text: str) -> None:
     imgui.pop_font()
 
 
-def check_sentence(track: Track, outcome: bench_challenge.Outcome) -> str:
-    """ "Same counts on the benchmark's picture and 3 hidden views (0.02% of pixels off by 1)." """
+def check_sentence(track: Track) -> str:
+    """ "Same counts on both pictures and their 4 hidden views (every pixel)." """
     tolerance = bench_challenge.TOLERANCES[track.name]
-    worst = bench_challenge.share_text(outcome.worst_share())
+    worst_share = max((run.outcome.worst_share() for run in track.runs.values()), default=0.0)
+    worst = bench_challenge.share_text(worst_share)
     hidden = len(bench_challenge.HIDDEN_VIEWS)
     if track.name != bench_challenge.GLSL_TRACK:  # doubles: exact, but for a fused multiply and add
-        detail = f"{worst} of pixels off by 1" if outcome.worst_share() else "every pixel"
+        detail = f"{worst} of pixels off by 1" if worst_share else "every pixel"
     else:
         detail = f"float32: {worst} of pixels differ, where rounding decides; up to {tolerance.text()} may"
-    return f"Same counts on {PICTURE_TEXTS[track.ran_picture]} and {hidden} hidden views ({detail})."
+    return f"Same counts on both pictures and their {hidden} hidden views ({detail})."
+
+
+def both_verified(track: Track) -> bool:
+    """The last Run verified on both pictures, in the mode shown: a result to post"""
+    runs = last_runs(track)
+    return not track.pictures_left and len(runs) == len(bench_challenge.PICTURES) and all(
+        run.outcome.verified for run in runs.values())
+
+
+def times_phrase(score: float) -> str:
+    """ "1.8x faster", "1.2x slower", "as fast" """
+    if f"{score:.2f}" == "1.00":
+        return "as fast"
+    return f"{bench_challenge.score_text(score)} faster" if score >= 1 else \
+        f"{bench_challenge.score_text(1 / score)} slower"
+
+
+def multipliers_line(track: Track) -> str:
+    """The last Run's figures in one line, as Copy and the post give them: "C++, 13 threads: 1.8x on the whole set,
+    2.3x on the mini-brot (against the official C++). MacBook Pro M4 Max, Chrome 158." """
+    scores = [track_score(track, picture) for picture in bench_challenge.PICTURES]
+    figures = ", ".join(f"{bench_challenge.score_text(score)} on {PICTURE_NAMES[picture]}"
+                        for score, picture in zip(scores, bench_challenge.PICTURES, strict=True) if score)
+    against = against_name(track, ran=True)
+    if track.name == bench_challenge.CPP_TRACK:
+        threads = cpp_threads(track)
+        who = f"C++, {threads} thread{'s' if threads > 1 else ''}"
+    elif track.name == bench_challenge.PYTHON_TRACK:
+        who = f"Python, from {against}"
+    else:
+        who = "GLSL"
+    relation = "faster than" if all(score and score >= 1 for score in scores) else "against"
+    return f"{who}: {figures} ({relation} the official {against}). {device_text()}"
+
+
+def device_text() -> str:
+    """This device, as the shared runs tell it: "macOS, Chrome 143, a computer with 14 cores. GPU: Apple M4 Max." """
+    own_run()
+    return bench_runs.machine_text(MACHINE) if MACHINE else platform.platform()
+
+
+def copy_multipliers(wide: bool) -> None:
+    """ "Copy the multipliers": the line that the post gives, into the clipboard. A note says what"""
+    track = YOUR_TURN.track()
+    if imgui.button(f"{icons_fontawesome_6.ICON_FA_COPY}  Copy the multipliers", ImVec2(0, thumb_height())):
+        YOUR_TURN.multipliers_copied = multipliers_line(track)
+        YOUR_TURN.multipliers_copied_on = track.name
+        imgui.set_clipboard_text(YOUR_TURN.multipliers_copied)
+        YOUR_TURN.multipliers_copied_at = imgui.get_time()
+
+
+def copied_note() -> None:
+    """What "Copy the multipliers" copied, for a few seconds, on its track"""
+    just_copied = imgui.get_time() - YOUR_TURN.multipliers_copied_at < 2 * NOTE_SECONDS
+    if just_copied and YOUR_TURN.multipliers_copied_on == YOUR_TURN.track().name:
+        push_font_at(None, em_size(0.85))
+        imgui.push_text_wrap_pos(0.0)
+        imgui.text_colored(hex_color(VERDICT_COLORS["ok"]), f"{PASSED_MARK}  Copied:")
+        imgui.same_line()
+        imgui.text_wrapped(f"\"{YOUR_TURN.multipliers_copied}\"")
+        imgui.pop_text_wrap_pos()
+        imgui.pop_font()
 
 
 def verdict(track: Track, wide: bool, width: float) -> None:
-    """What the last run found: a win, a failed check, a stop, or an error"""
-    run = track.run
-    if track.name == bench_challenge.CPP_TRACK and cpp_verdict(track, wide, width):
+    """What the last Run found on both pictures: a win on both, a failed check on one, a stop, or an error"""
+    if track.name == bench_challenge.CPP_TRACK and cpp_progress_verdict(track, wide, width):
         return
-    if run is None or not run.outcome.done or track.ran_picture != track.race_picture:
+    runs = last_runs(track)
+    if not runs or track.pictures_left or not all(run.outcome.done for run in runs.values()):
         return
-    outcome, against = run.outcome, against_name(track, ran=True)
-    failure, failed, score = outcome.failure, outcome.failed_check, track_score(track)
-    if failure is not None:  # an error (red), or a stop (orange)
-        is_error = failure.kind == bench_challenge.ERROR
-        box = "bad" if is_error else "warn"
-        with verdict_box(box, width):
-            verdict_title(FAILED_MARK if is_error else STOP_MARK, box, failure.title, wide)
-            where = f"Line {failure.line}: " if failure.line and not failure.text.startswith("Line") else ""
-            text = f"{where}{failure.text}".rstrip(".") + "."
-            if is_error and outcome.best is None and not run.progress:
-                text += " Nothing ran: the official row still shows."
-            verdict_small(text)
+    stopped = next(((picture, run) for picture, run in runs.items() if run.outcome.failure is not None), None)
+    if stopped is not None:
+        failure_verdict(track, stopped[0], stopped[1], wide, width)
         return
+    failed = next(((picture, run.outcome.failed_check) for picture, run in runs.items()
+                   if run.outcome.failed_check is not None), None)
     if failed is not None:
-        tolerance = bench_challenge.TOLERANCES[track.name]
-        view_text = "On a hidden view, " if failed.view > 0 else ""
-        share = bench_challenge.share_text(failed.share)
-        what = f"{share} of pixels differ, in red"
-        allowed = f"up to {tolerance.text()} may differ"
-        if failed.off_by_more and failed.share <= tolerance.share:
-            what = f"{share} of pixels differ, {failed.off_by_more} of them by more than {tolerance.by}, in red"
-        elif failed.too_many_flips and failed.share <= tolerance.share:
-            what = (f"{bench_challenge.share_text(failed.flips)} of pixels are in the set in one version and escape in "
-                    "the other, in red")
-            allowed = f"up to {bench_challenge.share_text(tolerance.flips or 0.0)} may"
-        with verdict_box("bad", width):
-            verdict_title(FAILED_MARK, "bad", "Not the same picture", wide)
-            if wide:
-                verdict_small(f"{view_text}{what} on your row's picture ({allowed}). Your time is shown, but it is not "
-                              "a win.")
-                imgui.begin_disabled()
-                imgui.button("Post my result")
-                imgui.end_disabled()
-                imgui.same_line()
-            else:  # a phone: short, the rest of the room for the code
-                verdict_small(f"{view_text}{what} ({allowed}).")
-            if imgui.button("Show the differences"):
-                open_your_turn_card("differences")
+        failed_check_verdict(track, failed[0], failed[1], wide, width)
         return
-    if score is None:
-        return
+    if both_verified(track):
+        win_verdict(track, wide, width)
+
+
+def failure_verdict(track: Track, picture: str, run: Any, wide: bool, width: float) -> None:
+    """An error (red), or a stop (orange), on a picture"""
+    failure = run.outcome.failure
+    is_error = failure.kind == bench_challenge.ERROR
+    box = "bad" if is_error else "warn"
+    with verdict_box(box, width):
+        on = "" if picture == bench_challenge.WHOLE_SET else f" (on {PICTURE_NAMES[picture]})"
+        verdict_title(FAILED_MARK if is_error else STOP_MARK, box, failure.title + on, wide)
+        where = f"Line {failure.line}: " if failure.line and not failure.text.startswith("Line") else ""
+        text = f"{where}{failure.text}".rstrip(".") + "."
+        if is_error and run.outcome.best is None and not run.progress:
+            text += " Nothing ran: the official rows still show."
+        verdict_small(text)
+
+
+def failed_check_verdict(track: Track, picture: str, failed: bench_challenge.Check, wide: bool, width: float) -> None:
+    """A picture whose counts differ: the other one's figure, why this one fails, and its differences in red"""
+    tolerance = bench_challenge.TOLERANCES[track.name]
+    view_text = "On a hidden view of its check, " if failed.view > 0 else f"On {PICTURE_NAMES[picture]}, "
+    share = bench_challenge.share_text(failed.share)
+    what = f"{share} of the pixels differ"
+    allowed = f"up to {tolerance.text()} may differ"
+    if failed.off_by_more and failed.share <= tolerance.share:
+        what = f"{share} of the pixels differ, {failed.off_by_more} of them by more than {tolerance.by}"
+    elif failed.too_many_flips and failed.share <= tolerance.share:
+        what = (f"{bench_challenge.share_text(failed.flips)} of the pixels are in the set in one version and escape "
+                "in the other")
+        allowed = f"up to {bench_challenge.share_text(tolerance.flips or 0.0)} may"
+    passes = [f"{bench_challenge.score_text(score)} on {PICTURE_NAMES[other]}" for other in bench_challenge.PICTURES
+              if other != picture and (run := track.runs.get(other)) is not None and run.outcome.verified
+              and (score := track_score(track, other))]
+    title = " · ".join([*passes, f"{PICTURE_NAMES[picture]}: not the same picture"])
+    with verdict_box("bad", width):
+        verdict_title(FAILED_MARK, "bad", title[:1].upper() + title[1:], wide)
+        if wide:
+            verdict_small(f"{view_text}{what} ({allowed}), in red on its picture. Not a result to post until both "
+                          "pass.")
+        else:  # a phone: short, the rest of the room for the code
+            verdict_small(f"{view_text}{what} ({allowed}).")
+        if imgui.button("Show the differences"):
+            open_your_turn_card("differences")
+
+
+def win_verdict(track: Track, wide: bool, width: float) -> None:
+    """Both pictures verified: the figures on both, the checks, Copy the multipliers and Post my result"""
+    whole, mini = (track_score(track, picture) or 1.0 for picture in bench_challenge.PICTURES)
+    title = f"{times_phrase(whole)} on the whole set, {times_phrase(mini)} on the mini-brot"
+    against = against_name(track, ran=True)
+    run = track.runs[bench_challenge.WHOLE_SET]
+    runs = run.outcome.runs
     with verdict_box("ok", width):
-        verdict_title(PASSED_MARK, "ok", score_phrase(score, against) + ON_PICTURE[track.ran_picture], wide)
-        runs = f"Best of {outcome.runs} run{'s' if outcome.runs > 1 else ''}"
-        compile_note = ", compile time excluded" if track.name == bench_challenge.GLSL_TRACK else ""
-        if not wide:  # a phone: short, Post in the run bar
-            verdict_small(f"Same counts on all {len(bench_challenge.CHECK_VIEWS)} views. {runs}.{prints_note(track)}")
-            return
-        verdict_small(f"On this device. {check_sentence(track, outcome)} {runs}{compile_note}.{prints_note(track)}")
-        if accent_button("Post my result"):
-            YOUR_TURN.with_ai = None
-            open_your_turn_card("post")
+        verdict_title(PASSED_MARK, "ok", title[:1].upper() + title[1:], wide)
+        mode = tuned = ""
+        if isinstance(run, bench_challenge_cpp.CppRun):
+            threads = cpp_threads(track)
+            mode = f", {threads} thread{'s' if threads > 1 else ''}"
+            if run.tuned_best and run.outcome.best:
+                ahead = run.outcome.best / run.tuned_best
+                tuned = f" The tuned version is still {bench_challenge.score_text(ahead)} ahead." if ahead > 1.005 \
+                    else f" Faster than the tuned version too: {bench_challenge.score_text(1 / ahead)}."
+        if wide:
+            compile_note = ", compile time excluded" if track.name != bench_challenge.PYTHON_TRACK else ""
+            verdict_small(f"Against the official {against}{mode}, on this device. {check_sentence(track)} Best of "
+                          f"{runs} run{'s' if runs > 1 else ''}{compile_note}.{tuned}{prints_note(track)}")
+        else:  # a phone: short, Post in the run bar
+            verdict_small(f"Same counts on both pictures and their hidden views.{tuned}{prints_note(track)}")
+        copy_multipliers(wide)
+        if wide:
+            imgui.same_line()
+            if accent_button("Post my result"):
+                YOUR_TURN.with_ai = None
+                open_your_turn_card("post")
+        copied_note()
 
 
-def cpp_verdict(track: Track, wide: bool, width: float) -> bool:
-    """The C++ track's own verdicts: its run on its way (the compiler's download, a long compile, the checks, the
-    timing), a compile error, a changed signature, a win. False: the shared verdict says it (a crash, a stop, a failed
-    check)"""
+def cpp_progress_verdict(track: Track, wide: bool, width: float) -> bool:
+    """The C++ track's verdicts of its own: nothing for a Run in the other mode (its rows wait), its run on its way
+    (the compiler's download, a long compile, the checks, the timing), a compile error. False: the shared verdict
+    says it"""
     run = track.run
-    if not isinstance(run, bench_challenge_cpp.CppRun) or track.ran_picture != track.race_picture:
-        return True
+    if not isinstance(run, bench_challenge_cpp.CppRun):
+        return False
     if track.ran_one_thread != track.one_thread:
-        return True  # the other mode's: its rows wait for a run in this one
-    outcome, failure = run.outcome, run.outcome.failure
-    if not outcome.done:
+        return True
+    if not run.outcome.done:
         cpp_progress(track, run, wide, width)
         return True
-    if failure is not None and run.phase == bench_challenge_cpp.COMPILING:
+    if run.outcome.failure is not None and run.phase == bench_challenge_cpp.COMPILING:
         cpp_compile_verdict(track, run, wide, width)
         return True
-    score = track_score(track)
-    if not outcome.verified or score is None:
-        return False
-    with verdict_box("ok", width):
-        verdict_title(PASSED_MARK, "ok", score_phrase(score, against_name(track, ran=True)) +
-                      ON_PICTURE[track.ran_picture], wide)
-        threads = cpp_threads(track)
-        mode = f"{threads} thread{'s' if threads > 1 else ''}"
-        tuned = ""
-        if run.tuned_best and outcome.best:
-            ahead = outcome.best / run.tuned_best
-            tuned = f" The tuned version is still {bench_challenge.score_text(ahead)} ahead." if ahead > 1.005 else \
-                f" Faster than the tuned version too: {bench_challenge.score_text(1 / ahead)}."
-        runs = f"Best of {outcome.runs} runs, compile time excluded."
-        if not wide:  # a phone: short, Post in the run bar
-            verdict_small(f"On {mode}. Same counts on all {len(bench_challenge.CHECK_VIEWS)} views.{tuned}"
-                          f"{prints_note(track)}")
-            return True
-        verdict_small(f"On this device, {mode}. {check_sentence(track, outcome)}{tuned} {runs}{prints_note(track)}")
-        if accent_button("Post my result"):
-            YOUR_TURN.with_ai = None
-            open_your_turn_card("post")
-    return True
+    return False
 
 
 def cpp_progress(track: Track, run: bench_challenge_cpp.CppRun, wide: bool, width: float) -> None:
@@ -5237,12 +5238,12 @@ def prints_note(track: Track) -> str:
 def best_line(track: Track) -> None:
     """The visitor's best verified result on this track, on this picture, from the official version it starts from,
     on this device, and a button that loads its code"""
-    best = track.bests.get(track.race_picture, {}).get(against_name(track, ran=False))
+    best = track.bests.get(bench_challenge.WHOLE_SET, {}).get(against_name(track, ran=False))
     if best is None:
         return
     with imgui_kit.flow("your best"):
         imgui_kit.flow_next()
-        imgui.text_disabled(f"Your best on {PICTURE_NAMES[track.race_picture]}:")
+        imgui.text_disabled(f"Your best on {PICTURE_NAMES[bench_challenge.WHOLE_SET]}:")
         imgui_kit.flow_next()
         imgui.text(score_phrase(best.score, best.against))
         imgui_kit.flow_next()
@@ -5297,7 +5298,7 @@ def tutor(track: Track) -> None:
 def download_script(track: Track) -> None:
     """The track's script, with the visitor's code: a file download in a browser, into Downloads on the desktop"""
     name = bench_challenge.SCRIPTS[track.name]
-    text = bench_challenge.script_with_code(track.name, track.code(), track.race_picture)
+    text = bench_challenge.script_with_code(track.name, track.code())
     if IN_BROWSER:
         from js import Blob, URL, document  # type: ignore[import-not-found]
         from pyodide.ffi import to_js  # type: ignore[import-not-found]
@@ -5466,11 +5467,10 @@ def run_button(track: Track, label: str, width: float) -> None:
 def run_bar(track: Track, wide: bool) -> None:
     """Run and check (its progress while it runs), and where the code is kept. On a phone, Post beside it"""
     height = thumb_height()
-    run = track.run
     waits_for = can_run()
     label = run_label(track)
     run_button(track, label, run_width(label, RUN_EM))
-    can_post = not wide and run is not None and run.outcome.verified and track.ran_picture == track.race_picture
+    can_post = not wide and both_verified(track)
     note = waits_for or (("Saved in this browser" if IN_BROWSER else "Saved in the app's settings") if wide else "")
     compiler_line = f"The first run downloads a C++ compiler ({CPP_DOWNLOAD_MB:g} MB), once."
     under_run = compiler_download_ahead(track) and (not wide or bool(waits_for))  # beside it, it would wrap
@@ -5697,9 +5697,7 @@ def your_turn(wide: bool) -> None:
         imgui.same_line(0, em_size(1))
         with scrolling_area_keeping_its_width("your results", ImVec2(0, room.y)):
             width = math.floor(imgui.get_content_region_avail().x) - 1
-            push_font_at(None, em_size(0.85))
-            picture_tiles(track, wide)
-            imgui.pop_font()
+            picture_heads(track, wide, width)
             track_rows(track, width, wide, yours_only=False)
             imgui.spacing()
             verdict(track, wide, width)
@@ -5713,7 +5711,7 @@ def your_turn(wide: bool) -> None:
             your_turn_head(wide)
             width = math.floor(imgui.get_content_region_avail().x) - 1
             yours_only = track.run is not None and place_height < em_size(YOURS_ONLY_BELOW_EM)
-            picture_tiles(track, wide)
+            picture_heads(track, wide, width)
             track_rows(track, width, wide, yours_only)
             verdict(track, wide, width)
             editor_bar(track, wide)
@@ -5764,24 +5762,28 @@ def full_screen_verdict(track: Track) -> tuple[str, str, str]:
     if YOUR_TURN.note and imgui.get_time() - YOUR_TURN.note_since < NOTE_SECONDS:
         return PASSED_MARK, "ok", YOUR_TURN.note
     run = track.run
-    on = PICTURE_NAMES[track.race_picture]
-    if run is None or track.ran_picture != track.race_picture:
-        return "", "", f"Not run yet on {on}."
-    outcome = run.outcome
-    if not outcome.done:
+    runs = last_runs(track)
+    if run is None or not runs:
+        return "", "", "Not run yet."
+    if not run.outcome.done or track.pictures_left:
         compiling = isinstance(run, bench_challenge_cpp.CppRun) and run.phase == bench_challenge_cpp.COMPILING
         return "", "", run_label(track) if compiling else "Running..."  # "Downloading... 35%", "Compiling..."
-    failure, score = outcome.failure, track_score(track)
-    if failure is not None:
-        is_error = failure.kind == bench_challenge.ERROR
-        at_line = f", line {failure.line}" if failure.line else ""
-        return (FAILED_MARK, "bad", f"{failure.title}{at_line}") if is_error else (STOP_MARK, "warn", failure.title)
-    if outcome.failed_check is not None:
-        return FAILED_MARK, "bad", "Not the same picture: the rows show the differences"
-    if score is None:
+    for picture, one in runs.items():
+        failure = one.outcome.failure
+        if failure is not None:
+            is_error = failure.kind == bench_challenge.ERROR
+            at_line = f", line {failure.line}" if failure.line else ""
+            return (FAILED_MARK, "bad", f"{failure.title}{at_line}") if is_error else \
+                (STOP_MARK, "warn", failure.title)
+        if one.outcome.failed_check is not None:
+            return FAILED_MARK, "bad", f"{PICTURE_NAMES[picture][:1].upper()}{PICTURE_NAMES[picture][1:]}: not the " \
+                "same picture"
+    if not both_verified(track):
         return "", "", ""
-    # The picture is in the bar above: the line keeps to the score, in one line on a phone
-    return PASSED_MARK, "ok", score_phrase(score, against_name(track, ran=True))
+    # In one line on a phone
+    figures = " \u00b7 ".join(f"{HEAD_LABELS[picture].lower()} {bench_challenge.score_text(score)}"
+                              for picture in bench_challenge.PICTURES if (score := track_score(track, picture)))
+    return PASSED_MARK, "ok", figures
 
 
 def full_screen_editor(height: float) -> None:
@@ -5806,7 +5808,7 @@ def full_screen_editor(height: float) -> None:
     checkpoints_width = (imgui.calc_text_size(f"{icons_fontawesome_6.ICON_FA_CLOCK_ROTATE_LEFT}  {checkpoints_label}").x
                          + 2 * style.frame_padding.x)
     checkpoints_x = copy_x - style.item_spacing.x - checkpoints_width  # the checkpoints, left of Copy
-    title = f"{TRACK_LANGUAGES[track.name]} · {PICTURE_NAMES[track.race_picture]}"
+    title = f"{TRACK_LANGUAGES[track.name]} · both pictures"
     imgui.set_cursor_screen_pos(ImVec2(title_x, bar_top + (bar_height - imgui.get_text_line_height()) / 2))
     imgui.push_clip_rect(ImVec2(title_x, bar_top), ImVec2(checkpoints_x - style.item_spacing.x, bar_top + bar_height),
                          True)
@@ -5902,24 +5904,15 @@ def intro_text() -> None:
 
 def post_card_content(track: Track) -> tuple[str, str, bool]:
     """The post's text, its title, and whether it can go (the AI question answered)"""
-    run = track.run
-    assert run is not None
-    score = track_score(track) or 1.0
-    against = against_name(track, ran=True)
+    whole, mini = (track_score(track, picture) or 1.0 for picture in bench_challenge.PICTURES)
     own_run()  # the machine, as the shared runs tell it
-    device = bench_runs.machine_text(MACHINE) if MACHINE else platform.platform()
     where = MACHINE.get("browser") or f"Python {MACHINE.get('python', '')}"
-    on_picture = ON_PICTURE[track.ran_picture]
-    title_text = f"{score_phrase(score, against)}{on_picture} ({MACHINE.get('system', '')}, {where})"
-    # Each picture's score, for this very code: a picture last run with other code is left out
-    scores = [(picture, phrase) for picture in bench_challenge.PICTURES
-              if (verified := track.verified.get(picture)) is not None and verified[0] == track.ran_code
-              for phrase in [verified[1]]]
-    check = check_sentence(track, run.outcome).rstrip(".")
-    if len(scores) > 1:
-        check = check.replace(PICTURE_TEXTS[track.ran_picture], "both pictures")
-    text = bench_challenge.post_text(track.name, START_NAMES[STRATEGIES[track.ran_from].section], scores, check,
-                                     device, YOUR_TURN.with_ai, track.ran_code)
+    title_text = (f"{times_phrase(whole)} on the whole set, {times_phrase(mini)} on the mini-brot "
+                  f"({MACHINE.get('system', '')}, {where})")
+    title_text = title_text[:1].upper() + title_text[1:]
+    check = check_sentence(track).rstrip(".")
+    text = bench_challenge.post_text(track.name, START_NAMES[STRATEGIES[track.ran_from].section],
+                                     multipliers_line(track), check, YOUR_TURN.with_ai, track.ran_code)
     return text, title_text, YOUR_TURN.with_ai is not None
 
 
@@ -5993,26 +5986,26 @@ def differences_card(track: Track) -> None:
 
 # ---- Checkpoints: each Run keeps its code and its result; the card lists them, shows a diff, and restores one
 def run_result(track: Track) -> tuple[str, str]:
-    """A finished run's result, for its checkpoint: its text and its kind ("1.8x", "line 29: expected ';'")"""
-    run = track.run
-    assert run is not None
-    failure, failed = run.outcome.failure, run.outcome.failed_check
-    on = "" if track.ran_picture == bench_challenge.WHOLE_SET else f" on {PICTURE_NAMES[track.ran_picture]}"
+    """A finished Run's result, for its checkpoint: its text and its kind ("1.8x · 2.3x", "line 29: expected ';'",
+    "mini-brot: not the same (61%)")"""
     mode = ", 1 thread" if track.name == bench_challenge.CPP_TRACK and track.ran_one_thread else ""
-    if failure is not None:
-        if failure.kind != bench_challenge.ERROR:
+    for picture, run in track.runs.items():
+        failure, failed = run.outcome.failure, run.outcome.failed_check
+        on = "" if picture == bench_challenge.WHOLE_SET else f" on {PICTURE_NAMES[picture]}"
+        if failure is not None and failure.kind != bench_challenge.ERROR:
             return lowercase_first(failure.title) + on, bench_challenge.STOPPED_RESULT
-        text = failure.text if failure.text.startswith("Line") else \
-            f"line {failure.line}: {failure.text}" if failure.line else failure.title
-        return lowercase_first(text), bench_challenge.FAILED_RESULT
-    if failed is not None:
-        picture = PICTURE_NAMES[track.ran_picture]
-        return (f"{picture}: not the same ({bench_challenge.share_text(failed.share)})",
-                bench_challenge.FAILED_RESULT)
-    score = track_score(track)
-    if score is None:
+        if failure is not None:
+            text = failure.text if failure.text.startswith("Line") else \
+                f"line {failure.line}: {failure.text}" if failure.line else failure.title
+            return lowercase_first(text), bench_challenge.FAILED_RESULT
+        if failed is not None:
+            return (f"{PICTURE_NAMES[picture]}: not the same ({bench_challenge.share_text(failed.share)})",
+                    bench_challenge.FAILED_RESULT)
+    scores = [track_score(track, picture) for picture in track.runs]
+    if not scores or not all(scores):
         return "not timed", bench_challenge.NOT_RUN
-    return f"{bench_challenge.score_text(score)}{on}{mode}", bench_challenge.OK_RESULT
+    return " \u00b7 ".join(bench_challenge.score_text(score) for score in scores if score) + mode, \
+        bench_challenge.OK_RESULT
 
 
 def lowercase_first(text: str) -> str:

@@ -743,17 +743,15 @@ def post_url(track: str, title: str, text: str) -> tuple[str, bool]:
 PICTURE_LINES = {WHOLE_SET: "The whole set", MINI_BROT: "A mini-brot (hard, -0.1565 + 1.0355i, width 0.03)"}  # in a post
 
 
-def post_text(track: str, started_from: str, scores: list[tuple[str, str]], check: str, device: str,
-              with_ai: bool | None, code: str) -> str:
-    """The result, as markdown: each picture's score for this code (a picture and its phrase), the check (as the
-    verdict words it), the device, the use of AI (None: not answered yet), then the code"""
+def post_text(track: str, started_from: str, multipliers: str, check: str, with_ai: bool | None, code: str) -> str:
+    """The result, as markdown: the figures on both pictures and the device, in the line that "Copy the multipliers"
+    copies, the check (as the verdict words it), the use of AI (None: not answered yet), then the code"""
     language = LANGUAGES[track]
     ai = "yes" if with_ai else "no" if with_ai is not None else "(yes or no: answer below)"
-    score_lines = "".join(f"- {PICTURE_LINES[picture]}: {phrase}, on this device\n" for picture, phrase in scores)
     return (f"**{TRACK_TITLES[track]}**, from {started_from}\n"
-            f"{score_lines}"
+            f"- {multipliers}\n"
+            f"- Pictures: {PICTURE_LINES[WHOLE_SET]}; {PICTURE_LINES[MINI_BROT]}\n"
             f"- Check: {check}\n"
-            f"- Device: {device}\n"
             f"- Written with AI: {ai}\n\n"
             f"```{language}\n{without_ai_note(code).rstrip()}\n```\n\n"
             "### The path I took (in my own words)\n\n"
