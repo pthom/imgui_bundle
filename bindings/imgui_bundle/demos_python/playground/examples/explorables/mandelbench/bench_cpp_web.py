@@ -135,9 +135,9 @@ class CppWorkers:
         for worker in self.workers:
             worker.postMessage(js_object({"module": cpp.YOURS, "wasm": module}))
 
-    def start(self, module: str, function: str, view: View, max_iter: int, threads: int) -> CppJob:
+    def start(self, module: str, function: str, view: View, max_iter: int, threads: int, repeat: int = 1) -> CppJob:
         """Each worker gets one band out of `size`: the slow bands are shared. On 1 thread: the first worker, all the
-        rows in one band"""
+        rows in one band. repeat: the picture this many times (a timed sample), its last one sent"""
         bands = cpp.bands(view.pixels[1], self.size) if threads > 1 else [(0, view.pixels[1])]
         self.job_id += 1
         self.job = CppJob(len(bands), view)
@@ -147,7 +147,7 @@ class CppWorkers:
             worker.postMessage(js_object({
                 "job": self.job_id, "module": module, "function": function, "left": left, "top": top,
                 "pixelSize": pixel_size, "width": view.pixels[0], "height": view.pixels[1], "maxIter": max_iter,
-                "bands": [list(band) for band in bands[k::threads]]}))
+                "bands": [list(band) for band in bands[k::threads]], "repeat": repeat}))
         return self.job
 
     def restart(self) -> None:

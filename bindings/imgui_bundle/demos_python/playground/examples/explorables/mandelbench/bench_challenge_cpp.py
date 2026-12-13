@@ -14,6 +14,7 @@ the browser (bench_cpp_web.py), one for the desktop (below).
 import base64
 import ctypes
 import json
+import math
 import re
 import subprocess
 import tempfile
@@ -298,8 +299,9 @@ class Workers(Protocol):
         """The visitor's module: the next jobs of "yours" use it"""
         ...
 
-    def start(self, module: str, function: str, view: View, max_iter: int, threads: int) -> Job:
-        """A picture, computed by this many workers (1, or size). module: "official" or "yours"."""
+    def start(self, module: str, function: str, view: View, max_iter: int, threads: int, repeat: int = 1) -> Job:
+        """A picture, computed by this many workers (1, or size). module: "official" or "yours". repeat: the picture
+        this many times, for a timed sample: its time counts them all"""
         ...
 
     def restart(self) -> None:
@@ -324,7 +326,11 @@ def bands(height: int, workers: int) -> list[tuple[int, int]]:
 PICTURE_MAX_SECONDS = 5.0  # a version slower than this per picture is stopped (the official one: about 0.02 s)
 JOB_MAX_FACTOR = 2.0  # a job not done after this many times its allowed time: an endless loop, the workers end
 JOB_MIN_SECONDS = 3.0  # and at least this long, for a tiny view: a busy device starts its workers slowly
-ROUNDS = 5  # the timing: this many runs of each row, in turn
+ROUNDS = 5  # the timing: this many samples of each row, in turn
+# A timed sample computes the picture again and again until it lasts this long, then divides: a fast version's picture
+# takes about 1 ms, and a browser's clock ticks every 0.1 ms (1 ms in some), with the workers' start and end around it
+SAMPLE_MIN_SECONDS = 0.1
+SAMPLE_MAX_REPEAT = 2000  # and never more pictures than this, per sample
 COMPILING, CHECKING, TIMING = "compiling", "checking", "timing"  # a run's phases (the compile: its download too)
 WARM_UP_ROUNDS = 1  # before them, untimed: new workers are slower at first
 
@@ -398,18 +404,22 @@ class CppRun:
                 break  # the other views would not change the verdict: its time is still taken
         yield from self.official_reading(self.views[0])  # the rows' speeds: a failed check may have skipped it
         self.phase = TIMING
+        repeats: dict[tuple[str, str], int] = {}  # per row, from its warm-up: the pictures of a sample
         for k in range(WARM_UP_ROUNDS + ROUNDS):
             self.progress = (len(views) + k / (WARM_UP_ROUNDS + ROUNDS)) / rounds
             self.round = k + 1 - WARM_UP_ROUNDS
             for row in (OFFICIAL_ROW, TUNED_ROW, YOUR_ROW):
                 self.row = row
-                job = self.workers.start(*row, self.views[0], self.max_iter, self.threads)
-                yield from self.wait(job, self.views[0])
+                repeat = repeats.get(row, 1)
+                job = self.workers.start(*row, self.views[0], self.max_iter, self.threads, repeat)
+                yield from self.wait(job, self.views[0], repeat)
                 if self.outcome.done:
                     return
                 if k >= WARM_UP_ROUNDS:
-                    self.timed(row, job.seconds())
+                    self.timed(row, job.seconds() / repeat)
                     self.rows_timed.add(row)
+                else:
+                    repeats[row] = sample_repeat(job.seconds())
         self.row = None
 
     def official_reading(self, view: View) -> Iterator[None]:
@@ -443,10 +453,11 @@ class CppRun:
                                                          self.max_iter))
         self.outcome.checks.sort(key=lambda one: one.view)
 
-    def wait(self, job: Job, view: View) -> Iterator[None]:
+    def wait(self, job: Job, view: View, repeat: int = 1) -> Iterator[None]:
         """Until the job is done, and a frame at least (on the desktop, a job is done at once: the page still shows the
         run's progress). A crash, or a job far too long (an endless loop: the workers end), stops the run"""
-        limit = max(JOB_MIN_SECONDS, JOB_MAX_FACTOR * PICTURE_MAX_SECONDS * pixels(view) / pixels(self.views[0]))
+        limit = max(JOB_MIN_SECONDS, JOB_MAX_FACTOR * PICTURE_MAX_SECONDS * pixels(view) / pixels(self.views[0]),
+                    JOB_MAX_FACTOR * 2 * SAMPLE_MIN_SECONDS if repeat > 1 else 0.0)
         start = time.perf_counter()
         while job.waiting and not job.error:
             if time.perf_counter() - start > limit:
@@ -472,6 +483,11 @@ class CppRun:
         else:
             outcome.best = seconds if outcome.best is None else min(outcome.best, seconds)
             outcome.runs += 1
+
+
+def sample_repeat(picture_seconds: float) -> int:
+    """How many pictures a timed sample computes, to last SAMPLE_MIN_SECONDS at least"""
+    return max(1, min(SAMPLE_MAX_REPEAT, math.ceil(SAMPLE_MIN_SECONDS / max(picture_seconds, 1e-5))))
 
 
 def pixels(view: View) -> int:
@@ -555,7 +571,8 @@ class DesktopWorkers:
     def load(self, module: object) -> None:
         self.yours = module
 
-    def start(self, module: str, function: str, view: View, max_iter: int, threads: int) -> DesktopJob:
+    def start(self, module: str, function: str, view: View, max_iter: int, threads: int,
+              repeat: int = 1) -> DesktopJob:
         width, height = view.pixels
         job = DesktopJob(np.full((height, width), -1, np.int32), np.zeros((height, width), np.float32))
         fill = getattr(self.official if module == OFFICIAL else self.yours, function)
@@ -566,10 +583,11 @@ class DesktopWorkers:
                  job.last_abs_z.ctypes.data)
 
         start = time.perf_counter()
-        if threads == 1:
-            band((0, height))
-        else:
-            list(self.pool.map(band, bands(height, self.size)))
+        for _ in range(repeat):
+            if threads == 1:
+                band((0, height))
+            else:
+                list(self.pool.map(band, bands(height, self.size)))
         job.duration = time.perf_counter() - start
         return job
 

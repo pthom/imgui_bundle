@@ -245,6 +245,9 @@ PICTURE_MAX_SECONDS = 30.0  # and so does a pace at which the whole picture woul
 TIMING_SECONDS = 0.5
 LONG_RUN_SECONDS = 1.0
 TIMING_MAX_SECONDS = 10.0  # and never longer
+# A timed sample: whole runs of the picture until they last this long, then divided. A fast version takes a few ms, and
+# a browser's clock ticks every 0.1 ms (1 ms in some)
+SAMPLE_MIN_SECONDS = 0.1
 GLSL_ROUNDS = 5  # the GPU: this many timings of each shader, the official and the visitor's, in turn
 GLSL_WARM_UP_SECONDS = 2.0  # before them, both shaders compute for this long: an idle card is slow at first
 GLSL_TIMING_SECONDS = 0.1  # one timing, as the benchmark's (GPU_TIMING_SECONDS)
@@ -367,6 +370,7 @@ class PythonRun:
         self.progress = 0.0  # of the current run, from 0 to 1
         self.pass_seconds = 0.0  # the computing time of the current run, so far
         self.timing_seconds = 0.0  # the computing time of the timed runs, so far
+        self.sample_seconds, self.sample_passes = 0.0, 0  # the timed sample being gathered: its time, its runs
         self.views_left = list(self.views) if checked else []  # the views still to check, the current one first
         self.run: Iterator[float] | None = None
         self.picture: tuple[np.ndarray, np.ndarray] | None = None  # the benchmark's picture, once computed
@@ -464,20 +468,34 @@ class PythonRun:
                                              TOLERANCES[PYTHON_TRACK],
                                              self.views.index(view), self.max_iter))
             if not self.outcome.checks[-1].passed:
+                self.close_sample()  # its time shows, from the runs so far
                 self.stop()
             return
         self.time_pass()
         best = self.outcome.best or 0.0
         ran_enough = self.outcome.runs >= 2 or best >= LONG_RUN_SECONDS
         if ran_enough and self.timing_seconds >= TIMING_SECONDS or self.timing_seconds >= TIMING_MAX_SECONDS:
+            if self.outcome.best is None:
+                self.close_sample()  # timed for long, with no whole sample yet: the runs so far
             self.stop()
 
     def time_pass(self) -> None:
-        """A run on the benchmark's picture: its time counts"""
+        """A run on the picture raced on: its time counts, in the sample being gathered"""
         self.timing_seconds += self.pass_seconds
+        self.sample_seconds += self.pass_seconds
+        self.sample_passes += 1
+        if self.sample_seconds >= SAMPLE_MIN_SECONDS:
+            self.close_sample()
+
+    def close_sample(self) -> None:
+        """A timed sample is whole: its time per picture, the best kept"""
+        if not self.sample_passes:
+            return
+        per_picture = self.sample_seconds / self.sample_passes
         best = self.outcome.best
-        self.outcome.best = self.pass_seconds if best is None else min(best, self.pass_seconds)
+        self.outcome.best = per_picture if best is None else min(best, per_picture)
         self.outcome.runs += 1
+        self.sample_seconds, self.sample_passes = 0.0, 0
 
 
 ESCAPE_RADIUS = 16.0  # as mandelbench.py's
@@ -746,10 +764,11 @@ def now_text() -> str:
 #    Posting a result: a ready text, which the visitor pastes into the track's discussion on GitHub
 # ======================================================================================================================
 # Each result is a discussion of its own, in its track's category of pthom/mandelbench, where upvotes are the votes.
+# C++'s category is "Your turn: C++": GitHub drops the "++" from its slug
 # The address opens GitHub's "new discussion" page, prefilled
 NEW_DISCUSSION_URLS = {PYTHON_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-python",
                        GLSL_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-glsl",
-                       CPP_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-cpp"}
+                       CPP_TRACK: "https://github.com/pthom/mandelbench/discussions/new?category=your-turn-c"}
 TRACK_TITLES = {PYTHON_TRACK: "Your turn: Python", GLSL_TRACK: "Your turn: GLSL", CPP_TRACK: "Your turn: C++"}
 URL_MAX_LENGTH = 8000  # GitHub refuses longer addresses: a longer text goes to the clipboard, and the page asks for it
 

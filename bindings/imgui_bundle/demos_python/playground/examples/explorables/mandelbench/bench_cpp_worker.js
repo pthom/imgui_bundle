@@ -7,8 +7,9 @@
 //
 // Messages it receives:
 //   {module, wasm}                                         a module, under its name ("official", "yours")
-//   {job, module, function, left, top, pixelSize, width, height, maxIter, bands}  bands of rows to compute, with
-//                                                       a function of the module: "mandelbrot", "mandelbrot_lanes"...
+//   {job, module, function, left, top, pixelSize, width, height, maxIter, bands, repeat}  bands of rows to compute,
+//          with a function of the module: "mandelbrot", "mandelbrot_lanes"... repeat: a timed sample computes its
+//          bands this many times, and sends the last
 // Messages it sends, for each band, as soon as it is done:
 //   {job, kind: "band", row0, row1, iterations, lastAbsZ, end, printed, lines}
 //                                         printed: its text (PRINTED_MAX_CHARS at most), lines: how many it printed
@@ -71,6 +72,16 @@ function run(job) {
         picture = pictures[job.module] = {bytes, iterations: k.malloc(bytes), lastAbsZ: k.malloc(bytes)};
     }
     const fill = k[job.function];
+    try {
+        for (let again = 1; again < (job.repeat || 1); again++)
+            for (const [row0, row1] of job.bands)
+                fill(job.left, job.top, job.pixelSize, job.width, row0, row1, job.maxIter, picture.iterations,
+                     picture.lastAbsZ);
+    } catch (error) {
+        postMessage({job: job.job, kind: "error", error: String(error), printed});
+        delete pictures[job.module];
+        return;
+    }
     for (const [row0, row1] of job.bands) {
         printed = "";
         lines = 0;
