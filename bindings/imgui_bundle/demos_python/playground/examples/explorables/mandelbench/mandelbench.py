@@ -5636,8 +5636,11 @@ def output_panel(track: Track, folded: bool = False) -> None:
         # messages and its remarks: their top, where the first one is
         imgui.set_scroll_y(0.0 if reads_from_the_top else 1e9)
     imgui.end_child()
-    if scrolls_to_the_end:
-        imgui.set_scroll_here_y(1.0)  # the page too, on a phone: the panel's bottom in view, not cut
+    # The page too, on a phone: the panel's bottom in view, not cut. For prints and errors: clang's remarks alone come
+    # with every C++ Run, and the page stays where the visitor is
+    remarks_only = bool(track.remarks) and not printed_lines(track)
+    if scrolls_to_the_end and not remarks_only:
+        imgui.set_scroll_here_y(1.0)
 
 
 # ---- The view
