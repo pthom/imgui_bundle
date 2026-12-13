@@ -398,12 +398,14 @@ def python_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: in
     left, top, pixel_size = grid()
     for row in rows:
         for col in range(WIDTH):
-            c = complex(left + col * pixel_size, top - row * pixel_size)
-            z, n = 0j, 0
+            c = complex(left + col * pixel_size, top - row * pixel_size)  # this pixel, as a point of the plane
+            z = 0j
+            n = 0  # the iterations so far
             while n < max_iter and abs(z) <= ESCAPE_RADIUS:
                 z = z * z + c
                 n += 1
-            iterations[row, col], last_abs_z[row, col] = n, abs(z)
+            iterations[row, col] = n
+            last_abs_z[row, col] = abs(z)
         yield (row + 1) / HEIGHT
 # ::endcode
 
@@ -482,7 +484,8 @@ def numpy_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int
         # ::code The escaped pixels leave
         escaped = abs_z > ESCAPE_RADIUS
         escaped_places = remaining[escaped]  # the places in the picture of the pixels that just escaped
-        flat_iterations[escaped_places], flat_last_abs_z[escaped_places] = n, abs_z[escaped]
+        flat_iterations[escaped_places] = n
+        flat_last_abs_z[escaped_places] = abs_z[escaped]
         z, c, remaining = z[~escaped], c[~escaped], remaining[~escaped]
         # ::endcode The escaped pixels leave
         yield n / max_iter

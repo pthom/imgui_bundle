@@ -66,10 +66,15 @@ def test_a_mirrored_picture_fails_on_a_hidden_view() -> None:
     assert outcome.failed_check is not None and outcome.failed_check.view > 0
 
 
+def line_of(text: str) -> int:
+    """The line of the NumPy start where a text is, from 1"""
+    return next(k + 1 for k, line in enumerate(NUMPY_CODE.splitlines()) if text in line)
+
+
 @pytest.mark.parametrize("code, title, line", [
-    (NUMPY_CODE.replace("        yield n / max_iter\n", ""), "my_strategy() must yield", 13),
-    (NUMPY_CODE.replace("z = z * z + c", "z = z * zz + c"), "Your code stopped on an error", 23),
-    (NUMPY_CODE.replace("z = z * z + c", "z = z * z + c +"), "Your code did not run", 23),
+    (NUMPY_CODE.replace("        yield n / max_iter\n", ""), "my_strategy() must yield", line_of("def my_strategy(")),
+    (NUMPY_CODE.replace("z = z * z + c", "z = z * zz + c"), "Your code stopped on an error", line_of("z = z * z + c")),
+    (NUMPY_CODE.replace("z = z * z + c", "z = z * z + c +"), "Your code did not run", line_of("z = z * z + c")),
 ])
 def test_errors_at_their_line(code: str, title: str, line: int) -> None:
     failure = run_to_end(code).failure
@@ -165,8 +170,8 @@ def test_glsl_refuses_a_version_that_stops_early() -> None:
 
 def test_a_wrong_abs_z_fails() -> None:
     """The smooth colors come from |z|: the official NumPy writing 0 there is not the same picture"""
-    outcome = run_to_end(NUMPY_CODE.replace("flat_last_abs_z[escaped_places] = n, abs_z[escaped]",
-                                            "flat_last_abs_z[escaped_places] = n, 0.0"))
+    outcome = run_to_end(NUMPY_CODE.replace("flat_last_abs_z[escaped_places] = abs_z[escaped]",
+                                            "flat_last_abs_z[escaped_places] = 0.0"))
     assert outcome.failed_check is not None
 
 
@@ -193,7 +198,8 @@ def test_progress_of_any_kind(change: str, verified: str) -> None:
 
 def test_exit_is_an_error_at_its_line() -> None:
     failure = run_to_end(NUMPY_CODE.replace("        z = z * z + c\n", "        exit()\n")).failure
-    assert failure is not None and failure.title == "Your code stopped on an error" and failure.line == 23
+    assert failure is not None and failure.title == "Your code stopped on an error" and \
+        failure.line == line_of("z = z * z + c")
 
 
 def run_kept(code: str) -> bench_challenge.PythonRun:
