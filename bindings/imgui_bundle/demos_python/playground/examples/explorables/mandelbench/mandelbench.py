@@ -4137,6 +4137,8 @@ class YourTurn:
     multipliers_copied: str = ""  # the last line "Copy the multipliers" copied
     multipliers_copied_at: float = -1e9  # when
     multipliers_copied_on: str = ""  # on which track
+    post_copied: str = ""  # the post's text, as "Copy the post" copied it last
+    post_copied_at: float = -1e9  # when
     card_since: float = 0.0
     confirm: Callable[[], None] | None = None  # the confirm card: what its button does
     confirm_text: str = ""
@@ -5952,23 +5954,38 @@ def post_card(track: Track, wide: bool) -> None:
     imgui.push_text_wrap_pos(0.0)
     imgui.text_wrapped(OWN_WORDS)
     imgui.pop_text_wrap_pos()
+    # Two buttons: a browser refuses a copy made once the discussion's tab has opened (Firefox: the click's activation
+    # is spent; Chrome: the page lost the focus). The copy, then the tab, each from its own click
+    copied = imgui.get_time() - YOUR_TURN.post_copied_at < NOTE_SECONDS and YOUR_TURN.post_copied == text
     imgui.begin_disabled(not can_post)
-    clicked = accent_button(f"Copy and open the discussion  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}",
-                            ImVec2(0, thumb_height()))
-    opened_by_page = can_post and imgui_touch.set_item_opens_url(url)
+    with imgui_kit.flow("post buttons"):
+        imgui_kit.flow_next()
+        copy_label = f"{icons_fontawesome_6.ICON_FA_CHECK}  Copied" if copied else \
+            f"{icons_fontawesome_6.ICON_FA_COPY}  Copy the post"
+        copy_first = not fits and YOUR_TURN.post_copied != text  # the next step, in the accent
+        if (accent_button if copy_first else imgui.button)(f"{copy_label}###copy the post", ImVec2(0, thumb_height())):
+            imgui.set_clipboard_text(text)
+            YOUR_TURN.post_copied, YOUR_TURN.post_copied_at = text, imgui.get_time()
+        imgui_kit.flow_next()
+        open_label = f"Open the discussion  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}"
+        clicked = (imgui.button if copy_first else accent_button)(f"{open_label}###open the discussion",
+                                                                  ImVec2(0, thumb_height()))
+        opened_by_page = can_post and imgui_touch.set_item_opens_url(url)
+        imgui_kit.flow_next()
+        cancelled = imgui.button("Cancel", ImVec2(0, thumb_height()))
     imgui.end_disabled()
     if clicked:
-        imgui.set_clipboard_text(text)
         if not opened_by_page:
             webbrowser.open(url)
         close_your_turn_card()
-    imgui.same_line()
-    if imgui.button("Cancel", ImVec2(0, thumb_height())):
+    if cancelled:
         close_your_turn_card()
     push_font_at(None, em_size(0.85))
-    note = "It opens GitHub, your text in a new discussion" if fits else \
-        "It opens GitHub: paste your text there"
-    dimmed_text(f"{note} (and in your clipboard). Nothing is sent by this page.")
+    note = "GitHub opens with your title and your text." if fits else \
+        "Copy first, then open: GitHub opens with your title, and you paste the text."
+    imgui.push_text_wrap_pos(0.0)
+    dimmed_text(f"{note} Nothing is sent by this page.")
+    imgui.pop_text_wrap_pos()
     imgui.pop_font()
     YOUR_TURN.footer_heights["post"] = imgui.get_cursor_pos_y() - footer_top
 
