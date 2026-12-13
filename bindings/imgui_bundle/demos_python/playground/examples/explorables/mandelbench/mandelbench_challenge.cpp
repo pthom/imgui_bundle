@@ -13,7 +13,7 @@
 // "Your turn", the C++ track, then "Download as a C++ file" puts your code there.
 //
 // Compile and run it, in one line:
-//   clang:  clang++ -O3 -std=c++17 mandelbench_challenge.cpp -o challenge && ./challenge
+//   clang:  clang++ -O3 -std=c++17 -pthread mandelbench_challenge.cpp -o challenge && ./challenge
 //   gcc:    g++ -O3 -std=c++17 -pthread mandelbench_challenge.cpp -o challenge && ./challenge
 //   MSVC:   cl /O2 /EHsc /std:c++17 mandelbench_challenge.cpp && mandelbench_challenge.exe
 //           (in a "Developer Command Prompt for VS", which sets up cl)

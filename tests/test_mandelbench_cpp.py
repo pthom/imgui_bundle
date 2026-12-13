@@ -133,8 +133,9 @@ def test_cpp_file_is_the_page() -> None:
 
 def test_cpp_file_compiles_and_passes(tmp_path: Path) -> None:
     program = tmp_path / "challenge"
-    subprocess.run(["c++", "-O3", "-std=c++17", "-Wall", "-Werror", str(PAGE / "mandelbench_challenge.cpp"), "-o",
-                    str(program)], check=True)
+    # -pthread: std::thread needs it to link with a glibc before 2.34 (manylinux_2_28)
+    subprocess.run(["c++", "-O3", "-std=c++17", "-pthread", "-Wall", "-Werror", str(PAGE / "mandelbench_challenge.cpp"),
+                    "-o", str(program)], check=True)
     output = subprocess.run([str(program)], capture_output=True, text=True, check=True).stdout
     assert output.count("0.00% of pixels differ: same picture") == len(bench_challenge.CHECK_VIEWS)
     assert "Official C++ tuned" in output and "NOT the same picture" not in output
