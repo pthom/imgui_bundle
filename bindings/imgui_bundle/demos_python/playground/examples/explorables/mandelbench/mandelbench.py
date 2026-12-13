@@ -4114,6 +4114,7 @@ class Track:
     official_counts: Callable[[bench_challenge.View], bench_challenge.Reading] | None = None
     works: dict[str, int] = field(default_factory=dict)  # per picture: its iterations at max_iter, its speeds' numerator
     one_thread: bool = False  # the C++ track: on 1 thread, else on all the cores
+    checkpoints: list[bench_challenge.Checkpoint] = field(default_factory=list)  # the newest first
     # The C++ track's official rows, as its last timed run found them, per picture and mode (one_thread): the official
     # C++'s and the tuned one's best, in seconds
     cpp_timings: dict[tuple[str, bool], tuple[float, float]] = field(default_factory=dict)
@@ -4132,7 +4133,8 @@ class YourTurn:
     """The place's state: its two tracks, the one shown, and the card over it (None: none)"""
     tracks: list[Track] = field(default_factory=list)
     shown: int = 0  # in tracks
-    card: str | None = None  # "intro", "post", "differences", "confirm"
+    card: str | None = None  # "intro", "post", "differences", "confirm", "checkpoints"
+    checkpoint_picked: int | None = None  # the checkpoints card: the one shown with its diff (in track.checkpoints)
     card_since: float = 0.0
     confirm: Callable[[], None] | None = None  # the confirm card: what its button does
     confirm_text: str = ""
@@ -4202,6 +4204,7 @@ def start_your_turn() -> None:
             track.race_picture = saved_picture
         for picture in bench_challenge.PICTURES:
             track.bests[picture] = bench_challenge.load_bests(track.name, picture)
+        track.checkpoints = bench_challenge.load_checkpoints(track.name)
     if bench_runs.load_pref(INTRO_SEEN_PREF) != "1":
         open_your_turn_card("intro")
 
@@ -4473,6 +4476,7 @@ def finish_run(track: Track) -> None:
     if outcome.verified and score and (best is None or score > best.score):
         bests[against] = bench_challenge.Best(score, against, bench_challenge.now_text(), track.ran_code)
         bench_challenge.save_bests(track.name, track.ran_picture, bests)
+    keep_checkpoint(track, track.ran_code, *run_result(track))
 
 
 def show_run_failure(track: Track) -> None:
@@ -5370,6 +5374,9 @@ def editor_bar(track: Track, wide: bool) -> None:
         if track.name == bench_challenge.GLSL_TRACK:
             experimental_tag()
         imgui.end_group()
+        imgui_kit.flow_next()
+        count = len(track.checkpoints)
+        checkpoints_button(track, f"Checkpoints ({count})" if wide else str(count), height)
         if is_touch_screen():
             imgui_kit.flow_next()
             copy_button(track, height)
@@ -5739,11 +5746,18 @@ def full_screen_editor(height: float) -> None:
     title_x = imgui.get_item_rect_max().x + style.item_spacing.x
     run_x = run_x_max - width
     copy_x = run_x - style.item_spacing.x - bar_height if is_touch_screen() else run_x  # Copy, left of Run
+    checkpoints_label = str(len(track.checkpoints))
+    checkpoints_width = (imgui.calc_text_size(f"{icons_fontawesome_6.ICON_FA_CLOCK_ROTATE_LEFT}  {checkpoints_label}").x
+                         + 2 * style.frame_padding.x)
+    checkpoints_x = copy_x - style.item_spacing.x - checkpoints_width  # the checkpoints, left of Copy
     title = f"{TRACK_LANGUAGES[track.name]} · {PICTURE_NAMES[track.race_picture]}"
     imgui.set_cursor_screen_pos(ImVec2(title_x, bar_top + (bar_height - imgui.get_text_line_height()) / 2))
-    imgui.push_clip_rect(ImVec2(title_x, bar_top), ImVec2(copy_x - style.item_spacing.x, bar_top + bar_height), True)
+    imgui.push_clip_rect(ImVec2(title_x, bar_top), ImVec2(checkpoints_x - style.item_spacing.x, bar_top + bar_height),
+                         True)
     imgui.text(title)
     imgui.pop_clip_rect()
+    imgui.set_cursor_screen_pos(ImVec2(checkpoints_x, bar_top))
+    checkpoints_button(track, checkpoints_label, bar_height)
     if copy_x < run_x:
         imgui.set_cursor_screen_pos(ImVec2(copy_x, bar_top))
         copy_button(track, bar_height)
@@ -5921,6 +5935,185 @@ def differences_card(track: Track) -> None:
     immvision.image("##differences", track.picture, params)
 
 
+# ---- Checkpoints: each Run keeps its code and its result; the card lists them, shows a diff, and restores one
+def run_result(track: Track) -> tuple[str, str]:
+    """A finished run's result, for its checkpoint: its text and its kind ("1.8x", "line 29: expected ';'")"""
+    run = track.run
+    assert run is not None
+    failure, failed = run.outcome.failure, run.outcome.failed_check
+    on = "" if track.ran_picture == bench_challenge.WHOLE_SET else f" on {PICTURE_NAMES[track.ran_picture]}"
+    mode = ", 1 thread" if track.name == bench_challenge.CPP_TRACK and track.ran_one_thread else ""
+    if failure is not None:
+        if failure.kind != bench_challenge.ERROR:
+            return lowercase_first(failure.title) + on, bench_challenge.STOPPED_RESULT
+        text = failure.text if failure.text.startswith("Line") else \
+            f"line {failure.line}: {failure.text}" if failure.line else failure.title
+        return lowercase_first(text), bench_challenge.FAILED_RESULT
+    if failed is not None:
+        picture = PICTURE_NAMES[track.ran_picture]
+        return (f"{picture}: not the same ({bench_challenge.share_text(failed.share)})",
+                bench_challenge.FAILED_RESULT)
+    score = track_score(track)
+    if score is None:
+        return "not timed", bench_challenge.NOT_RUN
+    return f"{bench_challenge.score_text(score)}{on}{mode}", bench_challenge.OK_RESULT
+
+
+def lowercase_first(text: str) -> str:
+    return text[:1].lower() + text[1:]
+
+
+def keep_checkpoint(track: Track, code: str, result: str, kind: str) -> None:
+    """A checkpoint, first in the list: the same code is kept once. The bests are never dropped"""
+    best_codes = {best.code for bests in track.bests.values() for best in bests.values()}
+    new = bench_challenge.Checkpoint(code, time.time(), result, kind)
+    track.checkpoints = bench_challenge.add_checkpoint(track.checkpoints, new, best_codes)
+    bench_challenge.save_checkpoints(track.name, track.checkpoints)
+
+
+def is_best(track: Track, checkpoint: bench_challenge.Checkpoint) -> bool:
+    return any(best.code.rstrip() == checkpoint.code.rstrip() for bests in track.bests.values()
+               for best in bests.values())
+
+
+def checkpoints_button(track: Track, label: str, height: float) -> None:
+    """ "⟲ Checkpoints (6)", in the editor's bar and in the full screen's: opens the list"""
+    icon = icons_fontawesome_6.ICON_FA_CLOCK_ROTATE_LEFT
+    if imgui.button(f"{icon}  {label}###checkpoints", ImVec2(0, height)):
+        YOUR_TURN.checkpoint_picked = None
+        open_your_turn_card("checkpoints")
+    imgui.set_item_tooltip("Each Run keeps its code and its result: go back to one")
+
+
+CHECKPOINT_MARKS = {bench_challenge.OK_RESULT: PASSED_MARK, bench_challenge.FAILED_RESULT: FAILED_MARK,
+                    bench_challenge.STOPPED_RESULT: STOP_MARK, bench_challenge.NOT_RUN: "·"}
+
+
+def checkpoints_card(track: Track) -> None:
+    """The track's checkpoints, the newest first: their time, their result, the lines changed from the one before. A
+    tap shows the diff against the code now, with Restore (the code now becomes a checkpoint first) and ★ Keep it (a
+    starred one can get a name)"""
+    checkpoints = track.checkpoints
+    push_font_at(None, em_size(0.85))
+    dimmed_text(f"A run, a checkpoint · {len(checkpoints)} of {bench_challenge.CHECKPOINTS_MAX}")
+    imgui.pop_font()
+    picked = YOUR_TURN.checkpoint_picked
+    if picked is not None and picked >= len(checkpoints):
+        picked = YOUR_TURN.checkpoint_picked = None
+    footer = YOUR_TURN.footer_heights.get("checkpoints", 0.0) if picked is not None else 0.0
+
+    def content() -> None:
+        if not checkpoints:
+            imgui.text_wrapped("No checkpoint yet: each Run keeps the code it ran, with its result.")
+        for k, checkpoint in enumerate(checkpoints):
+            checkpoint_row(track, k, checkpoint)
+        if picked is not None:
+            imgui.spacing()
+            checkpoint_diff(track, checkpoints[picked])
+    card_body(imgui.get_content_region_avail().y - footer, content)
+    if picked is None:
+        return
+    footer_top = imgui.get_cursor_pos_y()
+    imgui.separator()
+    checkpoint_actions(track, checkpoints[picked])
+    YOUR_TURN.footer_heights["checkpoints"] = imgui.get_cursor_pos_y() - footer_top
+
+
+def checkpoint_row(track: Track, k: int, checkpoint: bench_challenge.Checkpoint) -> None:
+    """A checkpoint in the list: a tap picks it"""
+    height = imgui.get_frame_height() * 1.2
+    top_left, width = imgui.get_cursor_screen_pos(), imgui.get_content_region_avail().x
+    if imgui.selectable(f"##checkpoint {k}", YOUR_TURN.checkpoint_picked == k, 0, ImVec2(width, height))[0]:
+        YOUR_TURN.checkpoint_picked = None if YOUR_TURN.checkpoint_picked == k else k
+    draw, pad = imgui.get_window_draw_list(), imgui.get_style().frame_padding.x
+    y = top_left.y + (height - imgui.get_font_size()) / 2
+    faint, ink = imgui.get_color_u32(imgui.Col_.text_disabled), imgui.get_color_u32(imgui.Col_.text)
+    x = top_left.x + pad
+    when = checkpoint.when_text()
+    draw.add_text(ImVec2(x, y), faint, when)
+    x += max(imgui.calc_text_size(when).x, imgui.calc_text_size("00:00").x) + 2 * pad
+    color_name = checkpoint.kind if checkpoint.kind in VERDICT_COLORS else None
+    mark = CHECKPOINT_MARKS.get(checkpoint.kind, "·")
+    draw.add_text(ImVec2(x, y), imgui.get_color_u32(hex_color(VERDICT_COLORS[color_name])) if color_name else faint,
+                  mark)
+    x += imgui.calc_text_size(mark).x + pad
+    later = checkpoints_before(track, k)
+    added, removed = bench_challenge.changed_lines(later.code, checkpoint.code) if later else (0, 0)
+    changes = " ".join(text for text in (f"+{added}" if added else "", f"\u2212{removed}" if removed else "") if text)
+    right = top_left.x + width - pad - imgui.calc_text_size(changes).x
+    star = f"{icons_fontawesome_6.ICON_FA_STAR} {checkpoint.name}".rstrip() if checkpoint.starred else ""
+    tag = " ".join(text for text in (star, "best" if is_best(track, checkpoint) else "") if text)
+    # The result first: the tag takes what is left
+    result = fitting(checkpoint.result if checkpoint.kind != bench_challenge.NOT_RUN else "not run", right - x - pad)
+    draw.add_text(ImVec2(x, y), ink if checkpoint.kind != bench_challenge.NOT_RUN else faint, result)
+    x += imgui.calc_text_size(result).x + pad
+    if tag:
+        draw.add_text(ImVec2(x, y), imgui.get_color_u32(hex_color(GOLD_TEXT)), fitting(tag, right - x - pad))
+    draw.add_text(ImVec2(right, y), faint, changes)
+
+
+def checkpoints_before(track: Track, k: int) -> bench_challenge.Checkpoint | None:
+    """The checkpoint saved before this one (older): its changes are counted from it"""
+    return track.checkpoints[k + 1] if k + 1 < len(track.checkpoints) else None
+
+
+def checkpoint_diff(track: Track, checkpoint: bench_challenge.Checkpoint) -> None:
+    """The differences from a checkpoint to the code now, in the code's font: removed lines in red, added in green"""
+    lines = bench_challenge.diff_lines(checkpoint.code, track.code())
+    code_font = rich_md.get_code_font()
+    imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
+    if not lines:
+        imgui.text_disabled(f"{checkpoint.when_text()}: the same code as now.")
+    draw = imgui.get_window_draw_list()
+    for line in lines:
+        if line.startswith("@@"):
+            imgui.text_disabled(f"{line}, {checkpoint.when_text()} \u2192 now")
+            continue
+        color = {"-": VERDICT_COLORS["bad"], "+": VERDICT_COLORS["ok"]}.get(line[:1])
+        top_left = imgui.get_cursor_screen_pos()
+        if color is not None:
+            tint = hex_color(color)
+            draw.add_rect_filled(top_left, top_left + ImVec2(imgui.get_content_region_avail().x,
+                                                             imgui.get_text_line_height()),
+                                 imgui.get_color_u32(ImVec4(tint.x, tint.y, tint.z, 0.18)))
+        imgui.text_unformatted(line)
+    imgui.pop_font()
+
+
+def checkpoint_actions(track: Track, checkpoint: bench_challenge.Checkpoint) -> None:
+    """Restore, ★ Keep it, and a starred one's name"""
+    when = checkpoint.when_text()
+    running = track.run is not None and not track.run.outcome.done
+    imgui.begin_disabled(running)
+    if accent_button(f"Restore {when}", ImVec2(0, thumb_height())):
+        restore_checkpoint(track, checkpoint)
+    imgui.end_disabled()
+    imgui.same_line()
+    star = icons_fontawesome_6.ICON_FA_STAR
+    if imgui.button(f"{star}  {'Kept' if checkpoint.starred else 'Keep it'}", ImVec2(0, thumb_height())):
+        checkpoint.starred = not checkpoint.starred
+        bench_challenge.save_checkpoints(track.name, track.checkpoints)
+    imgui.set_item_tooltip("A kept checkpoint stays: the oldest others go after 50")
+    if checkpoint.starred:
+        imgui.set_next_item_width(imgui.get_content_region_avail().x)
+        changed, name = imgui.input_text_with_hint("##checkpoint name", "Name it (optional)", checkpoint.name)
+        if changed:
+            checkpoint.name = name[:60]
+            bench_challenge.save_checkpoints(track.name, track.checkpoints)
+    push_font_at(None, em_size(0.85))
+    dimmed_text("Your code now is kept as a checkpoint first.")
+    imgui.pop_font()
+
+
+def restore_checkpoint(track: Track, checkpoint: bench_challenge.Checkpoint) -> None:
+    """The code now becomes a checkpoint (the restore can be undone), then the checkpoint's code is the editor's"""
+    if track.code().rstrip() != checkpoint.code.rstrip():
+        keep_checkpoint(track, track.code(), "", bench_challenge.NOT_RUN)
+    replace_code(track, checkpoint.code)
+    YOUR_TURN.note, YOUR_TURN.note_since = f"Restored {checkpoint.when_text()}.", imgui.get_time()
+    close_your_turn_card()
+
+
 def confirm_card() -> None:
     imgui.text_wrapped(YOUR_TURN.confirm_text)
     imgui.spacing()
@@ -5961,14 +6154,14 @@ def your_turn_card(wide: bool) -> None:
     if area_button("the card's veil", *place_box, under_other_items=True):
         close_your_turn_card()
     place = place_box[1] - place_box[0]
-    is_sheet = not wide and card == "intro"
+    is_sheet = not wide and card in ("intro", "checkpoints")
     if is_sheet:
         top_left = place_box[0] + ImVec2(*SHEET_MARGIN_PX)
         size = place - ImVec2(2 * SHEET_MARGIN_PX[0], 2 * SHEET_MARGIN_PX[1])
     else:
-        width = min(em_size(INTRO_EM if card in ("intro", "differences", "post") else NOTE_EM),
-                    place.x - 2 * em_size(NOTE_MARGIN_EM))
-        height = place.y * 0.82 if card in ("intro", "differences", "post") else em_size(9)
+        large = card in ("intro", "differences", "post", "checkpoints")
+        width = min(em_size(INTRO_EM if large else NOTE_EM), place.x - 2 * em_size(NOTE_MARGIN_EM))
+        height = place.y * 0.82 if large else em_size(9)
         size = ImVec2(width, min(height, place.y - 2 * em_size(NOTE_MARGIN_EM)))
         top_left = place_box[0] + (place - size) * 0.5
     imgui.set_cursor_screen_pos(top_left)
@@ -5980,7 +6173,7 @@ def your_turn_card(wide: bool) -> None:
     imgui.begin_child("card", size, imgui.ChildFlags_.borders | imgui.ChildFlags_.always_use_window_padding,
                       imgui.WindowFlags_.no_scrollbar | imgui.WindowFlags_.no_scroll_with_mouse)
     titles = {"intro": YOUR_TURN_TITLE, "post": "Post my result", "differences": "The differences, in red",
-              "confirm": "Replace your code?"}
+              "confirm": "Replace your code?", "checkpoints": f"Checkpoints · {TRACK_LANGUAGES[track.name]}"}
     card_header(titles[card])
     if card == "intro":
         footer = YOUR_TURN.footer_heights.get("intro", thumb_height() + 2 * imgui.get_style().item_spacing.y)
@@ -6000,6 +6193,8 @@ def your_turn_card(wide: bool) -> None:
         post_card(track, wide)
     elif card == "differences":
         differences_card(track)
+    elif card == "checkpoints":
+        checkpoints_card(track)
     else:
         confirm_card()
     imgui.end_child()
@@ -6114,6 +6309,7 @@ def gui() -> None:
         close_full_screen()  # a wide window: the editor has its column
     if YOUR_TURN.full_screen:  # on a phone: the editor covers the place and the bar of places, which keep their scroll
         full_screen_editor(imgui.get_content_region_avail().y)
+        your_turn_card(wide=False)  # the checkpoints, opened from its bar
     else:
         with area(f"place {NAV.place}", ImVec2(0, height)):
             place_box = (imgui.get_window_pos(), imgui.get_window_pos() + imgui.get_window_size())

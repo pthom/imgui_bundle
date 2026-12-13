@@ -220,3 +220,23 @@ def test_a_slow_stop_names_the_prints() -> None:
     slow = PLAIN_CODE.replace("n += 1", "n += 1\n                print(n)\n                sum(range(3000))")
     failure = run_kept(slow).outcome.failure
     assert failure is not None and failure.kind == bench_challenge.TOO_SLOW and "printing is slow" in failure.text
+
+
+def test_checkpoints_keep_one_per_code_the_starred_and_the_bests() -> None:
+    checkpoints: list[bench_challenge.Checkpoint] = []
+    for k in range(bench_challenge.CHECKPOINTS_MAX + 5):
+        new = bench_challenge.Checkpoint(f"code {k}", 1000.0 + k, f"{k}x", bench_challenge.OK_RESULT, starred=k == 3)
+        checkpoints = bench_challenge.add_checkpoint(checkpoints, new, kept_codes={"code 4"})
+    codes = [one.code for one in checkpoints]
+    assert len(checkpoints) == bench_challenge.CHECKPOINTS_MAX
+    assert codes[0] == f"code {bench_challenge.CHECKPOINTS_MAX + 4}" and "code 3" in codes and "code 4" in codes
+    assert "code 0" not in codes
+    again = bench_challenge.Checkpoint("code 3", 5000.0, "", bench_challenge.NOT_RUN)  # a restore's "not run"
+    checkpoints = bench_challenge.add_checkpoint(checkpoints, again, kept_codes=set())
+    assert checkpoints[0].code == "code 3" and checkpoints[0].result == "3x" and checkpoints[0].starred
+    assert [one.code for one in checkpoints].count("code 3") == 1
+
+
+def test_checkpoint_diffs() -> None:
+    assert bench_challenge.changed_lines("a\nb\nc", "a\nx\nc\nd") == (2, 1)
+    assert bench_challenge.diff_lines("a\nb\nc", "a\nx\nc") == ["@@ line 1", " a", "-b", "+x", " c"]

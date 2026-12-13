@@ -10,6 +10,7 @@ No GUI here: mandelbench.py shows the runs, and calls advance() at each frame. A
 visitor's work (the code, the best result), the post's text, and the two scripts filled with the visitor's code.
 """
 import contextlib
+import difflib
 import inspect
 import json
 import re
@@ -627,6 +628,90 @@ def load_bests(track: str, picture: str) -> dict[str, Best]:
 
 def save_bests(track: str, picture: str, bests: dict[str, Best]) -> None:
     save_pref(best_key(track, picture), json.dumps({against: best.__dict__ for against, best in bests.items()}))
+
+
+# ======================================================================================================================
+#    Checkpoints: the code of each Run, with its result, to go back to. Per track, in the page's storage
+# ======================================================================================================================
+CHECKPOINTS_MAX = 50  # per track: the oldest go first, but the starred ones and the bests
+# A checkpoint's result, by its kind: a mark and its color's name in the page (VERDICT_COLORS)
+OK_RESULT, FAILED_RESULT, STOPPED_RESULT, NOT_RUN = "ok", "bad", "warn", "none"
+
+
+@dataclass
+class Checkpoint:
+    """The code of a Run (or of a restore: the code before it), and what the Run found"""
+    code: str
+    when: float  # seconds since 1970, at the Run's end
+    result: str  # "1.8x · 2.3x", "mini-brot: not the same (61%)", "line 29: expected ';'"
+    kind: str = NOT_RUN  # OK_RESULT, FAILED_RESULT, STOPPED_RESULT or NOT_RUN
+    starred: bool = False  # kept whatever comes
+    name: str = ""  # given by the visitor, to a starred one: optional
+
+    def when_text(self, now: float | None = None) -> str:
+        """ "07:12" today, else "Sat 12, 07:12" """
+        moment, today = time.localtime(self.when), time.localtime(now if now is not None else time.time())
+        same_day = moment.tm_yday == today.tm_yday and moment.tm_year == today.tm_year
+        return time.strftime("%H:%M" if same_day else "%a %d, %H:%M", moment)
+
+
+def checkpoints_key(track: str) -> str:
+    return f"your_turn_checkpoints_{track}"
+
+
+def load_checkpoints(track: str) -> list[Checkpoint]:
+    """A track's checkpoints, the newest first"""
+    text = load_pref(checkpoints_key(track))
+    try:
+        return [Checkpoint(**one) for one in json.loads(text)] if text else []
+    except (ValueError, TypeError):
+        return []
+
+
+def save_checkpoints(track: str, checkpoints: list[Checkpoint]) -> None:
+    save_pref(checkpoints_key(track), json.dumps([one.__dict__ for one in checkpoints]))  # one line, for an ini file
+
+
+def add_checkpoint(checkpoints: list[Checkpoint], new: Checkpoint, kept_codes: set[str]) -> list[Checkpoint]:
+    """The list with a new checkpoint first. The same code is kept once: its result, its time and its star go to the
+    new one (a restore's "not run" never hides a result). Beyond CHECKPOINTS_MAX, the oldest go, but the starred ones
+    and those whose code is in kept_codes (the bests)"""
+    same = next((one for one in checkpoints if one.code.rstrip() == new.code.rstrip()), None)
+    if same is not None:
+        new.starred, new.name = new.starred or same.starred, new.name or same.name
+        if new.kind == NOT_RUN:
+            new.result, new.kind = same.result, same.kind
+    result = [new, *(one for one in checkpoints if one is not same)]
+    while len(result) > CHECKPOINTS_MAX:
+        droppable = [k for k, one in enumerate(result) if not one.starred and one.code not in kept_codes]
+        if not droppable:
+            break
+        result.pop(droppable[-1])  # the oldest
+    return result
+
+
+def changed_lines(older: str, newer: str) -> tuple[int, int]:
+    """The lines added and removed from one code to the next"""
+    added = removed = 0
+    for line in difflib.unified_diff(older.splitlines(), newer.splitlines(), lineterm="", n=0):
+        if line.startswith("+") and not line.startswith("+++"):
+            added += 1
+        elif line.startswith("-") and not line.startswith("---"):
+            removed += 1
+    return added, removed
+
+
+def diff_lines(older: str, newer: str, context: int = 2) -> list[str]:
+    """The differences from a checkpoint to the code now: "@@ line 22" heads, and lines starting with " ", "-", "+"""
+    lines = []
+    for line in difflib.unified_diff(older.splitlines(), newer.splitlines(), lineterm="", n=context):
+        if line.startswith(("---", "+++")):
+            continue
+        if line.startswith("@@"):
+            found = re.match(r"@@ -(\d+)", line)
+            line = f"@@ line {found.group(1) if found else '?'}"
+        lines.append(line)
+    return lines
 
 
 def now_text() -> str:
