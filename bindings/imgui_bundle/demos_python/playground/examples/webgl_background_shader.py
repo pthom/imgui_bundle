@@ -169,7 +169,7 @@ else:
         def glGetProgramInfoLog(self, program):
             return self._gl.getProgramInfoLog(program) or ""
 
-    GL = _GLCompat()
+    GL = _GLCompat()  # type: ignore[assignment]  # the adapter stands in for PyOpenGL's module
 
 
 # Per-platform shader header. Body of the shader source is identical:

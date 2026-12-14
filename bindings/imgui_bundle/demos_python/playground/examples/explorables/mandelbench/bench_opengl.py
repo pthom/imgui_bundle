@@ -62,7 +62,8 @@ class GpuPicture:
         OpenGL's own number), and its framebuffer"""
         texture, framebuffer = self.new_target(self.width, self.height)
         with self.into(framebuffer, self.width, self.height):
-            GL.glClearColor(*(channel / 255 for channel in self.not_yet), 1.0)
+            red, green, blue = (channel / 255 for channel in self.not_yet)
+            GL.glClearColor(red, green, blue, 1.0)
             GL.glClear(GL.GL_COLOR_BUFFER_BIT)
         return texture, framebuffer
 

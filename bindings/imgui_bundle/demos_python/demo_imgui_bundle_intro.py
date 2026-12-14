@@ -527,7 +527,7 @@ if HAS_GL:
             def glVertexAttribPointer(self, index, size, type_, normalized, stride, offset):
                 self._gl.vertexAttribPointer(index, size, type_, bool(normalized), stride, offset)
 
-        GL = _GLCompat()
+        GL = _GLCompat()  # type: ignore[assignment]  # the adapter stands in for PyOpenGL's module
         _GLSL_HEADER = "#version 300 es\nprecision highp float;\n"
     else:
         _GLSL_HEADER = "#version 330 core\n"
