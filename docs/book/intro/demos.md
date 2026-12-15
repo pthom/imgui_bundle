@@ -1281,10 +1281,10 @@ The Sun King plays when the page opens: zoom and drag to explore on your own, or
 
 ::::{card}
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbench.jpg
-:alt: How fast can Python and your computer be? An impromptu benchmark
+:alt: How fast can Python and your computer be?
 :::
 
-### How fast can Python and your computer be? An impromptu benchmark
+### How fast can Python and your computer be?
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on all the cores, on the GPU and, in a browser, in JavaScript.
 

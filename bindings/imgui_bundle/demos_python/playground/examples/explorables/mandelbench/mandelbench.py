@@ -1,4 +1,4 @@
-"""How fast can Python and your computer be? An impromptu benchmark
+"""How fast can Python and your computer be?
 
 A picture of the Mandelbrot set, computed again and again: in plain Python, with NumPy, in C++ on one thread and on
 all the cores, on the GPU and, in a browser, in JavaScript. Each strategy's track shows its speed, and how many
@@ -1306,7 +1306,7 @@ def own_run() -> dict[str, Any] | None:
 # ======================================================================================================================
 TITLE_LINES = ["How fast can Python", "and your computer be?"]  # the title, as a narrow window shows it
 TITLE = " ".join(TITLE_LINES)
-SUBTITLE = "An impromptu benchmark"
+SUBTITLE = "Climb the ladder from plain Python to the GPU, then try to make it even faster."
 ROUGHLY = "\u2248"  # before a figure that compares with a speed of Python not final yet. A "~" reads as a minus when small
 THIN_SPACE = "\u2009"  # between the thousands of a count
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbench"
@@ -3838,7 +3838,7 @@ def about_title(title: str, wide: bool) -> None:
     imgui.text_wrapped(title)
     imgui.pop_font()
     push_font_at(None, em_size(1.0 if wide else 0.93))
-    dimmed_text(f"{SUBTITLE}, in your browser" if IN_BROWSER else SUBTITLE)
+    dimmed_text(SUBTITLE)
     imgui.pop_font()
     rule_top_left = imgui.get_cursor_screen_pos() + ImVec2(0, em_size(0.4))
     rule_size = ImVec2(em_size(ABOUT_RULE_EM[0]), em_size(ABOUT_RULE_EM[1]))

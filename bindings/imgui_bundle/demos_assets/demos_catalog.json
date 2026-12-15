@@ -1192,7 +1192,7 @@
           "variants": []
         },
         {
-          "label": "How fast can Python and your computer be? An impromptu benchmark",
+          "label": "How fast can Python and your computer be?",
           "filename": "explorables/mandelbench/mandelbench.py",
           "stem": "mandelbench",
           "where": "both",

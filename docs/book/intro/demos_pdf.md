@@ -1067,10 +1067,10 @@ beside its code.
 
 [Run it in the playground](https://imgui-bundle.pages.dev/playground/?demo=explorables/mandeltour/mandeltour.py) · [Python code](https://github.com/pthom/imgui_bundle/blob/main/bindings/imgui_bundle/demos_python/playground/examples/explorables/mandeltour/mandeltour.py)
 
-### How fast can Python and your computer be? An impromptu benchmark
+### How fast can Python and your computer be?
 
 :::{image} ../../clone_website_resources/imgui-bundle.pages.dev/resources/playground/mandelbench.jpg
-:alt: How fast can Python and your computer be? An impromptu benchmark
+:alt: How fast can Python and your computer be?
 :width: 400px
 :::
 

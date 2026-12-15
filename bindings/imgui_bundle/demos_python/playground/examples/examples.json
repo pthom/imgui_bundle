@@ -140,7 +140,7 @@
             ]
         },
         {
-            "label": "How fast can Python and your computer be? An impromptu benchmark",
+            "label": "How fast can Python and your computer be?",
             "filename": "explorables/mandelbench/mandelbench.py",
             "own_theme": true,
             "category": "Interactive science",
