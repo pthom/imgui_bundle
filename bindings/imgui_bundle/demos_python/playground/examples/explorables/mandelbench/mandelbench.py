@@ -5934,27 +5934,44 @@ def post_card_content(track: Track) -> tuple[str, str]:
     """The post's text and its title: "Whole set: 31.8x, Mini-brot: 5.02x - [Your idea in a few words]" """
     whole, mini = (track_score(track, picture) or 1.0 for picture in bench_challenge.PICTURES)
     title_text = bench_challenge.post_title(whole, mini)
-    check = check_sentence(track).rstrip(".")
-    text = bench_challenge.post_text(track.name, START_NAMES[STRATEGIES[track.ran_from].section],
-                                     multipliers_line(track), target_line(track), check, track.ran_code)
+    check = check_sentence(track)
+    text = bench_challenge.post_text(track.name, post_rows(track), check[:1].lower() + check[1:],
+                                     post_environment(track), track.ran_code)
     return text, title_text
 
 
-def target_line(track: Track) -> str:
-    """The last Run's figures against the track's target, in one line: "Against C++ tuned, 13 threads (the target):
-    0.35x on the whole set, 0.31x on the mini-brot". Only C++ has a target: "" for the other tracks"""
+def post_rows(track: Track) -> list[bench_challenge.PostRow]:
+    """The post's Result rows: against the starting version, then the target (C++ tuned: only C++ has one)"""
+    scores = [track_score(track, picture) or 1.0 for picture in bench_challenge.PICTURES]
     if track.name != bench_challenge.CPP_TRACK:
-        return ""
-    figures = []
+        return [bench_challenge.PostRow(f"Against {against_name(track, ran=True)} (start)", scores)]
+    threads = cpp_threads(track)
+    tuned_scores = []
     for picture in bench_challenge.PICTURES:
         run = last_runs(track).get(picture)
         tuned = cpp_official_times(track, run, picture)[1]
         yours = run.outcome.best if run is not None else None
-        if tuned and yours:
-            figures.append(f"{bench_challenge.score_text(tuned / yours)} on {PICTURE_NAMES[picture]}")
-    threads = cpp_threads(track)
-    mode = f"{threads} thread{'s' if threads > 1 else ''}"
-    return f"Against C++ tuned, {mode} (the target): {', '.join(figures)}" if figures else ""
+        tuned_scores.append(tuned / yours if tuned and yours else 1.0)
+    return [bench_challenge.PostRow(f"Against C++, {threads} thread{'s' if threads > 1 else ''} (start)", scores),
+            bench_challenge.PostRow("Against C++ tuned (the target)", tuned_scores)]
+
+
+def post_environment(track: Track) -> dict[str, str]:
+    """The post's Environment table, its headers and their values. The computer is the visitor's to write: a browser
+    does not tell it. Threads on the C++ track only, the GPU on the shader track only"""
+    own_run()  # the machine, as the shared runs tell it
+    in_browser = MACHINE.get("runs_in") == "browser"
+    environment = {"Runs in": "browser" if in_browser else "desktop app"}
+    if in_browser:
+        environment["Browser"] = MACHINE.get("browser", "")
+    else:
+        environment["Python"] = MACHINE.get("python", "")
+    environment["Computer"] = "<!-- yours -->"
+    if track.name == bench_challenge.CPP_TRACK:
+        environment["Threads"] = str(cpp_threads(track))
+    if track.name == bench_challenge.GLSL_TRACK:
+        environment["GPU (as the browser reports it)" if in_browser else "GPU"] = MACHINE.get("gpu", "")
+    return environment
 
 
 def post_card(track: Track, wide: bool) -> None:

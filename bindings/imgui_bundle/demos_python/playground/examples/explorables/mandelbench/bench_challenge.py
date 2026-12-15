@@ -783,9 +783,6 @@ def post_url(track: str, title: str, text: str) -> tuple[str, bool]:
     return f"{NEW_DISCUSSION_URLS[track]}&title={urllib.parse.quote(title)}&body={urllib.parse.quote(asked)}", False
 
 
-PICTURE_LINES = {WHOLE_SET: "The whole set", MINI_BROT: "A mini-brot (hard, -0.1565 + 1.0355i, width 0.03)"}  # in a post
-
-
 TITLE_PLACEHOLDER = "[Your idea in a few words]"  # ends the post's title: the visitor replaces it on GitHub's form
 
 
@@ -794,24 +791,48 @@ def post_title(whole: float, mini: float) -> str:
     return f"Whole set: {score_text(whole)}, Mini-brot: {score_text(mini)} - {TITLE_PLACEHOLDER}"
 
 
-def post_text(track: str, started_from: str, multipliers: str, target: str, check: str, code: str) -> str:
-    """The result, as markdown: its performance (the line that "Copy the multipliers" copies, the figures against the
-    target if the track has one, the pictures, the check as the verdict words it), two parts for the visitor to write
-    (the use of AI, their path), then the code, folded"""
+@dataclass
+class PostRow:
+    """A row of the post's Result table: "Against C++, 13 threads (start)", and its figure on each picture"""
+    against: str
+    scores: list[float]
+
+
+def markdown_table(headers: list[str], rows: list[list[str]], right: set[int]) -> str:
+    """A table, its columns padded so that it reads as plain text too; the columns in right aligned to the right"""
+    widths = [max(len(line[k]) for line in [headers, *rows]) for k in range(len(headers))]
+
+    def line(cells: list[str]) -> str:
+        return "| " + " | ".join(cell.rjust(width) if k in right else cell.ljust(width)
+                                 for k, (cell, width) in enumerate(zip(cells, widths, strict=True))) + " |"
+    rule = "|" + "|".join("-" * (width + 1) + ":" if k in right else "-" * (width + 2)
+                          for k, width in enumerate(widths)) + "|"
+    return "\n".join([line(headers), rule, *(line(row) for row in rows)])
+
+
+def post_text(track: str, rows: list[PostRow], check: str, environment: dict[str, str], code: str) -> str:
+    """The result, as markdown: the figures against the starting version and the target (where the track has one),
+    the check as the verdict words it, the environment (a value may be an HTML comment, for the visitor), the parts
+    for the visitor to write (as HTML comments: invisible if left), then the code, folded"""
     language = LANGUAGES[track]
     code = without_ai_note(code).rstrip()
     lines = code.count("\n") + 1
-    target_line = f"- {target}\n" if target else ""
-    return (f"**{TRACK_TITLES[track]}**, from {started_from}\n\n"
-            "### Performance\n\n"
-            f"- {multipliers}\n"
-            f"{target_line}"
-            f"- Pictures: {PICTURE_LINES[WHOLE_SET]}; {PICTURE_LINES[MINI_BROT]}\n"
-            f"- Check: {check}\n\n"
-            "### Was AI used? If so, how?\n\n"
-            "(No, or which assistant, and what it did.)\n\n"
+    result = markdown_table(["", "Whole set", "Mini-brot"],
+                            [[row.against, *(score_text(score) for score in row.scores)] for row in rows], {1, 2})
+    numbers = {k for k, value in enumerate(environment.values()) if value.isdigit()}
+    machine = markdown_table(list(environment), [list(environment.values())], numbers)
+    return (f"**{TRACK_TITLES[track]}**\n\n"
+            "<!-- A short intro, if you like. -->\n\n"
+            "### Result\n\n"
+            f"{result}\n\n"
+            f"Check: {check}\n\n"
+            "### Environment\n\n"
+            f"{machine}\n\n"
             "### My path, in my own words\n\n"
-            "(The ideas I tried, the dead ends, how I worked.)\n\n"
+            "<!-- The ideas you tried, the dead ends, how you worked. -->\n\n"
+            "### AI usage\n\n"
+            "<!-- Did an AI help? If so, how, and how did you steer it? If you wrote it all yourself, say so: it "
+            "deserves a mention. -->\n\n"
             "### The code\n\n"
             f"<details><summary>My code ({lines} lines)</summary>\n\n"
             f"```{language}\n{code}\n```\n\n"
