@@ -58,14 +58,6 @@ def grid() -> tuple[float, float, float]:
 import numpy as np  # or anything else that comes with this page's Python  # noqa: E402, F811
 
 
-# A free hint for a first optimization: points inside the main cardioid never escape.
-# Not called yet: fill it in, then call it once, on all the pixels, before the loop.
-# With NumPy, x and y are arrays: return a mask, True where a pixel is inside (its
-# count stays max_iter). One call for the whole picture: it costs little.
-def is_inside_main_cardioid(x, y):
-    return np.zeros(np.shape(x), dtype=bool)  # your test here
-
-
 def my_strategy(iterations, last_abs_z, max_iter):
     """Each pixel: the iteration where it escaped (max_iter: never), and |z| then"""
     left, top, pixel_size = grid()

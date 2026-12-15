@@ -51,15 +51,6 @@ const double Z_TOLERANCE = 0.01;  // and on a pixel with the same count, |z| dif
 // ---- Your code: from here
 #include <cmath>
 
-// A free hint for a first optimization: points inside the main cardioid never escape.
-// A named function keeps the loop readable, and costs nothing once the compiler inlines it.
-// "static" tells the compiler that no other file calls it, which makes inlining easy.
-// Check it in Compiler Explorer: does the call disappear?
-[[maybe_unused]] static bool is_inside_main_cardioid(double x, double y)
-{
-    return false;  // your test here
-}
-
 // Fills the rows [row0, row1) of two images of `width` pixels per row:
 //   iterations[i]: the number of iterations before |z| > 16 (max_iter when the pixel never escapes)
 //   last_abs_z[i]: |z| at the last iteration (Python uses it to smooth the colors)

@@ -37,30 +37,16 @@ TOLERANCE = Tolerance(0.001, 1)  # as Python's: doubles
 # ======================================================================================================================
 #    The code: the starting code, and what the page adds after the visitor's
 # ======================================================================================================================
-# A free hint, not called: the visitor fills it in and calls it. [[maybe_unused]]: no warning before it is called
-CARDIOID_HINT = """// A free hint for a first optimization: points inside the main cardioid never escape.
-// A named function keeps the loop readable, and costs nothing once the compiler inlines it.
-// "static" tells the compiler that no other file calls it, which makes inlining easy.
-// Check it in Compiler Explorer: does the call disappear?
-[[maybe_unused]] static bool is_inside_main_cardioid(double x, double y)
-{
-    return false;  // your test here
-}
-
-"""
-
-
 def starting_code(kernel_source: str) -> str:
     """The official mandelbrot(), as the visitor starts from it: bench_kernel.cpp's "One pixel at a time" section, a
-    plain C++ function (the page exports it: see WRAPPER), after the free hint"""
+    plain C++ function (the page exports it: see WRAPPER)"""
     section = kernel_source.split("// ::code One pixel at a time\n", 1)[1].split("// ::endcode", 1)[0]
     section = section.replace("EXPORT void mandelbrot(", "void mandelbrot(", 1)
     lines = section.splitlines()
     signature = next(k for k, line in enumerate(lines) if line.startswith("void mandelbrot("))
     # The parameters' second line, aligned under the first one's
     lines[signature + 1] = " " * len("void mandelbrot(") + lines[signature + 1].lstrip()
-    return (str(bench_challenge.ai_note("//")) + "#include <cmath>\n\n" + CARDIOID_HINT + "\n".join(lines).rstrip()
-            + "\n")
+    return str(bench_challenge.ai_note("//")) + "#include <cmath>\n\n" + "\n".join(lines).rstrip() + "\n"
 
 
 # Added after the visitor's code, in the same file: the editor's lines stay clang's. It exports the visitor's
