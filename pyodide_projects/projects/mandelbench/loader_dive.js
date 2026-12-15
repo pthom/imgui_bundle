@@ -21,7 +21,9 @@ const PROBE_EVERY = 6;  // the probe is read back every this many frames: a read
 const MAX_PIXEL_RATIO = 2;  // a phone's 3x screen draws at 2x: the dive stays light on the GPU
 const FADE_MS = 400;  // the loading screen's fade (demo_page.css), with a margin
 // The count's font: as #loader .caption (0.9rem of 16 px), in pixels: a worker's canvas knows no rem
-const COUNT_FONT = '14.4px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const COUNT_FONT_PX = 14.4;
+const COUNT_MARGIN_PX = 6;  // on each side of the count, on a narrow screen
+const COUNT_FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const COUNT_COLORS = ['#9a9a9a', '#e6e6e6'];  // the count's text, and its figure (bold)
 
 const VERTEX_SHADER = `#version 300 es
@@ -164,16 +166,22 @@ if (typeof window === 'undefined') {
                 context.setTransform(1, 0, 0, 1, 0, 0);
                 context.clearRect(0, 0, countCanvas.width, countCanvas.height);
                 context.scale(ratio, ratio);
-                const parts = [[before, 400, COUNT_COLORS[0]], [figure, 600, COUNT_COLORS[1]],
-                               [after, 400, COUNT_COLORS[0]]];
-                const widths = parts.map(([text, weight]) => {
-                    context.font = `${weight} ${COUNT_FONT}`;
+                let parts = [[before, 400, COUNT_COLORS[0]], [figure, 600, COUNT_COLORS[1]],
+                             [after, 400, COUNT_COLORS[0]]];
+                const width = countCanvas.width / ratio, room = width - 2 * COUNT_MARGIN_PX;
+                const measure = px => parts.map(([text, weight]) => {
+                    context.font = `${weight} ${px}px ${COUNT_FONT_FAMILY}`;
                     return context.measureText(text).width;
                 });
-                let x = (countCanvas.width / ratio - widths.reduce((a, b) => a + b, 0)) / 2;
+                const sum = list => list.reduce((a, b) => a + b, 0);
+                if (sum(measure(COUNT_FONT_PX)) > width)
+                    parts = parts.slice(0, 2);  // a narrow screen: without " so far", then smaller if still too wide
+                const px = COUNT_FONT_PX * Math.min(1, room / sum(measure(COUNT_FONT_PX)));
+                const widths = measure(px);
+                let x = (width - sum(widths)) / 2;
                 context.textBaseline = 'middle';
                 parts.forEach(([text, weight, color], k) => {
-                    context.font = `${weight} ${COUNT_FONT}`;
+                    context.font = `${weight} ${px}px ${COUNT_FONT_FAMILY}`;
                     context.fillStyle = color;
                     context.fillText(text, x, countCanvas.height / ratio / 2);
                     x += widths[k];
