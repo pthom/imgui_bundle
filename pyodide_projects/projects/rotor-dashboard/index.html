@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Rotor dashboard: the demo alone, in the whole window (../demo_page/demo_page.js), with a slideshow while it loads
+     (../demo_page/loader_slides.js). Its code: bindings/imgui_bundle/demos_python/playground/examples/explorables/rotor_dashboard.py -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rotor dashboard</title>
+    <meta name="description" content="A machine spins up and down while three sensors sample its vibration 2000 times a second: spectrum, spectrogram and statistics in real time. One Python program, in your browser.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Dear ImGui Bundle">
+    <meta property="og:title" content="Rotor dashboard">
+    <meta property="og:description" content="A machine spins up and down while three sensors sample its vibration 2000 times a second: spectrum, spectrogram and statistics in real time. One Python program, in your browser.">
+    <meta property="og:url" content="https://codeballads.studio/rotor-dashboard/">
+    <link rel="stylesheet" href="../demo_page/demo_page.css">
+    <link rel="stylesheet" href="../demo_page/loader_slides.css">
+    <script src="../demo_page/loader_slides.js"></script>
+</head>
+<body>
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+
+    <!-- The loading screen: the title, a slideshow of the app, and the progress of the downloads -->
+    <div id="loader">
+        <h1>Rotor dashboard</h1>
+        <p class="subtitle">An industrial vibration monitor, live</p>
+        <div id="slides"></div>
+        <div class="bar"><div id="bar-fill"></div></div>
+        <p class="progress"><span id="percent">0%</span><span id="status">Loading Python…</span></p>
+        <p class="hint">A one-time download: your browser keeps it for the next visit.</p>
+        <a class="code-link" href="https://imgui-bundle.pages.dev/playground/?demo=explorables%2Frotor_dashboard.py">See the code in the playground</a>
+    </div>
+    <pre id="error" hidden></pre>
+    <!-- The pictures load before Pyodide's scripts: as soon as the loader's elements exist -->
+    <script>startSlides(['slides/1.jpg', 'slides/2.jpg', 'slides/3.jpg']);</script>
+
+    <!-- Pyodide: the same version as the playground's (../playground/index.html) -->
+    <script src="https://cdn.jsdelivr.net/pyodide/v314.0.0/full/pyodide.js" integrity="sha384-e8f9ClJwv45Ix35n3sub5Ws5+Cu3Yqmjvv6oKxm+CCAz4IPmPkqeah86B83AADWw" crossorigin="anonymous"></script>
+    <!-- firstVisitBytes: what a first visit downloads before the demo starts (the console prints it at each load) -->
+    <script>const DEMO = {folder: 'explorables', file: 'rotor_dashboard.py', alone: true, firstVisitBytes: 14.9e6};</script>
+    <script src="../playground/js/pyodide_loader.js"></script>
+    <script src="../playground/js/emscripten_canvas.js"></script>
+    <script src="../demo_page/demo_page.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+/* The slideshow of a loading screen (loader_slides.js): the pictures cross-fade, the dots show which one is on */
+#slides {  /* the column's width, 560 px and 56% of the height at most: the picture shrinks first */
+    position: relative;
+    width: min(560px, 100%, 56vh);
+    aspect-ratio: 5 / 4;
+    border-radius: 6px;
+    border: 1px solid #3a3b3e;
+    background: #000;
+    overflow: hidden;
+}
+#slides img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 0.9s ease;
+}
+#slides img.on { opacity: 1; }
+#slide-dots { display: flex; gap: 8px; }
+#slide-dots span { width: 8px; height: 8px; border-radius: 50%; background: #4a4b4f; transition: background 0.4s; }
+#slide-dots span.on { background: #3d73c7; }
+@media (prefers-reduced-motion: reduce) { #slides img, #slide-dots span { transition: none; } }
+
+/* The link to the demo's code, in the playground */
+#loader .code-link { color: #8fb4ee; font-size: 0.9rem; text-decoration: none; border-bottom: 1px solid #4a6aa0; }
+#loader .code-link:hover { color: #b9d0f5; }

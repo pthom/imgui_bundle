@@ -8,6 +8,9 @@
 //     <script src="../playground/js/emscripten_canvas.js"></script>
 //     <script src="../demo_page/demo_page.js"></script>
 // and holds these elements: #loader (the loading screen), #bar-fill, #percent, #status, #error, and the #canvas.
+// Two optional fields of DEMO:
+//     alone: true                  a demo of one file, in a folder of other demos: no manifest.json to fetch
+//     packages: ['opencv-python']  Pyodide packages beyond NumPy, as examples.json lists them for the playground
 
 const DEMO_FILES = '../playground/examples';  // where the playground serves the demos' folders
 var pyodide;  // set by the playground's loader. A var: also window.pyodide, for the console and the test tools
@@ -79,7 +82,7 @@ function displayError(message) {
 // =====================================================================================================================
 async function installDemoFolder() {
     const url = `${DEMO_FILES}/${DEMO.folder}`;
-    const files = await (await fetch(`${url}/manifest.json`)).json();
+    const files = DEMO.alone ? [] : await (await fetch(`${url}/manifest.json`)).json();
     await Promise.all([...files, DEMO.file].map(async (file) => {
         const response = await fetch(`${url}/${file}`);
         if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
@@ -87,6 +90,14 @@ async function installDemoFolder() {
         pyodide.FS.mkdirTree(path.substring(0, path.lastIndexOf('/')));
         pyodide.FS.writeFile(path, new Uint8Array(await response.arrayBuffer()));
     }));
+}
+
+async function installDemoPackages() {
+    const micropip = pyodide.pyimport('micropip');
+    for (const name of DEMO.packages ?? []) {
+        updateProgress(0, `Installing ${name}…`);
+        await micropip.install(name);
+    }
 }
 
 async function runDemo() {
@@ -123,6 +134,7 @@ async function startDemoPage() {
         await loadPyodideAndPackages();  // the playground's loader (../playground/js/pyodide_loader.js)
         if (!pyodide) return;  // it failed, and said why (displayError)
         await passCanvasToPyodide();  // ../playground/js/emscripten_canvas.js
+        await installDemoPackages();
         updateProgress(0, 'Loading the demo…');
         window.loaderDive?.showPythonLine();  // a page with a dive on its loading screen (../mandelbench/)
         await installDemoFolder();
