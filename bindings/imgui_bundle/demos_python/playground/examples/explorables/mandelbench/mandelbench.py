@@ -6022,7 +6022,7 @@ def post_card(track: Track, wide: bool) -> None:
     note = "GitHub opens with your post." if fits else \
         "Copy first, then open: GitHub opens with the title, and you paste the text."
     imgui.push_text_wrap_pos(0.0)
-    dimmed_text(f"{note} Replace \"{bench_challenge.TITLE_PLACEHOLDER}\" and the parts in parentheses. "
+    dimmed_text(f"{note} Replace \"{bench_challenge.TITLE_PLACEHOLDER}\", and write where the comments ask. "
                 "Nothing is sent by this page.")
     imgui.pop_text_wrap_pos()
     imgui.pop_font()
