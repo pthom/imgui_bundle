@@ -47,7 +47,9 @@ just libs_bindings lib_name
 
 ## Reading the regeneration log
 
-`just libs_bindings_all` logs are dominated by `\r`-overwritten progress lines. To find the real warnings:
+Run `just libs_bindings_all > log 2>&1` to capture timings and warnings together. The live progress line appears only in a terminal. Run `just libs_bindings <library>` for per-header details.
+
+With Litgen 0.24.0 or earlier, split carriage returns before filtering the log.
 
 ```bash
 tr '\r' '\n' < log | grep 'Warning: ('

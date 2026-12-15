@@ -10,7 +10,6 @@ STUB_DIR = THIS_DIR + "/../../../bindings/imgui_bundle/"
 
 
 def main() -> None:
-    print("autogenerate_imgui_md")
     input_cpp_header = THIS_DIR + "/../../imgui_rich_md/imgui_rich_md/imgui_rich_md/rich_md.h"
     input_cpp_header_host = THIS_DIR + "/../../imgui_rich_md/imgui_rich_md/imgui_rich_md/rich_md_host.h"  # only the download types
     input_cpp_header_narrative = THIS_DIR + "/../../imgui_rich_md/imgui_rich_md/imgui_rich_md/narrative_programming.h"

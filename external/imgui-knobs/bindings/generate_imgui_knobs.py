@@ -12,7 +12,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../imgui-knobs"
 
 
 def main() -> None:
-    print("autogenerate_imgui_knobs")
     input_cpp_header = CPP_HEADERS_DIR + "/imgui-knobs.h"
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imgui_knobs.cpp"
     output_stub_pyi_file = STUB_DIR + "/imgui_knobs.pyi"

@@ -12,7 +12,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../imgui_tex_inspect"
 
 
 def main() -> None:
-    print("autogenerate_imgui_tex_inspect")
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imgui_tex_inspect.cpp"
     output_stub_pyi_file = STUB_DIR + "/imgui_tex_inspect.pyi"
 

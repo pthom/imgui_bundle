@@ -25,6 +25,10 @@ just libs_pull              # Pull all submodules
 
 See [Managing external libraries and forks](bindings_forks.md) for detailed explanations of each command.
 
+For a full run, `just libs_bindings_all` prints one timing per library and a total. The current header and phase appear temporarily in a terminal. To keep the detailed per-header output, run `just libs_bindings <library>`.
+
+To save timings and warnings together, use `just libs_bindings_all > bindings.log 2>&1`. Redirected output omits the live progress updates.
+
 ## Typical workflow
 
 ### 1. Check what's new upstream

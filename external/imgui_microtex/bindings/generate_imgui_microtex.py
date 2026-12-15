@@ -26,7 +26,6 @@ def write_amalgamation() -> str:
 
 
 def main() -> None:
-    print("autogenerate_imgui_microtex")
     input_cpp_header = write_amalgamation()
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imgui_microtex.cpp"
     output_stub_pyi_file = STUB_DIR + "/imgui_microtex.pyi"

@@ -13,7 +13,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../imgui-node-editor"
 
 
 def main() -> None:
-    print("autogenerate_imgui_node_editor")
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imgui_node_editor.cpp"
     output_stub_pyi_file = STUB_DIR + "/imgui_node_editor.pyi"
 

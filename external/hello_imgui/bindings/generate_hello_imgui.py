@@ -30,7 +30,6 @@ def make_hello_imgui_amalgamated_header() -> None:
 
 
 def main() -> None:
-    print("autogenerate_hello_imgui")
     make_hello_imgui_amalgamated_header()
 
     input_cpp_header = THIS_DIR + "/hello_imgui_amalgamation.h"

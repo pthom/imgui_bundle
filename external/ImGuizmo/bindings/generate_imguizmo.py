@@ -28,7 +28,6 @@ def make_amalgamated_header() -> str:
 
 
 def main() -> None:
-    print("autogenerate_imguizmo")
 
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imguizmo.cpp"
     output_stub_pyi_file = STUB_DIR + "/imguizmo.pyi"

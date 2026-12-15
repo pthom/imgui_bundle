@@ -13,7 +13,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../imspinner"
 
 
 def main() -> None:
-    print("autogenerate_imspinner")
     # We do not include imspinner_compat.h (template heavy), cimspinner_h (C API)
     input_cpp_headers = [
         CPP_HEADERS_DIR + "/imspinner.h",

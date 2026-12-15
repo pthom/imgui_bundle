@@ -1,19 +1,41 @@
 # Part of ImGui Bundle - MIT License - Copyright (c) 2022-2026 Pascal Thomet - https://github.com/pthom/imgui_bundle
 import importlib
-import sys
 import os
+import sys
+from contextlib import AbstractContextManager, nullcontext
+from time import perf_counter
+
+from codemanip.parse_progress_bar import global_progress_bars
 
 from bundle_libs_tooling import all_external_libraries  # noqa: E402
 
 
-def autogenerate_one_lib(lib: all_external_libraries.ExternalLibrary) -> None:
+def autogenerate_one_lib(lib: all_external_libraries.ExternalLibrary, *, prefix: str = "") -> None:
     """Regenerate bindings for a single ExternalLibrary."""
-    generator_script_name = lib.generator_script_name()
-    bindings_folder = lib.bindings_folder_abs_path()
-    if bindings_folder not in sys.path:
-        sys.path.append(bindings_folder)
-    generator_module = importlib.import_module(generator_script_name)
-    generator_module.main()
+    name = lib.name_snake_case()
+    label = prefix + name
+    start = perf_counter()
+    if not prefix:
+        print(f"Generating bindings for {name}", flush=True)
+
+    # Litgen through 0.24.0 uses each generator's original progress settings.
+    bars = global_progress_bars()
+    progress: AbstractContextManager[None]
+    if hasattr(bars, "file_progress"):
+        progress = bars.file_progress(prefix=label, transient=True) if prefix else bars.file_progress()
+    else:
+        progress = nullcontext()
+    try:
+        with progress:
+            bindings_folder = lib.bindings_folder_abs_path()
+            if bindings_folder not in sys.path:
+                sys.path.append(bindings_folder)
+            generator_module = importlib.import_module(lib.generator_script_name())
+            generator_module.main()
+    except Exception:
+        print(f"{label} failed", file=sys.stderr)
+        raise
+    print(f"{label:<36} {perf_counter() - start:6.2f}s", flush=True)
 
 
 def autogenerate_by_name(name: str) -> None:
@@ -24,8 +46,13 @@ def autogenerate_by_name(name: str) -> None:
 
 
 def autogenerate_all() -> None:
-    for lib in all_external_libraries.published_libs():
-        autogenerate_one_lib(lib)
+    libraries = all_external_libraries.published_libs()
+    total = len(libraries)
+    start = perf_counter()
+    print("Generating Python bindings\n", flush=True)
+    for index, lib in enumerate(libraries, 1):
+        autogenerate_one_lib(lib, prefix=f"[{index:2}/{total}] ")
+    print(f"\n{total} libraries generated in {perf_counter() - start:.2f}s")
 
 
 def write_cmake_all_pybind_files() -> None:

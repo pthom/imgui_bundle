@@ -13,7 +13,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../immapp"
 
 
 def main() -> None:
-    print("autogenerate_immapp")
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_immapp_cpp.cpp"
     output_stub_pyi_file = STUB_DIR + "/immapp/immapp_cpp.pyi"
 

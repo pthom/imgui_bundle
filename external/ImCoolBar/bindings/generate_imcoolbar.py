@@ -12,7 +12,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../ImCoolBar"
 
 
 def main() -> None:
-    print("autogenerate_imcoolbar")
     input_cpp_header = CPP_HEADERS_DIR + "/ImCoolbar.h"
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imcoolbar.cpp"
     output_stub_pyi_file = STUB_DIR + "/im_cool_bar.pyi"

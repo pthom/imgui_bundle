@@ -10,7 +10,6 @@ STUB_DIR = THIS_DIR + "/../../../bindings/imgui_bundle/"
 
 
 def autogenerate_im_file_dialog() -> None:
-    print("autogenerate_im_file_dialog")
     input_cpp_header = THIS_DIR + "/../ImFileDialog/ImFileDialog.h"
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_im_file_dialog.cpp"
     output_stub_pyi_file = STUB_DIR + "/im_file_dialog.pyi"

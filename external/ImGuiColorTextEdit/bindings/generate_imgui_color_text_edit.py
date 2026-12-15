@@ -143,7 +143,6 @@ def _add_sequence_protocol(options: litgen.LitgenOptions, cpp_class: str, cpp_it
 
 
 def main() -> None:
-    print("autogenerate_imgui_color_text_edit")
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imgui_color_text_edit.cpp"
     output_stub_pyi_file = STUB_DIR + "/imgui_color_text_edit.pyi"
 

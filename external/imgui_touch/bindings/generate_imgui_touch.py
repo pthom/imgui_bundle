@@ -12,7 +12,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../imgui_touch"
 
 
 def main() -> None:
-    print("autogenerate_imgui_touch")
     input_cpp_header = CPP_HEADERS_DIR + "/imgui_touch.h"
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imgui_touch.cpp"
     output_stub_pyi_file = STUB_DIR + "/imgui_touch.pyi"

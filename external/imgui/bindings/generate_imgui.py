@@ -1,8 +1,5 @@
 # Part of ImGui Bundle - MIT License - Copyright (c) 2022-2026 Pascal Thomet - https://github.com/pthom/imgui_bundle
 import os
-import time
-from functools import wraps
-from typing import Callable
 
 import litgen
 from litgen_options_imgui import (
@@ -19,17 +16,6 @@ FLAG_DOCKING_BRANCH = True
 CPP_HEADERS_DIR = THIS_DIR + "/../imgui"
 
 
-def my_time_it(func: Callable[[], None]) -> Callable[[], None]:
-    @wraps(func)
-    def wrapper() -> None:
-        start = time.time()
-        func()
-        end = time.time()
-        print(f"{func.__name__} took {end - start:.6f} seconds to run.")
-
-    return wrapper
-
-
 def autogenerate_imgui() -> None:
     # All the options (exclusions, custom bindings...) are in litgen_options_imgui.py: this file only runs the generators.
     options_imgui = litgen_options_imgui_with_custom_bindings(
@@ -38,10 +24,8 @@ def autogenerate_imgui() -> None:
 
     generator = litgen.LitgenGenerator(options_imgui)
 
-    print("Processing imgui.h")
     generator.process_cpp_file(CPP_HEADERS_DIR + "/imgui.h")
 
-    print("Processing imgui_stacklayout.h")
     generator.process_cpp_file(CPP_HEADERS_DIR + "/imgui_stacklayout.h")
 
     # Generate for imgui_stdlib.h
@@ -51,10 +35,8 @@ def autogenerate_imgui() -> None:
     options_imgui.srcmlcpp_options.flag_quiet = True
 
     generator.lg_context.options = options_imgui_stdlib
-    print("Processing imgui_stdlib.h")
     generator.process_cpp_file(CPP_HEADERS_DIR + "/misc/cpp/imgui_stdlib.h")
 
-    print("Processing imgui_pywrappers.h")
     generator.process_cpp_file(THIS_DIR + "/../imgui_pywrappers/imgui_pywrappers.h")
 
     generator.write_generated_code(
@@ -70,9 +52,7 @@ def autogenerate_imgui_internal() -> None:
 
     generator = litgen.LitgenGenerator(options_imgui_internal)
 
-    print("Processing imgui_internal.h")
     generator.process_cpp_file(CPP_HEADERS_DIR + "/imgui_internal.h")
-    print("Processing imgui_internal_pywrappers.h")
     generator.process_cpp_file(
         THIS_DIR + "/../imgui_pywrappers/imgui_internal_pywrappers.h"
     )
@@ -91,7 +71,6 @@ def autogenerate_imgui_test_engine() -> None:
     imgui_test_engine_dir = (
         THIS_DIR + "/../../imgui_test_engine/imgui_test_engine/imgui_test_engine"
     )
-    print("Processing imgui_test_engine")
     generator.process_cpp_file(imgui_test_engine_dir + "/imgui_te_exporters.h")
     generator.process_cpp_file(imgui_test_engine_dir + "/imgui_te_engine.h")
     generator.process_cpp_file(imgui_test_engine_dir + "/imgui_te_context.h")
@@ -104,7 +83,6 @@ def autogenerate_imgui_test_engine() -> None:
     )
 
 
-@my_time_it
 def main() -> None:
     autogenerate_imgui()
     autogenerate_imgui_internal()

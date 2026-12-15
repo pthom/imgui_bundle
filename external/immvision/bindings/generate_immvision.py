@@ -10,7 +10,6 @@ STUB_DIR = THIS_DIR + "/../../../bindings/imgui_bundle/"
 
 
 def main() -> None:
-    print("autogenerate_immvision")
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_immvision.cpp"
     output_stub_pyi_file = STUB_DIR + "/immvision.pyi"
 

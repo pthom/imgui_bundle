@@ -13,7 +13,6 @@ CPP_HEADERS_DIR = THIS_DIR + "/../ImAnim"
 
 
 def main() -> None:
-    print("autogenerate_imanim")
     input_cpp_header = CPP_HEADERS_DIR + "/im_anim.h"
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_imanim.cpp"
     output_stub_pyi_file = STUB_DIR + "/im_anim.pyi"

@@ -99,7 +99,6 @@ def _add_implot_spec_array_bindings(options: litgen.LitgenOptions) -> None:
 
 
 def autogenerate_implot() -> None:
-    print("autogenerate_implot")
     input_cpp_header = CPP_HEADERS_DIR + "/implot.h"
     output_cpp_pydef_file = PYDEF_DIR + "/pybind_implot.cpp"
     output_stub_pyi_file = STUB_DIR + "/implot/__init__.pyi"
@@ -124,7 +123,6 @@ def autogenerate_implot() -> None:
 
 
 def autogenerate_implot_internal() -> None:
-    print("autogenerate_implot_internal")
     options = litgen_options_implot()
     options.srcmlcpp_options.flag_show_progress = True
     options.python_run_black_formatter = False
