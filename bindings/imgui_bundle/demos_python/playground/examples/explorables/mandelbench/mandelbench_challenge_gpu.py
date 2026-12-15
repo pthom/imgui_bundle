@@ -22,11 +22,18 @@ seconds (an OpenGL context needs one), then prints the check and the times.
 
 Measured on this machine. The page in a browser gives other times: compare within one place.
 """
+import importlib.util
 import os
 import time
 from typing import Any, Iterator
 
-import numpy as np
+# The packages it needs, by module and by pip name: a missing one stops it at once, with the command that installs them
+PACKAGES = {"numpy": "numpy", "imgui_bundle": "imgui-bundle", "OpenGL": "PyOpenGL"}
+missing = [name for module, name in PACKAGES.items() if importlib.util.find_spec(module) is None]
+if missing and __name__ == "__main__":
+    raise SystemExit(f"Missing: {', '.join(missing)}. Install them with: pip install {' '.join(PACKAGES.values())}")
+
+import numpy as np  # noqa: E402
 
 PICTURE = "whole set"  # the picture to race on: "whole set" (the benchmark's), or "mini-brot" (hard)
 # The views, as on the page: the picture, then 4 hidden ones (other places of the plane, smaller; the last one at the
