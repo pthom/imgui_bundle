@@ -8,9 +8,10 @@
 //     <script src="../playground/js/emscripten_canvas.js"></script>
 //     <script src="../demo_page/demo_page.js"></script>
 // and holds these elements: #loader (the loading screen), #bar-fill, #percent, #status, #error, and the #canvas.
-// Two optional fields of DEMO:
+// Optional fields of DEMO:
 //     alone: true                  a demo of one file, in a folder of other demos: no manifest.json to fetch
 //     packages: ['opencv-python']  Pyodide packages beyond NumPy, as examples.json lists them for the playground
+//     waitFirstFrame: true         the loading screen stays until Dear ImGui has drawn (a slow first frame)
 
 const DEMO_FILES = '../playground/examples';  // where the playground serves the demos' folders
 var pyodide;  // set by the playground's loader. A var: also window.pyodide, for the console and the test tools
@@ -112,6 +113,15 @@ async function runDemo() {
 
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
+// A demo whose first frame is slow (rich_md with LaTeX) keeps the loading screen until Dear ImGui has drawn one
+// (DEMO.waitFirstFrame), FIRST_FRAME_WAIT_MS at most
+const FIRST_FRAME_WAIT_MS = 15000;
+const FRAMES_DRAWN = 'from imgui_bundle import imgui\nimgui.get_frame_count() if imgui.get_current_context() else 0';
+async function waitForFirstFrame() {
+    const end = performance.now() + FIRST_FRAME_WAIT_MS;
+    while (pyodide.runPython(FRAMES_DRAWN) < 2 && performance.now() < end) await nextFrame();
+}
+
 // Dear ImGui draws with WebGL 2 in a browser. A few browsers give no such context: an old one, or one that does not
 // trust the machine's graphics driver (in a virtual machine, for instance). The demo could not show anything there.
 const NO_WEBGL2 = 'This page draws with WebGL 2, and this browser gives none on this machine. Another browser may.';
@@ -143,6 +153,7 @@ async function startDemoPage() {
         updateProgress(0, 'Starting…');
         await runDemo();
         for (let i = 0; i < 3; i++) await nextFrame();  // the demo has drawn: the loading screen leaves
+        if (DEMO.waitFirstFrame) await waitForFirstFrame();
         started = true;
         showProgress();
         clearInterval(progressTimer);
