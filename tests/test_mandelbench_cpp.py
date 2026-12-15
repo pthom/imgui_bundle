@@ -156,3 +156,11 @@ def test_the_download_has_the_visitors_code() -> None:
     assert text.startswith(bench_challenge.ai_note("//")) and text.count(bench_challenge.ai_note("//")) == 1
     assert bench_challenge.official_code_in_script(bench_challenge.CPP_TRACK) == \
         bench_challenge.without_ai_note(STARTING_CODE)
+
+
+def test_the_remarks_in_one_line() -> None:
+    def remark(vectorized: bool) -> cpp.Remark:
+        return cpp.Remark(1, vectorized, "")
+    assert cpp.remarks_summary([remark(True), remark(True), remark(False)]) == "clang: 2 loops vectorized, 1 not"
+    assert cpp.remarks_summary([remark(True)]) == "clang: 1 loop vectorized"
+    assert cpp.remarks_summary([remark(False), remark(False)]) == "clang: 2 loops not vectorized"

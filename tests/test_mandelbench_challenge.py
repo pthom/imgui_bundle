@@ -152,6 +152,15 @@ def test_the_tutor_message_holds_the_code() -> None:
     assert "coach me step by step" in message and "```glsl\nint escape() {}\n```" in message
 
 
+def test_the_post_asks_for_the_visitors_parts_and_folds_the_code() -> None:
+    code = bench_challenge.glsl_starting_code("int escape() {\n    return 0;\n}")
+    text = bench_challenge.post_text(bench_challenge.GLSL_TRACK, "GPU", "GLSL: 2x", "same picture", code)
+    assert text.index("### Performance") < text.index("### Was AI used?") < text.index("### My path, in my own words")
+    assert "<details><summary>My code (3 lines)</summary>\n\n```glsl\nint escape() {" in text
+    assert text.endswith("}\n```\n\n</details>\n") and bench_challenge.ai_note("//") not in text
+    assert bench_challenge.post_title("2x whole set").startswith(bench_challenge.TITLE_PLACEHOLDER)
+
+
 def test_glsl_refuses_a_version_that_stops_early() -> None:
     """Few flips between "in the set" and "escaped" pass; a version that marks late escapes "in the set" fails"""
     official_counts_ = np.full((80, 120), 100)

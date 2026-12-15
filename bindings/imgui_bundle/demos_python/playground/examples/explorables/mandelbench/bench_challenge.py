@@ -786,19 +786,33 @@ def post_url(track: str, title: str, text: str) -> tuple[str, bool]:
 PICTURE_LINES = {WHOLE_SET: "The whole set", MINI_BROT: "A mini-brot (hard, -0.1565 + 1.0355i, width 0.03)"}  # in a post
 
 
-def post_text(track: str, started_from: str, multipliers: str, check: str, with_ai: bool | None, code: str) -> str:
-    """The result, as markdown: the figures on both pictures and the device, in the line that "Copy the multipliers"
-    copies, the check (as the verdict words it), the use of AI (None: not answered yet), then the code"""
+TITLE_PLACEHOLDER = "[Your title]"  # the post's title starts with it: the visitor replaces it on GitHub's form
+
+
+def post_title(figures: str) -> str:
+    """The post's title: the visitor's part, then the figures"""
+    return f"{TITLE_PLACEHOLDER} · {figures}"
+
+
+def post_text(track: str, started_from: str, multipliers: str, check: str, code: str) -> str:
+    """The result, as markdown: its performance (the line that "Copy the multipliers" copies, the pictures, the check
+    as the verdict words it), two parts for the visitor to write (the use of AI, their path), then the code, folded"""
     language = LANGUAGES[track]
-    ai = "yes" if with_ai else "no" if with_ai is not None else "(yes or no: answer below)"
-    return (f"**{TRACK_TITLES[track]}**, from {started_from}\n"
+    code = without_ai_note(code).rstrip()
+    lines = code.count("\n") + 1
+    return (f"**{TRACK_TITLES[track]}**, from {started_from}\n\n"
+            "### Performance\n\n"
             f"- {multipliers}\n"
             f"- Pictures: {PICTURE_LINES[WHOLE_SET]}; {PICTURE_LINES[MINI_BROT]}\n"
-            f"- Check: {check}\n"
-            f"- Written with AI: {ai}\n\n"
-            f"```{language}\n{without_ai_note(code).rstrip()}\n```\n\n"
-            "### The path I took (in my own words)\n\n"
-            "(The ideas I tried, the dead ends, how I worked:)\n")
+            f"- Check: {check}\n\n"
+            "### Was AI used? If so, how?\n\n"
+            "(No, or which assistant, and what it did.)\n\n"
+            "### My path, in my own words\n\n"
+            "(The ideas I tried, the dead ends, how I worked.)\n\n"
+            "### The code\n\n"
+            f"<details><summary>My code ({lines} lines)</summary>\n\n"
+            f"```{language}\n{code}\n```\n\n"
+            "</details>\n")
 
 
 # ======================================================================================================================

@@ -223,6 +223,17 @@ def remarks_text(found: list[Remark]) -> str:
     return "\n".join(f"Line {one.line} {remark_mark(one)} {one.gloss}" for one in found)
 
 
+def remarks_summary(found: list[Remark]) -> str:
+    """The remarks in one line: "clang: 3 loops vectorized, 2 not" """
+    done = sum(one.vectorized for one in found)
+    refused = len(found) - done
+    if not refused:
+        return f"clang: {done} loop{'s' if done > 1 else ''} vectorized"
+    if not done:
+        return f"clang: {refused} loop{'s' if refused > 1 else ''} not vectorized"
+    return f"clang: {done} loop{'s' if done > 1 else ''} vectorized, {refused} not"
+
+
 def remark_mark(remark: Remark) -> str:
     """✓ done, ⚠ refused"""
     return "\u2713" if remark.vectorized else "\u26a0"

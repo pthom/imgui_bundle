@@ -4142,7 +4142,6 @@ class YourTurn:
     card_since: float = 0.0
     confirm: Callable[[], None] | None = None  # the confirm card: what its button does
     confirm_text: str = ""
-    with_ai: bool | None = None  # the post card: the visitor's answer (None: not yet)
     note: str = ""  # under the editor's bar, for NOTE_SECONDS: where a script went
     note_since: float = 0.0
     glsl_picture: tuple[Any, Any] | None = None  # the visitor's shader's picture: its ImGui id, and its framebuffer
@@ -4154,6 +4153,7 @@ class YourTurn:
     tutor_copied_at: float = -1e9  # when
     tutor_shown: bool = False  # "See what it says": it shows under its button
     output_open: bool = True  # the Output panel: unfolded
+    remarks_open: bool = False  # the Output panel, when it holds clang's remarks only: unfolded
     output_copied_at: float = -1e9  # when its copy button was last pressed
     output_shown: Any = None  # the output it showed last, and whether its run had ended: a change scrolls to its end
     full_screen: bool = False  # on a phone: the editor covers the page, with Run in its bar
@@ -5143,7 +5143,6 @@ def win_verdict(track: Track, wide: bool, width: float) -> None:
         if wide:
             imgui.same_line()
             if accent_button("Post my result"):
-                YOUR_TURN.with_ai = None
                 open_your_turn_card("post")
         copied_note()
 
@@ -5490,7 +5489,6 @@ def run_bar(track: Track, wide: bool) -> None:
     elif can_post:
         imgui.same_line()
         if imgui.button("Post", ImVec2(0, height)):
-            YOUR_TURN.with_ai = None
             open_your_turn_card("post")
     if under_run:
         push_font_at(None, em_size(0.85))
@@ -5517,22 +5515,26 @@ def printed_lines(track: Track) -> int:
 
 @dataclass
 class OutputParts:
-    """The Output panel: its header, its text, then a part under a fold (closed at first), then more text"""
+    """The Output panel: its header, then clang's remarks (under their summary, closed at first, when the code also
+    printed), then the prints or the compiler's messages"""
     header: str
-    text: str
-    fold_title: str = ""  # "" : no fold
-    fold_text: str = ""
-    after: str = ""  # after the fold: the prints, when clang's remarks come first
-    wraps: bool = False  # the text wraps at the panel's width (sentences), else it scrolls (prints, logs)
+    text: str = ""  # the prints, or the compiler's messages: lines that scroll sideways
+    remarks: str = ""  # clang's remarks on the loops, in plain words, wrapped at the panel's width
+    remarks_summary: str = ""  # "clang: 3 loops vectorized, 2 not"
+    clang_words: str = ""  # clang's own words, under a fold of their own
+
+    def remarks_only(self) -> bool:
+        """Only clang's remarks: their summary is the panel's header, and the panel is closed at first"""
+        return bool(self.remarks) and not self.text
 
     def all_text(self) -> str:
         """What Copy copies"""
-        return "\n\n".join(part for part in (self.text, self.fold_text, self.after) if part)
+        return "\n\n".join(part for part in (self.remarks, self.clang_words, self.text) if part)
 
 
 def shown_output(track: Track) -> OutputParts | None:
     """The Output panel: what the code printed in its first check; for C++, what clang did with its loops first
-    (clang's own words under a fold), or its messages when it did not compile. None: no panel"""
+    (under their summary, clang's own words under a fold), or its messages when it did not compile. None: no panel"""
     run = track.run
     if isinstance(run, bench_challenge_cpp.CppRun) and run.outcome.done and run.phase == bench_challenge_cpp.COMPILING:
         compiler = "clang" if IN_BROWSER else "the compiler"
@@ -5546,12 +5548,19 @@ def shown_output(track: Track) -> OutputParts | None:
         prints = f"{lines}, the first check"
     if track.remarks:
         words = [word for remark in track.remarks for word in (f"Line {remark.line}: {w}" for w in remark.words)]
-        after = f"Printed · {prints}\n{run.output.text()}" if prints and run is not None else ""
-        return OutputParts("what clang did with your loops", bench_challenge_cpp.remarks_text(track.remarks),
-                           f"clang's own words ({len(words)} lines)", "\n".join(words), after, wraps=True)
+        summary = bench_challenge_cpp.remarks_summary(track.remarks)
+        printed = f"Printed · {prints}\n{run.output.text()}" if prints and run is not None else ""
+        return OutputParts(prints or summary, printed, bench_challenge_cpp.remarks_text(track.remarks), summary,
+                           "\n".join(words))
     if not prints or run is None:
         return None
     return OutputParts(prints, run.output.text())  # type: ignore[union-attr]
+
+
+def output_open(track: Track) -> bool:
+    """Whether the Output panel is unfolded: clang's remarks alone are closed at first, the prints open"""
+    output = shown_output(track)
+    return YOUR_TURN.remarks_open if output is not None and output.remarks_only() else YOUR_TURN.output_open
 
 
 def output_panel_height(track: Track, folded: bool) -> float:
@@ -5559,7 +5568,7 @@ def output_panel_height(track: Track, folded: bool) -> float:
     if shown_output(track) is None:
         return 0.0
     header = imgui.get_frame_height() + imgui.get_style().item_spacing.y
-    if folded or not YOUR_TURN.output_open:
+    if folded or not output_open(track):
         return header
     return header + output_body_height(track) + imgui.get_style().item_spacing.y
 
@@ -5570,8 +5579,7 @@ def output_body_height(track: Track) -> float:
     assert output is not None
     code_font = rich_md.get_code_font()
     imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
-    unwrapped = "\n\n".join(part for part in (output.fold_text, output.after) if part) if output.wraps else \
-        output.all_text()
+    unwrapped = "\n\n".join(part for part in (output.clang_words, output.text) if part)  # the remarks wrap
     line_height, text_width = imgui.get_font_size(), imgui.calc_text_size(unwrapped).x  # lines with no gap
     imgui.pop_font()
     style = imgui.get_style()
@@ -5588,12 +5596,16 @@ def output_panel(track: Track, folded: bool = False) -> None:
     run = track.run
     if output is None or run is None:
         return
-    header, text = output.header, output.all_text()
-    is_open = YOUR_TURN.output_open and not folded
+    text = output.all_text()
+    is_open = output_open(track) and not folded
     arrow = icons_fontawesome_6.ICON_FA_CHEVRON_DOWN if is_open else icons_fontawesome_6.ICON_FA_CHEVRON_RIGHT
+    header = output.header if output.remarks_only() else f"Output · {output.header}"
     imgui.push_style_color(imgui.Col_.button, ImVec4(0, 0, 0, 0))
-    if imgui.button(f"{arrow}  Output · {header}###output", ImVec2(0, imgui.get_frame_height())):
-        YOUR_TURN.output_open = not YOUR_TURN.output_open
+    if imgui.button(f"{arrow}  {header}###output", ImVec2(0, imgui.get_frame_height())):
+        if output.remarks_only():
+            YOUR_TURN.remarks_open = not YOUR_TURN.remarks_open
+        else:
+            YOUR_TURN.output_open = not YOUR_TURN.output_open
     imgui.pop_style_color()
     imgui.same_line()
     if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_COPY}##copy the output"):
@@ -5614,18 +5626,20 @@ def output_panel(track: Track, folded: bool = False) -> None:
     imgui.pop_style_var()
     imgui.pop_style_color()
     imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
-    if output.wraps:
-        imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x)
-        imgui.text_wrapped(output.text)
-        imgui.pop_text_wrap_pos()
-    else:
+    if output.remarks:
+        remarks_folded = not output.remarks_only()  # with prints, under their summary: the header is the prints'
+        if not remarks_folded or imgui.tree_node(f"{output.remarks_summary}###clang's remarks"):
+            imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x)
+            imgui.text_wrapped(output.remarks)
+            imgui.pop_text_wrap_pos()
+            words = output.clang_words.count("\n") + 1
+            if imgui.tree_node(f"clang's own words ({words} lines)###clang's words"):
+                imgui.text_unformatted(output.clang_words)
+                imgui.tree_pop()
+            if remarks_folded:
+                imgui.tree_pop()
+    if output.text:
         imgui.text_unformatted(output.text)
-    if output.fold_title:
-        if imgui.tree_node(f"{output.fold_title}###clang's words"):
-            imgui.text_unformatted(output.fold_text)
-            imgui.tree_pop()
-    if output.after:
-        imgui.text_unformatted(output.after)
     imgui.pop_font()
     shown = (run, run.outcome.done)
     scrolls_to_the_end = shown != YOUR_TURN.output_shown  # a new output, or its run just ended
@@ -5910,23 +5924,23 @@ def intro_text() -> None:
     rich_md.render(section_text("Your turn, the intro"))
 
 
-def post_card_content(track: Track) -> tuple[str, str, bool]:
-    """The post's text, its title, and whether it can go (the AI question answered)"""
+def post_card_content(track: Track) -> tuple[str, str]:
+    """The post's text and its title: "[Your title] · 31.8x whole set, 5.02x mini-brot (macOS, Firefox 162)" """
     whole, mini = (track_score(track, picture) or 1.0 for picture in bench_challenge.PICTURES)
     own_run()  # the machine, as the shared runs tell it
     where = MACHINE.get("browser") or f"Python {MACHINE.get('python', '')}"
-    title_text = (f"{times_phrase(whole)} on the whole set, {times_phrase(mini)} on the mini-brot "
-                  f"({MACHINE.get('system', '')}, {where})")
-    title_text = title_text[:1].upper() + title_text[1:]
+    title_text = bench_challenge.post_title(
+        f"{bench_challenge.score_text(whole)} whole set, {bench_challenge.score_text(mini)} mini-brot "
+        f"({MACHINE.get('system', '')}, {where})")
     check = check_sentence(track).rstrip(".")
     text = bench_challenge.post_text(track.name, START_NAMES[STRATEGIES[track.ran_from].section],
-                                     multipliers_line(track), check, YOUR_TURN.with_ai, track.ran_code)
-    return text, title_text, YOUR_TURN.with_ai is not None
+                                     multipliers_line(track), check, track.ran_code)
+    return text, title_text
 
 
 def post_card(track: Track, wide: bool) -> None:
-    """Post my result: the post's preview, "Written with AI" (no default: the visitor says which), then Copy and open"""
-    text, title_text, can_post = post_card_content(track)
+    """Post my result: the post's preview, then Copy and open"""
+    text, title_text = post_card_content(track)
     footer = YOUR_TURN.footer_heights.get("post", 2 * thumb_height() + 3 * imgui.get_text_line_height_with_spacing())
     code_font = rich_md.get_code_font()
 
@@ -5936,19 +5950,6 @@ def post_card(track: Track, wide: bool) -> None:
         imgui.pop_font()
     card_body(max(em_size(6), imgui.get_content_region_avail().y - footer), preview)
     footer_top = imgui.get_cursor_pos_y()
-    with imgui_kit.flow("written with AI"):
-        imgui_kit.flow_next()
-        imgui.begin_group()
-        imgui.align_text_to_frame_padding()
-        imgui.text("Written with AI:")
-        for answer, label in ((True, "Yes"), (False, "No")):
-            imgui.same_line()
-            if imgui.radio_button(label, YOUR_TURN.with_ai is answer):
-                YOUR_TURN.with_ai = answer
-        imgui.end_group()
-        imgui_kit.flow_next()
-        imgui.align_text_to_frame_padding()
-        imgui.text_disabled("both welcome")
     url, fits = bench_challenge.post_url(track.name, title_text, text)
     if IN_BROWSER and on_phone() and "/mandelbench" in str(js_location().pathname):
         # Through the page's go.html, which redirects there: a tap on GitHub's own address would open GitHub's app
@@ -5960,7 +5961,6 @@ def post_card(track: Track, wide: bool) -> None:
     # Two buttons: a browser refuses a copy made once the discussion's tab has opened (Firefox: the click's activation
     # is spent; Chrome: the page lost the focus). The copy, then the tab, each from its own click
     copied = imgui.get_time() - YOUR_TURN.post_copied_at < NOTE_SECONDS and YOUR_TURN.post_copied == text
-    imgui.begin_disabled(not can_post)
     with imgui_kit.flow("post buttons"):
         imgui_kit.flow_next()
         copy_label = f"{icons_fontawesome_6.ICON_FA_CHECK}  Copied" if copied else \
@@ -5973,10 +5973,9 @@ def post_card(track: Track, wide: bool) -> None:
         open_label = f"Open the discussion  {icons_fontawesome_6.ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE}"
         clicked = (imgui.button if copy_first else accent_button)(f"{open_label}###open the discussion",
                                                                   ImVec2(0, thumb_height()))
-        opened_by_page = can_post and imgui_touch.set_item_opens_url(url)
+        opened_by_page = imgui_touch.set_item_opens_url(url)
         imgui_kit.flow_next()
         cancelled = imgui.button("Cancel", ImVec2(0, thumb_height()))
-    imgui.end_disabled()
     if clicked:
         if not opened_by_page:
             webbrowser.open(url)
@@ -5984,10 +5983,11 @@ def post_card(track: Track, wide: bool) -> None:
     if cancelled:
         close_your_turn_card()
     push_font_at(None, em_size(0.85))
-    note = "GitHub opens with your title and your text." if fits else \
-        "Copy first, then open: GitHub opens with your title, and you paste the text."
+    note = "GitHub opens with your post." if fits else \
+        "Copy first, then open: GitHub opens with the title, and you paste the text."
     imgui.push_text_wrap_pos(0.0)
-    dimmed_text(f"{note} Nothing is sent by this page.")
+    dimmed_text(f"{note} Replace \"{bench_challenge.TITLE_PLACEHOLDER}\" and the parts in parentheses. "
+                "Nothing is sent by this page.")
     imgui.pop_text_wrap_pos()
     imgui.pop_font()
     YOUR_TURN.footer_heights["post"] = imgui.get_cursor_pos_y() - footer_top
