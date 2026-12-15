@@ -4057,6 +4057,11 @@ AGAINST_NAMES = {"Python": "plain Python", "NumPy": "NumPy", "GPU": "GPU", "Web 
 CPP_ONE_THREAD = "C++, on 1 thread"
 CPP_DOWNLOAD_MB = 17.5  # the C++ compiler's download, as the browser fetches it (compressed)
 CPP_COMPILER_PREF = "your_turn_cpp_compiler"  # its address, once a compile went through: in the browser's cache
+# Under Run, on the C++ track: what clang vectorized, off at first. Its line, its prefs ("1": shown; "0": folded)
+CLANG_HINTS_LABEL = "Show what clang vectorized (advanced)"
+CLANG_HINTS_SHORT_LABEL = "What clang vectorized"  # checked, on a phone: clang's summary follows it
+CLANG_HINTS_PREF, CLANG_HINTS_OPEN_PREF = "your_turn_clang_hints", "your_turn_clang_hints_open"
+CLANG_HINTS_LINES = 10  # the list of clang's remarks shows this many lines at most, then scrolls
 CPP_COMPILING_CARD_SECONDS = 1.0  # a compile longer than this shows its card (a phone's first one): else Run says it
 CPP_DOT_SHARE = 1 / 3  # the dot on the C++ tab while its run goes on elsewhere: its diameter, in text heights
 GOLD = "#f2b84b"  # the challenge's color: its icon, "Try to beat it", the GPU's bars
@@ -4159,7 +4164,8 @@ class YourTurn:
     tutor_copied_at: float = -1e9  # when
     tutor_shown: bool = False  # "See what it says": it shows under its button
     output_open: bool = True  # the Output panel: unfolded
-    remarks_open: bool = False  # the Output panel, when it holds clang's remarks only: unfolded
+    clang_hints: bool = False  # the C++ track shows what clang vectorized: the margin's marks and the list under Run
+    clang_hints_open: bool = True  # that list unfolded
     output_copied_at: float = -1e9  # when its copy button was last pressed
     output_shown: Any = None  # the output it showed last, and whether its run had ended: a change scrolls to its end
     full_screen: bool = False  # on a phone: the editor covers the page, with Run in its bar
@@ -4212,6 +4218,8 @@ def start_your_turn() -> None:
         for picture in bench_challenge.PICTURES:
             track.bests[picture] = bench_challenge.load_bests(track.name, picture)
         track.checkpoints = bench_challenge.load_checkpoints(track.name)
+    YOUR_TURN.clang_hints = bench_runs.load_pref(CLANG_HINTS_PREF) == "1"
+    YOUR_TURN.clang_hints_open = bench_runs.load_pref(CLANG_HINTS_OPEN_PREF) != "0"
     if bench_runs.load_pref(INTRO_SEEN_PREF) != "1":
         open_your_turn_card("intro")
 
@@ -4494,9 +4502,15 @@ def show_run_failure(track: Track) -> None:
 
 
 def show_remarks(track: Track, run: bench_challenge_cpp.CppRun) -> None:
-    """Clang's remarks on the loops, once the code compiled: each loop's line number in green (done) or orange
-    (refused), the plain words as its tooltip; the Output panel has them all"""
+    """Clang's remarks on the loops, once the code compiled: in the margin when the visitor asked for them"""
     track.remarks, track.remarks_run = bench_challenge_cpp.remarks(run.compile_log, track.ran_code), run
+    if YOUR_TURN.clang_hints:
+        mark_remarks(track)
+
+
+def mark_remarks(track: Track) -> None:
+    """Each loop's line number in green (vectorized) or orange (refused), the plain words as its tooltip (on a phone,
+    a tap on the number shows it); the list under Run has them all"""
     for remark in track.remarks:
         tint = hex_color(VERDICT_COLORS["ok" if remark.vectorized else "warn"])
         tooltip = f"{bench_challenge_cpp.remark_mark(remark)} {remark.gloss[:1].upper()}{remark.gloss[1:]}."
@@ -5512,6 +5526,114 @@ def compiler_download_ahead(track: Track) -> bool:
     return bool(bench_runs.load_pref(CPP_COMPILER_PREF) != bench_cpp_web.COMPILER_URL)
 
 
+def set_clang_hints(track: Track, shown: bool) -> None:
+    """The box "Show what clang vectorized" checked or not: the margin's marks follow it (only while the code is the
+    one that ran), and its list opens when just checked"""
+    YOUR_TURN.clang_hints = shown
+    bench_runs.save_pref(CLANG_HINTS_PREF, "1" if shown else "0")
+    if shown:
+        YOUR_TURN.clang_hints_open = True
+        bench_runs.save_pref(CLANG_HINTS_OPEN_PREF, "1")
+        if track.remarks and track.code() == track.ran_code:
+            mark_remarks(track)
+    elif track.remarks:
+        track.editor.clear_markers()  # a run with remarks compiled: no error markers
+
+
+def clang_entries(track: Track) -> list[tuple[str, str]]:
+    """The list's lines, each with its kind: "ok", "warn", or "often" (under a sequential loop's refusal)"""
+    entries = []
+    for remark in track.remarks:
+        entries.append((bench_challenge_cpp.remark_line(remark), "ok" if remark.vectorized else "warn"))
+        if bench_challenge_cpp.often_expected(remark):
+            entries.append((bench_challenge_cpp.OFTEN_EXPECTED, "often"))
+    return entries
+
+
+def clang_list_shown(track: Track) -> bool:
+    return track.name == bench_challenge.CPP_TRACK and YOUR_TURN.clang_hints and YOUR_TURN.clang_hints_open \
+        and bool(track.remarks)
+
+
+def clang_list_height(track: Track) -> float:
+    """The list's room at the current width: its wrapped lines and clang's own words' fold, CLANG_HINTS_LINES at most"""
+    style = imgui.get_style()
+    wrap = imgui.get_content_region_avail().x - 2 * style.window_padding.x - style.scrollbar_size
+    lines = sum(imgui.calc_text_size(text, False, wrap - (em_size(1) if kind == "often" else 0)).y
+                + style.item_spacing.y for text, kind in clang_entries(track))
+    lines += imgui.get_frame_height()  # clang's own words, folded
+    return min(lines, CLANG_HINTS_LINES * imgui.get_text_line_height_with_spacing()) + 2 * style.window_padding.y
+
+
+def clang_hints_height(track: Track) -> float:
+    """The room that clang_hints() takes"""
+    if track.name != bench_challenge.CPP_TRACK:
+        return 0.0
+    head = imgui.get_frame_height() + imgui.get_style().item_spacing.y
+    return head + (clang_list_height(track) + imgui.get_style().item_spacing.y if clang_list_shown(track) else 0.0)
+
+
+def clang_hints(track: Track, wide: bool) -> None:
+    """Under Run, on the C++ track: the box "Show what clang vectorized (advanced)", unchecked at first. Checked, the
+    same line gives clang's summary, which folds the list of its remarks: each loop's line, in plain words"""
+    if track.name != bench_challenge.CPP_TRACK:
+        return
+    checked = YOUR_TURN.clang_hints
+    label = CLANG_HINTS_SHORT_LABEL if checked and not wide else CLANG_HINTS_LABEL
+    with imgui_kit.flow("clang hints"):
+        imgui_kit.flow_next()
+        changed, checked = imgui.checkbox(f"{label}###clang hints", checked)
+        if changed:
+            set_clang_hints(track, checked)
+        note = ""
+        if not checked:
+            note = "· off: no marks in the margin" if track.remarks_run is not None and wide else ""
+        elif track.remarks_run is None:
+            note = "· at your next Run"
+        elif not track.remarks:
+            note = "· clang reported no loop"
+        imgui_kit.flow_next()
+        if note:
+            imgui.align_text_to_frame_padding()
+            dimmed_text(note)
+        elif checked:
+            is_open = YOUR_TURN.clang_hints_open
+            arrow = icons_fontawesome_6.ICON_FA_CHEVRON_DOWN if is_open else icons_fontawesome_6.ICON_FA_CHEVRON_RIGHT
+            imgui.push_style_color(imgui.Col_.button, ImVec4(0, 0, 0, 0))
+            summary = bench_challenge_cpp.remarks_summary(track.remarks)
+            if imgui.button(f"{arrow}  {summary}###clang's list", ImVec2(0, imgui.get_frame_height())):
+                YOUR_TURN.clang_hints_open = not is_open
+                bench_runs.save_pref(CLANG_HINTS_OPEN_PREF, "1" if YOUR_TURN.clang_hints_open else "0")
+            imgui.pop_style_color()
+    if clang_list_shown(track):
+        clang_list(track)
+
+
+def clang_list(track: Track) -> None:
+    """Clang's remarks, a line each, in green or orange; "often expected" under a sequential loop's refusal; then
+    clang's own words under a fold. Its own scroll past CLANG_HINTS_LINES"""
+    height = clang_list_height(track)
+    imgui.push_style_color(imgui.Col_.child_bg, imgui.get_style_color_vec4(imgui.Col_.frame_bg))
+    imgui.begin_child("clang's list", ImVec2(0, height), imgui.ChildFlags_.always_use_window_padding)
+    imgui.pop_style_color()
+    imgui.push_text_wrap_pos(0.0)
+    for text, kind in clang_entries(track):
+        if kind == "often":
+            imgui.indent(em_size(1))
+            dimmed_text(text)
+            imgui.unindent(em_size(1))
+        else:
+            imgui.push_style_color(imgui.Col_.text, hex_color(VERDICT_COLORS[kind]))
+            imgui.text_wrapped(text)
+            imgui.pop_style_color()
+    imgui.pop_text_wrap_pos()
+    words = [f"Line {remark.line}: {word}" for remark in track.remarks for word in remark.words]
+    if imgui.tree_node(f"clang's own words ({len(words)} lines)###clang's words"):
+        imgui.text_unformatted("\n".join(words))
+        imgui.tree_pop()
+    imgui.end_child()
+
+
 def printed_lines(track: Track) -> int:
     """How many lines the visitor's Python or C++ printed in the first check of its last run (0: none, or the GLSL
     track)"""
@@ -5521,26 +5643,14 @@ def printed_lines(track: Track) -> int:
 
 @dataclass
 class OutputParts:
-    """The Output panel: its header, then clang's remarks (under their summary, closed at first, when the code also
-    printed), then the prints or the compiler's messages"""
+    """The Output panel: its header, then the prints or the compiler's messages (lines that scroll sideways)"""
     header: str
-    text: str = ""  # the prints, or the compiler's messages: lines that scroll sideways
-    remarks: str = ""  # clang's remarks on the loops, in plain words, wrapped at the panel's width
-    remarks_summary: str = ""  # "clang: 3 loops vectorized, 2 not"
-    clang_words: str = ""  # clang's own words, under a fold of their own
-
-    def remarks_only(self) -> bool:
-        """Only clang's remarks: their summary is the panel's header, and the panel is closed at first"""
-        return bool(self.remarks) and not self.text
-
-    def all_text(self) -> str:
-        """What Copy copies"""
-        return "\n\n".join(part for part in (self.remarks, self.clang_words, self.text) if part)
+    text: str
 
 
 def shown_output(track: Track) -> OutputParts | None:
-    """The Output panel: what the code printed in its first check; for C++, what clang did with its loops first
-    (under their summary, clang's own words under a fold), or its messages when it did not compile. None: no panel"""
+    """The Output panel: what the code printed in its first check, or the C++ compiler's messages when it did not
+    compile. None: no panel"""
     run = track.run
     if isinstance(run, bench_challenge_cpp.CppRun) and run.outcome.done and run.phase == bench_challenge_cpp.COMPILING:
         compiler = "clang" if IN_BROWSER else "the compiler"
@@ -5552,21 +5662,9 @@ def shown_output(track: Track) -> OutputParts | None:
         shown = min(count, bench_challenge.OUTPUT_MAX_LINES)
         lines = f"{count_text(count)} lines" if shown == count else f"{shown} of {count_text(count)} lines"
         prints = f"{lines}, the first check"
-    if track.remarks:
-        words = [word for remark in track.remarks for word in (f"Line {remark.line}: {w}" for w in remark.words)]
-        summary = bench_challenge_cpp.remarks_summary(track.remarks)
-        printed = f"Printed · {prints}\n{run.output.text()}" if prints and run is not None else ""
-        return OutputParts(prints or summary, printed, bench_challenge_cpp.remarks_text(track.remarks), summary,
-                           "\n".join(words))
     if not prints or run is None:
         return None
     return OutputParts(prints, run.output.text())  # type: ignore[union-attr]
-
-
-def output_open(track: Track) -> bool:
-    """Whether the Output panel is unfolded: clang's remarks alone are closed at first, the prints open"""
-    output = shown_output(track)
-    return YOUR_TURN.remarks_open if output is not None and output.remarks_only() else YOUR_TURN.output_open
 
 
 def output_panel_height(track: Track, folded: bool) -> float:
@@ -5574,7 +5672,7 @@ def output_panel_height(track: Track, folded: bool) -> float:
     if shown_output(track) is None:
         return 0.0
     header = imgui.get_frame_height() + imgui.get_style().item_spacing.y
-    if folded or not output_open(track):
+    if folded or not YOUR_TURN.output_open:
         return header
     return header + output_body_height(track) + imgui.get_style().item_spacing.y
 
@@ -5585,8 +5683,7 @@ def output_body_height(track: Track) -> float:
     assert output is not None
     code_font = rich_md.get_code_font()
     imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
-    unwrapped = "\n\n".join(part for part in (output.clang_words, output.text) if part)  # the remarks wrap
-    line_height, text_width = imgui.get_font_size(), imgui.calc_text_size(unwrapped).x  # lines with no gap
+    line_height, text_width = imgui.get_font_size(), imgui.calc_text_size(output.text).x  # lines with no gap
     imgui.pop_font()
     style = imgui.get_style()
     too_wide = text_width > imgui.get_content_region_avail().x - 2 * style.window_padding.x - style.scrollbar_size
@@ -5602,16 +5699,12 @@ def output_panel(track: Track, folded: bool = False) -> None:
     run = track.run
     if output is None or run is None:
         return
-    text = output.all_text()
-    is_open = output_open(track) and not folded
+    header, text = output.header, output.text
+    is_open = YOUR_TURN.output_open and not folded
     arrow = icons_fontawesome_6.ICON_FA_CHEVRON_DOWN if is_open else icons_fontawesome_6.ICON_FA_CHEVRON_RIGHT
-    header = output.header if output.remarks_only() else f"Output · {output.header}"
     imgui.push_style_color(imgui.Col_.button, ImVec4(0, 0, 0, 0))
-    if imgui.button(f"{arrow}  {header}###output", ImVec2(0, imgui.get_frame_height())):
-        if output.remarks_only():
-            YOUR_TURN.remarks_open = not YOUR_TURN.remarks_open
-        else:
-            YOUR_TURN.output_open = not YOUR_TURN.output_open
+    if imgui.button(f"{arrow}  Output · {header}###output", ImVec2(0, imgui.get_frame_height())):
+        YOUR_TURN.output_open = not YOUR_TURN.output_open
     imgui.pop_style_color()
     imgui.same_line()
     if imgui.small_button(f"{icons_fontawesome_6.ICON_FA_COPY}##copy the output"):
@@ -5632,34 +5725,17 @@ def output_panel(track: Track, folded: bool = False) -> None:
     imgui.pop_style_var()
     imgui.pop_style_color()
     imgui.push_font(code_font.font, code_font.size * OUTPUT_FONT)
-    if output.remarks:
-        remarks_folded = not output.remarks_only()  # with prints, under their summary: the header is the prints'
-        if not remarks_folded or imgui.tree_node(f"{output.remarks_summary}###clang's remarks"):
-            imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + imgui.get_content_region_avail().x)
-            imgui.text_wrapped(output.remarks)
-            imgui.pop_text_wrap_pos()
-            words = output.clang_words.count("\n") + 1
-            if imgui.tree_node(f"clang's own words ({words} lines)###clang's words"):
-                imgui.text_unformatted(output.clang_words)
-                imgui.tree_pop()
-            if remarks_folded:
-                imgui.tree_pop()
-    if output.text:
-        imgui.text_unformatted(output.text)
+    imgui.text_unformatted(output.text)
     imgui.pop_font()
     shown = (run, run.outcome.done)
     scrolls_to_the_end = shown != YOUR_TURN.output_shown  # a new output, or its run just ended
     if scrolls_to_the_end:
         YOUR_TURN.output_shown = shown
-        reads_from_the_top = not printed_lines(track) or bool(track.remarks)
         # Prints: their end, clamped at the next frame, once the panel knows its height and scroll bar. A compiler's
-        # messages and its remarks: their top, where the first one is
-        imgui.set_scroll_y(0.0 if reads_from_the_top else 1e9)
+        # messages: their top, where the first one is
+        imgui.set_scroll_y(1e9 if printed_lines(track) else 0.0)
     imgui.end_child()
-    # The page too, on a phone: the panel's bottom in view, not cut. For prints and errors: clang's remarks alone come
-    # with every C++ Run, and the page stays where the visitor is
-    remarks_only = bool(track.remarks) and not printed_lines(track)
-    if scrolls_to_the_end and not remarks_only:
+    if scrolls_to_the_end:  # the page too, on a phone: the panel's bottom in view, not cut
         imgui.set_scroll_here_y(1.0)
 
 
@@ -5718,8 +5794,9 @@ def your_turn(wide: bool) -> None:
         editor_bar(track, wide)
         style = imgui.get_style()
         code_editor(track, imgui.get_content_region_avail().y - thumb_height() - style.item_spacing.y
-                    - output_panel_height(track, folded=False))
+                    - clang_hints_height(track) - output_panel_height(track, folded=False))
         run_bar(track, wide)
+        clang_hints(track, wide)
         output_panel(track)
         imgui.end_child()
         imgui.same_line(0, em_size(1))
@@ -5747,6 +5824,7 @@ def your_turn(wide: bool) -> None:
             rest = place_height - imgui.get_cursor_pos_y() - thumb_height() - 2 * imgui.get_style().item_spacing.y
             code_editor(track, max(rest, EDITOR_LINES_ON_PHONE * lines_height))
             run_bar(track, wide)
+            clang_hints(track, wide)
             output_panel(track)
             imgui.spacing()
             best_line(track)

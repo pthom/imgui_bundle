@@ -141,11 +141,14 @@ def error_lines(log: str, code: str) -> list[tuple[int, str]]:
 # ======================================================================================================================
 REMARK_LINE = re.compile(r"your_code\.cpp:(\d+):\d+: remark: (.*?) \[-Rpass[^\]]*\]")
 VECTORIZED = re.compile(r"vectorized loop \(vectorization width: (\d+)")
+# The refusals of a loop whose steps depend on each other (its iterations, a pixel's chain): expected, not a mistake
+UNCOUNTABLE = "its length is unknown: it can stop early"
+USED_AFTER = "a value it computes (a count, a last value) is used after it, and is not a simple sum"
+OFTEN_EXPECTED = "Often expected: a loop whose steps depend on each other cannot be vectorized anyway."
 # Clang's words, and the plain ones (None: not worth a line)
-GLOSSES = [("Cannot vectorize uncountable loop", "its length is unknown: it can stop early"),
+GLOSSES = [("Cannot vectorize uncountable loop", UNCOUNTABLE),
            ("could not determine number of loop iterations", "its number of iterations is unknown"),
-           ("value that could not be identified as reduction is used outside the loop",
-            "a value it computes (a count, a last value) is used after it, and is not a simple sum"),
+           ("value that could not be identified as reduction is used outside the loop", USED_AFTER),
            ("vectorization is not beneficial", "clang judged it slower vectorized"),
            ("call instruction cannot be vectorized", "it calls a function that clang cannot vectorize"),
            ("unsafe dependent memory operations", "an iteration may depend on another through memory"),
@@ -218,9 +221,14 @@ def is_inside(code_lines: list[str], outer: int, inner: int) -> bool:
                                                          for line in between)
 
 
-def remarks_text(found: list[Remark]) -> str:
-    """The remarks, a line each: "Line 23 ⚠ not vectorized: its length is unknown" """
-    return "\n".join(f"Line {one.line} {remark_mark(one)} {one.gloss}" for one in found)
+def remark_line(remark: Remark) -> str:
+    """A remark in one line: "Line 23 ⚠ not vectorized: its length is unknown." """
+    return f"Line {remark.line} {remark_mark(remark)} {remark.gloss}."
+
+
+def often_expected(remark: Remark) -> bool:
+    """A refusal that a loop whose steps depend on each other gets: OFTEN_EXPECTED goes under it"""
+    return not remark.vectorized and any(gloss in remark.gloss for gloss in (UNCOUNTABLE, USED_AFTER))
 
 
 def remarks_summary(found: list[Remark]) -> str:

@@ -164,3 +164,10 @@ def test_the_remarks_in_one_line() -> None:
     assert cpp.remarks_summary([remark(True), remark(True), remark(False)]) == "clang: 2 loops vectorized, 1 not"
     assert cpp.remarks_summary([remark(True)]) == "clang: 1 loop vectorized"
     assert cpp.remarks_summary([remark(False), remark(False)]) == "clang: 2 loops not vectorized"
+
+
+def test_often_expected_under_a_sequential_loops_refusal() -> None:
+    assert cpp.often_expected(cpp.Remark(3, False, f"not vectorized: {cpp.UNCOUNTABLE}"))
+    assert cpp.often_expected(cpp.Remark(3, False, f"not vectorized: {cpp.USED_AFTER}"))
+    assert not cpp.often_expected(cpp.Remark(3, False, "not vectorized: clang judged it slower vectorized"))
+    assert not cpp.often_expected(cpp.Remark(3, True, "vectorized, 2 at a time"))
