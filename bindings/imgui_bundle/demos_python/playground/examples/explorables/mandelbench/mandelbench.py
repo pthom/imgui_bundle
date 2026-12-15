@@ -706,9 +706,11 @@ Written with clang and gcc's vector types, the loop gains a few percent more nat
 on the M4), and much more in WebAssembly: ×4 on one core, in place of ×3. They are an extension MSVC does not have,
 so the page keeps plain C++.
 
-##### **Room for more, on purpose**
-The official versions take no shortcut: every pixel iterates until it escapes or reaches the limit, so that each step
-of the ladder compares with the one before. The shortcuts are yours to find, in [[your_turn|Your turn]].
+##### **It can still be optimized**
+The official strategies in this benchmark do not take any shortcut: every pixel iterates until it escapes or reaches
+the limit, so that each strategy can be faithfully compared with the others.
+
+Many shortcuts and optimizations are still possible. Click [[your_turn|Your turn]] to try and do better.
 ::code
 """
 def tuned_strategy(iterations: np.ndarray, last_abs_z: np.ndarray, max_iter: int) -> Progress:
