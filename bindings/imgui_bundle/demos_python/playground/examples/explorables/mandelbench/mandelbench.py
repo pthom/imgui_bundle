@@ -1682,8 +1682,8 @@ def nav_rail(page: Box) -> None:
 
 
 def title(compact: bool) -> None:
-    """The title and the subtitle. A window too narrow for the title in a large font shows it on two lines. The
-    compact page has it smaller."""
+    """The title and the subtitle. A window too narrow for the title in a large font shows it on two lines, without
+    the subtitle: the ladder keeps its room on a phone. The compact page has it smaller."""
     room = imgui.get_content_region_avail().x
 
     def fit(text: str) -> float:  # the font that fills the room with this text, in multiples of the text's font
@@ -1696,7 +1696,8 @@ def title(compact: bool) -> None:
     for line in lines:
         imgui.text(line)
     imgui.pop_font()
-    dimmed_text(SUBTITLE)
+    if on_one_line:
+        dimmed_text(SUBTITLE)
     imgui.spacing()
 
 
