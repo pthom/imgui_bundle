@@ -158,7 +158,7 @@ def test_the_post_asks_for_the_visitors_parts_and_folds_the_code() -> None:
     environment = {"Runs in": "browser", "Browser": "Firefox 162", "Computer": "<!-- yours -->", "Threads": "3"}
     text = bench_challenge.post_text(bench_challenge.GLSL_TRACK, rows, "same counts.", environment, code)
     assert text.index("### Result") < text.index("### Environment") < text.index("### My path") < \
-        text.index("### AI usage") < text.index("### The code")
+        text.index("**AI usage**") < text.index("### The code") and text.count("### ") == 4
     assert "| Against GPU (start) |      7.5x |     2.13x |" in text and "|---------------------|----------:|" in text
     assert "| browser | Firefox 162 | <!-- yours --> |       3 |" in text
     assert "<details><summary>My code (3 lines)</summary>\n\n```glsl\nint escape() {" in text

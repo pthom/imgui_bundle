@@ -812,8 +812,8 @@ def markdown_table(headers: list[str], rows: list[list[str]], right: set[int]) -
 
 def post_text(track: str, rows: list[PostRow], check: str, environment: dict[str, str], code: str) -> str:
     """The result, as markdown: the figures against the starting version and the target (where the track has one),
-    the check as the verdict words it, the environment (a value may be an HTML comment, for the visitor), the parts
-    for the visitor to write (as HTML comments: invisible if left), then the code, folded"""
+    the check as the verdict words it, the environment (a value may be an HTML comment, for the visitor), the visitor's
+    path and their use of AI (asked in HTML comments: invisible if left), then the code, folded"""
     language = LANGUAGES[track]
     code = without_ai_note(code).rstrip()
     lines = code.count("\n") + 1
@@ -830,7 +830,7 @@ def post_text(track: str, rows: list[PostRow], check: str, environment: dict[str
             f"{machine}\n\n"
             "### My path, in my own words\n\n"
             "<!-- The ideas you tried, the dead ends, how you worked. -->\n\n"
-            "### AI usage\n\n"
+            "**AI usage**\n\n"
             "<!-- Did an AI help? If so, how, and how did you steer it? If you wrote it all yourself, say so: it "
             "deserves a mention. -->\n\n"
             "### The code\n\n"
