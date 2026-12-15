@@ -1310,7 +1310,7 @@ SUBTITLE = "Climb the ladder from plain Python to the GPU, then try to make it e
 ROUGHLY = "\u2248"  # before a figure that compares with a speed of Python not final yet. A "~" reads as a minus when small
 THIN_SPACE = "\u2009"  # between the thousands of a count
 PLAYGROUND_URL = "https://imgui-bundle.pages.dev/playground/?demo=mandelbench"
-ARTICLE_URL = "https://codeballads.studio/"  # the article about the first runs, linked from About: its page, once known
+ARTICLE_URL = "https://codeballads.studio/how-fast-can-python-and-your-computer-be/"  # the article about the first runs, linked from About
 GITHUB_URL = ("https://github.com/pthom/imgui_bundle/tree/main/bindings/imgui_bundle/demos_python/playground/"
               "examples/explorables/mandelbench")
 SOURCES = sorted((path.name for path in HERE.iterdir() if path.suffix in (".py", ".cpp", ".js", ".sh")),
