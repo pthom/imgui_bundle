@@ -4509,8 +4509,8 @@ def show_remarks(track: Track, run: bench_challenge_cpp.CppRun) -> None:
 
 
 def mark_remarks(track: Track) -> None:
-    """Each loop's line number in green (vectorized) or orange (refused), the plain words as its tooltip (on a phone,
-    a tap on the number shows it); the list under Run has them all"""
+    """Each loop's line number in green (vectorized) or orange (refused), the plain words as its tooltip; the list
+    under Run has them all (a touch screen shows no tooltip)"""
     for remark in track.remarks:
         tint = hex_color(VERDICT_COLORS["ok" if remark.vectorized else "warn"])
         tooltip = f"{bench_challenge_cpp.remark_mark(remark)} {remark.gloss[:1].upper()}{remark.gloss[1:]}."
