@@ -35,6 +35,18 @@ def test_imgui_context_creation():
     imgui.destroy_context(ctx)
 
 
+def test_opengl3_backend_bound():
+    if sys.platform != "android":
+        return
+
+    from imgui_bundle import imgui
+
+    doc = imgui.backends.opengl3_init.__doc__ or ""
+    assert "glsl_version" in doc, (
+        f"imgui.backends.opengl3_init appears to be the disabled stub (doc={doc!r})"
+    )
+
+
 def test_pyi_files_syntax() -> None:
     """Test that all .pyi files in the bindings directory have valid Python syntax."""
     import imgui_bundle
