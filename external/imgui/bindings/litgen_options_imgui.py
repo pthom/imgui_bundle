@@ -283,6 +283,7 @@ def _options_exclusions(options: LitgenOptions) -> None:
         "ImDrawList": r"^AddCallback$",  # C function pointer, incompatible with nanobind
         "ImTextureData": r"^GetPixels$|^GetPixelsAt$",  # void* : see get_pixels_array
         "ImFont": r"^CalcWordWrapPosition$",  # returns a pointer inside the text
+        "ImGuiTextFilter": r"^_Items$",  # Internal cache of parsed filter terms
         "ImGuiWindowSettings": r"^GetName$",  # char*: see get_name_str
         # ImVector: only a minimal API is published (iterable, indexable, push_back...); raw members,
         # iterators and pointer-based methods are not. See also data_address (_custom_bindings_imgui_h).
