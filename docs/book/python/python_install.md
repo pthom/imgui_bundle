@@ -17,6 +17,7 @@ Binary wheels are available for Windows, macOS and Linux. If a compilation from 
 
 * _Windows_: Under windows, you might need to install the [msvc redist](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170#visual-studio-2015-2017-2019-and-2022)
 * _macOS_ : under macOS, if a binary wheel is not available (e.g. for older macOS versions), pip will try to compile from source. This might fail if you do not have XCode installed. In this case, install imgui-bundle with the following command `SYSTEM_VERSION_COMPAT=0 pip install --only-binary=:all: imgui_bundle`
+* _Android_: experimental wheels (Python 3.13 and 3.14, without hello_imgui) are built by the CI, as artifacts of the [Wheels (Android)](https://github.com/pthom/imgui_bundle/actions/workflows/wheels_android.yml) workflow: they are not on PyPI. An example app, with Chaquopy and OpenGL ES 3: [imgui_bundle_android](https://github.com/guoxx/imgui_bundle_android).
 
 ## Install from source
 
