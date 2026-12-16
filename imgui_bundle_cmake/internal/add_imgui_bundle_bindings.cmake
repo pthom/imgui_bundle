@@ -150,8 +150,18 @@ function(add_imgui_bundle_bindings)
 
     target_link_libraries(${python_native_module_name} PUBLIC ${bound_library})
 
+    # Android's dynamic linker requires extension modules to link libpython explicitly (PEP 738),
+    # and nanobind only links Python::Module automatically on Windows.
+    if (ANDROID)
+        find_library(_imgui_bundle_android_python_lib
+            NAMES "python${Python_VERSION_MAJOR}.${Python_VERSION_MINOR}"
+            REQUIRED
+        )
+        target_link_libraries(${python_native_module_name} PRIVATE "${_imgui_bundle_android_python_lib}")
+    endif()
+
     # Link with OpenGL (necessary for nanobind)
-    if (NOT  EMSCRIPTEN)
+    if (NOT EMSCRIPTEN AND NOT ANDROID)
         if (APPLE)
             target_link_libraries(${python_native_module_name} PUBLIC "-framework OpenGL")
         else()

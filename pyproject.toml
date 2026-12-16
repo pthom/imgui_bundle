@@ -186,6 +186,14 @@ cmake.version = ">=3.26.1"
 build.verbose = true
 logging.level = "INFO"
 
+[[tool.scikit-build.overrides]]
+if.platform-system = "android"
+cmake.args = [
+    "-DPython_FIND_STRATEGY=LOCATION",
+    "-DIMGUI_BUNDLE_WITH_HELLO_IMGUI=OFF",
+    "-DIMGUI_BUNDLE_PYTHON_DISABLE_OPENGL2=ON",
+]
+
 
 #####################################
 # Mypy, Ruff and linters
@@ -332,11 +340,23 @@ skip = ["*win32"]
 repair-wheel-command = ""
 
 #------------------------------------
-# android wheels
+# android wheels options
 #------------------------------------
-# Android wheel support is experimental, and available in a separate branch (not officially supported at the moment)
-# See: https://github.com/pthom/imgui_bundle/tree/android-wheel
-# Related PR: https://github.com/pthom/imgui_bundle/pull/438
+[tool.cibuildwheel.android]
+build = ["cp313-*", "cp314-*"]
+archs = ["arm64_v8a", "x86_64"]
+test-requires = ["pytest"]
+test-sources = [
+    "tests/lg_imgui_bundle_test.py",
+    "tests/test_pointers_accept_none.py",
+    "tests/test_implot_ctx.py",
+]
+test-command = "python -m pytest -v tests"
+# libGLESv3.so is an Android system library (API 18+) omitted from auditwheel's android_24 whitelist.
+repair-wheel-command = "auditwheel repair --exclude libGLESv3.so --ldpaths {ldpaths} -w {dest_dir} {wheel}"
+
+[tool.cibuildwheel.android.environment]
+ANDROID_API_LEVEL = "24"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Custom Build Configurations

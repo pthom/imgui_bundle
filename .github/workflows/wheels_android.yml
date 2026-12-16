@@ -1,0 +1,60 @@
+name: Wheels (Android)
+
+# Builds Android wheels (arm64_v8a and x86_64) with OpenGL ES 3 backend
+# and runs tests on the Android x86_64 emulator via cibuildwheel.
+# Note: the cibuildwheel options are inside pyproject.toml.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - master
+      - main
+
+# The token reads only; a job that publishes asks for more
+permissions:
+  contents: read
+
+jobs:
+  build_wheels_android:
+    name: Wheels (Android ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: cp313
+            cibw_build: "cp313-*"
+          - python: cp314
+            cibw_build: "cp314-*"
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+        submodules: recursive
+        fetch-depth: 0  # Full history needed for build number (git rev-list --count HEAD)
+
+    - name: Enable KVM permissions for Android emulator
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Build and test Android wheels (${{ matrix.python }})
+      uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+      env:
+        CIBW_PLATFORM: android
+        CIBW_BUILD: "${{ matrix.cibw_build }}"
+
+    - name: Verify clean directory
+      run: git diff --exit-code
+      shell: bash
+
+    - name: Upload wheels as artifacts
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: dist-android-${{ matrix.python }}
+        path: wheelhouse/*.whl
+        retention-days: 30
