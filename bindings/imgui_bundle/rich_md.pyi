@@ -400,6 +400,13 @@ def document_heading(level: int, text: str, draw_title: bool = True) -> bool:
     """
     pass
 
+# void ScrollToHeading(const std::string& titleOrSlug);    /* original C++ signature */
+def scroll_to_heading(title_or_slug: str) -> None:
+    """Scrolls the document to a heading, as a link does, given its title or its slug (`## The end` has the slug `the-end`).
+    Call it between BeginDocument() and EndDocument().
+    """
+    pass
+
 # =================================================================================================================
 #                                        Folding text
 # =================================================================================================================

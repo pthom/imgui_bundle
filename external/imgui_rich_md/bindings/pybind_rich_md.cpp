@@ -224,6 +224,11 @@ void py_init_module_rich_md(nb::module_& m)
         nb::arg("level"), nb::arg("text"), nb::arg("draw_title") = true,
         " Starts a section of the document that is not markdown (widgets, a plot): a heading of the document, with its slug\n (an anchor for `[text](#slug)` links). drawTitle: draws the text as a markdown heading of that level; False when\n the title is drawn by other means (an ImGui text, a plot's own title), or not at all. Returns whether the section\n shows: False when a fold hides it (MarkdownOptions::foldableHeadings), and the application skips its widgets.");
 
+    m.def("scroll_to_heading",
+        RichMd::ScrollToHeading,
+        nb::arg("title_or_slug"),
+        " Scrolls the document to a heading, as a link does, given its title or its slug (`## The end` has the slug `the-end`).\n Call it between BeginDocument() and EndDocument().");
+
 
     auto pyClassFoldingTextOptions =
         nb::class_<RichMd::FoldingTextOptions>
