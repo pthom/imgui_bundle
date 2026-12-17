@@ -2,7 +2,7 @@
 
 An entry of the API pages (imgui, implot, implot3d) links to the demo section that shows it (see `demo_section` in
 api_pages.py), and shows its picture when there is one. This script takes these pictures: it opens each section in the
-local web build of the explorer (`build_imex_ems`, built by `just imex_ems_build`), in headless Chrome, by its link
+local web build of the explorer (`build_imex_ems`, built by `just imex_ems_build`), in headless Chromium, by its link
 (`?lib=implot&demo=Plots/Line Plots`). The explorer scrolls the section into view, and gives its place to the page
 (`window.imguiExplorerSection`: its marker's place, the y of the markers after it, its window's edges). The picture is
 the section's window from its title (above its marker, when the source shows one there) to its end: a marker after it,
@@ -151,7 +151,7 @@ def _crop(shot: Path, section: DemoSection, place: dict[str, float], output: Pat
 
 
 def take(sections: list[DemoSection], raw_dir: Path | None) -> None:
-    """Opens each section in headless Chrome, and saves its picture (or, with raw_dir, the whole page)"""
+    """Opens each section in headless Chromium, and saves its picture (or, with raw_dir, the whole page)"""
     from playwright.sync_api import sync_playwright
 
     if not (BUILD / "index.html").is_file():
@@ -162,7 +162,7 @@ def take(sections: list[DemoSection], raw_dir: Path | None) -> None:
     try:
         time.sleep(1.0)
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel="chrome", headless=True)
+            browser = p.chromium.launch(headless=True)
             page = browser.new_context(viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]}).new_page()
             shots = raw_dir or Path(tempfile.mkdtemp())
             shots.mkdir(parents=True, exist_ok=True)
