@@ -7296,7 +7296,8 @@ def _show_example_app_log_impl(p_open: Optional[bool]) -> Optional[bool]:
     imgui.end()
 
     # Actually call in the regular Log helper
-    p_open = static.log.draw("Example: Log", p_open)
+    log: ExampleAppLog = static.log
+    p_open = log.draw("Example: Log", p_open)
     return p_open
 
 show_example_app_log = _show_example_app_log_impl

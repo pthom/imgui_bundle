@@ -21,7 +21,8 @@ def sample_parametric(fn: Callable[[np.ndarray], Tuple[np.ndarray, np.ndarray]],
     """Sample a parametric function f(t) -> (x, y) for t in [0, 2*pi), return complex array."""
     t = np.linspace(0, 2 * np.pi, n, endpoint=False)
     x, y = fn(t)
-    return x + 1j * y
+    z: np.ndarray = x + 1j * y
+    return z
 
 
 def points_to_complex(pts: List[Tuple[float, float]], n: int = 500) -> np.ndarray:

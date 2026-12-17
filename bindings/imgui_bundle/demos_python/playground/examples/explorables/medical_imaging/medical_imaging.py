@@ -866,7 +866,7 @@ class RetinaViewer:
         count, labels, stats, _ = cv2.connectedComponentsWithStats((tophat > self.threshold).astype(np.uint8))
         keep = stats[:, cv2.CC_STAT_AREA] >= self.min_area
         keep[0] = False  # the background
-        vessels = keep[labels]
+        vessels = keep[labels]  # type: ignore[index]  # the labels are ints: OpenCV's hints also allow floats
         # ::endcode
         self.vessel_fraction = float(vessels.sum()) / float(self.fov.sum())
         self.vessels, self.tophat_raw = vessels, (raw * self.fov).astype(np.float32)

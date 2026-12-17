@@ -181,11 +181,13 @@ class Rotor:
             return np.full_like(t, self.manual_speed)
         u = (t % self.sweep_period) / self.sweep_period  # 0..1
         tri = 1.0 - np.abs(2.0 * u - 1.0)  # up then down
-        return self.speed_lo + (self.speed_hi - self.speed_lo) * tri
+        speed: np.ndarray = self.speed_lo + (self.speed_hi - self.speed_lo) * tri
+        return speed
 
     def resonance_gain(self, f: np.ndarray) -> np.ndarray:
         r = f / self.res_freq
-        return 1.0 / np.sqrt((1.0 - r * r) ** 2 + (2.0 * self.damping * r) ** 2)
+        gain: np.ndarray = 1.0 / np.sqrt((1.0 - r * r) ** 2 + (2.0 * self.damping * r) ** 2)
+        return gain
 
     def generate(self, n: int) -> np.ndarray:
         """Return n new samples for the three channels, shape (3, n)."""
@@ -221,7 +223,8 @@ class Rotor:
         if is_impact.any():
             last = int(np.nonzero(is_impact)[0][-1])
             self.last_impact_t, self.last_impact_amp = float(t[last]), float(amp_here[last])
-        return amp * np.exp(-since / self.ring_decay) * np.sin(2.0 * np.pi * self.ring_freq * since)
+        ringing: np.ndarray = amp * np.exp(-since / self.ring_decay) * np.sin(2.0 * np.pi * self.ring_freq * since)
+        return ringing
 
     @property
     def speed_now(self) -> float:
@@ -371,7 +374,8 @@ class SensorNode(Node):
 def raised_cosine_step(f: np.ndarray, edge: float, width: float) -> np.ndarray:
     """0 below edge - width/2, 1 above edge + width/2, smooth in between."""
     u = np.clip((f - edge) / width + 0.5, 0.0, 1.0)
-    return 0.5 - 0.5 * np.cos(np.pi * u)
+    step: np.ndarray = 0.5 - 0.5 * np.cos(np.pi * u)
+    return step
 
 
 class FilterNode(Node):
@@ -388,13 +392,13 @@ class FilterNode(Node):
         def tw(edge: float) -> float:  # transition width: 10 % of the edge, at least 4 Hz
             return max(4.0, 0.1 * edge)
 
-        low_pass = 1.0 - raised_cosine_step(f, self.f_hi, tw(self.f_hi))
+        low_pass: np.ndarray = 1.0 - raised_cosine_step(f, self.f_hi, tw(self.f_hi))
         high_pass = raised_cosine_step(f, self.f_lo, tw(self.f_lo))
         if self.mode == 0:
             return low_pass
         if self.mode == 1:
             return high_pass
-        band = high_pass * low_pass
+        band: np.ndarray = high_pass * low_pass
         return band if self.mode == 2 else 1.0 - band
 
     def evaluate(self, ins, ctx):

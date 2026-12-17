@@ -795,7 +795,8 @@ def blended_palette(start: Stops, end: Stops, part: float) -> Stops:
 def smooth_counts(counts: Counts) -> np.ndarray:
     """The count, minus log2(log2|z|): it varies smoothly from a pixel to the next, with no bands"""
     count, size2 = counts
-    return count + 1 - np.log2(np.log2(np.maximum(size2, 4.0)) / 2)
+    smooth: np.ndarray = count + 1 - np.log2(np.log2(np.maximum(size2, 4.0)) / 2)
+    return smooth
 
 
 def colors(counts: Counts, max_iter: int, palette: Stops, lowest: float | None = None) -> np.ndarray:

@@ -146,7 +146,7 @@ PALETTE_CYCLES = 4
 
 def colorize(values: np.ndarray) -> np.ndarray:
     """Normalized counts -> an RGB image: the palette outside the set, black inside"""
-    rgb = PALETTE[(values * PALETTE_CYCLES % 1.0 * 255).astype(np.uint8)]
+    rgb: np.ndarray = PALETTE[(values * PALETTE_CYCLES % 1.0 * 255).astype(np.uint8)]
     rgb[values >= 1.0] = 0
     return rgb
 

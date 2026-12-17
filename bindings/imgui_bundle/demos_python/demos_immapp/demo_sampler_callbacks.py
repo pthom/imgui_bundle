@@ -93,7 +93,8 @@ def opengl_heart(gl_filter: int) -> imgui.ImTextureRef:
         gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_WRAP_S, gl.GL_CLAMP_TO_EDGE)
         gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_WRAP_T, gl.GL_CLAMP_TO_EDGE)
         gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGBA, heart.shape[1], heart.shape[0], 0,
-                        gl.GL_RGBA, gl.GL_UNSIGNED_BYTE, heart)
+                        gl.GL_RGBA, gl.GL_UNSIGNED_BYTE,
+                        heart)  # type: ignore[arg-type]  # numpy types an array as a Buffer from Python 3.12 only
         opengl_heart_ids[gl_filter] = texture_id
     return imgui.ImTextureRef(opengl_heart_ids[gl_filter])
 

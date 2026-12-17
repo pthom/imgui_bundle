@@ -428,7 +428,8 @@ class DataStore:
             with np.errstate(invalid="ignore", divide="ignore"):
                 geometric: np.ndarray = np.exp(np.log(a) * (1.0 - f) + np.log(b) * f)
             return geometric
-        return a * (1.0 - f) + b * f
+        linear: np.ndarray = a * (1.0 - f) + b * f
+        return linear
 
     def axis_limits(self, ind: Indicator) -> Tuple[float, float]:
         """Fixed limits for an indicator, from robust percentiles of all its values: fixed,

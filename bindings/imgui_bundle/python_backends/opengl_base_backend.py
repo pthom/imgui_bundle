@@ -89,7 +89,7 @@ class BaseOpenGLRenderer(object):
                 0,
                 gl.GL_RGBA,
                 gl.GL_UNSIGNED_BYTE,
-                pixels_array,
+                pixels_array,  # type: ignore[arg-type]  # numpy types an array as a Buffer from Python 3.12 only
             )
 
             # Store identifiers: store the new GL texture ID back into ImGui's structure
@@ -130,7 +130,7 @@ class BaseOpenGLRenderer(object):
                     r.h,
                     gl.GL_RGBA,
                     gl.GL_UNSIGNED_BYTE,
-                    sub_view
+                    sub_view  # type: ignore[arg-type]  # numpy types an array as a Buffer from Python 3.12 only
                 )
 
             # Restore the row-length to 0 (the driver default)

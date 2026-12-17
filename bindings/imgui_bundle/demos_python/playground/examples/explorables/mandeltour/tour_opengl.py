@@ -100,7 +100,7 @@ class GpuPicture:
         data[:len(orbit)] = orbit
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.ref_texture)
         GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RG32F, REF_WIDTH, len(data) // REF_WIDTH, 0, GL.GL_RG, GL.GL_FLOAT,
-                        data)
+                        data)  # type: ignore[arg-type]  # numpy types an array as a Buffer from Python 3.12 only
         for parameter in (GL.GL_TEXTURE_MIN_FILTER, GL.GL_TEXTURE_MAG_FILTER):
             GL.glTexParameteri(GL.GL_TEXTURE_2D, parameter, GL.GL_NEAREST)
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
