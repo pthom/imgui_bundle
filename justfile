@@ -559,10 +559,13 @@ cf_stage:
     # 9. Put back the unlisted previews (after the sitemap, which must not list them)
     # ------------------------------------------------------------
     # _cf_previews/ (gitignored) mirrors the site's tree: _cf_previews/explorer/<name>/ is served at /explorer/<name>/
-    if [ -d _cf_previews ]; then rsync -a _cf_previews/ {{_CF_STAGING}}/; fi
+    # A folder that _redirects sends elsewhere (a "/<name>/*" rule) gets no file: e.g. _cf_previews/minard/ stays out
+    if [ -d _cf_previews ]; then \
+        awk '$1 ~ /^\/[^\/]+\/\*$/ { print substr($1, 1, length($1) - 1) }' {{_CF_STAGING}}/_redirects \
+        | rsync -a --exclude-from=- _cf_previews/ {{_CF_STAGING}}/; fi
 
 
-# A finger in the playground (headless Chrome): a drag scrolls by its length, a pinch zooms; target: a folder or a URL
+# A finger in the playground (headless Chromium): a drag scrolls by its length, a pinch zooms; target: a folder or a URL
 [group('cloudflare')]
 cf_touch_check target=_CF_STAGING:
     uv run --no-project --with playwright python ci_scripts/playground_touch_check.py {{target}}

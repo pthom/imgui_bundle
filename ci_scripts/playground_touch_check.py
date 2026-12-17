@@ -1,4 +1,4 @@
-"""Touch check of the playground, in headless Chrome with a phone's touch screen: one finger scrolls a document by the
+"""Touch check of the playground, in headless Chromium with a phone's touch screen: one finger scrolls a document by the
 length of its drag, and two fingers that spread scale the font.
 
 It catches a touch layer that miscounts the fingers: a finger that reaches it twice turns a one-finger drag into a
@@ -11,7 +11,7 @@ Usage:
 TARGET: a folder that holds playground/ and local_wheels/ (default: _cf_staging, the staged site; also
 pyodide_projects/projects), served on a free port of 127.0.0.1; or a site's URL (https://imgui-bundle.pages.dev/).
 
-It drives the installed Google Chrome (Playwright's channel "chrome"), with touch events sent through the DevTools
+It drives Playwright's own Chromium (`playwright install chromium`), with touch events sent through the DevTools
 protocol, and reads Dear ImGui's state from inside the page, through Pyodide. Exit status 0 when every check passes.
 """
 
@@ -107,9 +107,8 @@ def main() -> int:
     results: list[tuple[str, bool]] = []
 
     with sync_playwright() as p:
-        # SwiftShader gives headless Chrome its WebGL
-        browser = p.chromium.launch(channel="chrome", headless=True,
-                                    args=["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+        # SwiftShader gives headless Chromium its WebGL
+        browser = p.chromium.launch(headless=True, args=["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
         context = browser.new_context(viewport=VIEWPORT, device_scale_factor=3, is_mobile=True, has_touch=True)
         page = context.new_page()
         page.goto(url, timeout=60000)
