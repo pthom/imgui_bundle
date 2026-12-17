@@ -4322,7 +4322,39 @@ def cpp_compile_command(source: Path, library: Path) -> str:
         obj = library.with_suffix(".obj")
         return f'{msvc_setup() or ""}cl /O2 /LD /EHsc /nologo "{source}" /Fe"{library}" /Fo"{obj}"'
     native = " -march=native" if platform.machine() in ("x86_64", "AMD64") else ""
-    return f'c++ -O3{native} -std=c++17 -shared -fPIC "{source}" -o "{library}"'
+    remarks = " " + " ".join(bench_challenge_cpp.REMARK_ARGS) if desktop_cpp_compiler() == "clang" else ""
+    return f'c++ -O3{native} -std=c++17{remarks} -shared -fPIC "{source}" -o "{library}"'
+
+
+@cache
+def desktop_cpp_compiler() -> str:
+    """The desktop's compiler for the visitor's C++: "clang", "gcc", "msvc", or "" when there is none. Asked once: an
+    install shows after a restart"""
+    if sys.platform == "win32":
+        return "msvc" if msvc_setup() is not None else ""
+    try:
+        found = run_command(["c++", "--version"])  # macOS without Xcode's tools: its stub fails, and offers them
+    except OSError:
+        return ""
+    if found.returncode != 0:
+        return ""
+    return "clang" if "clang" in found.stdout else "gcc"
+
+
+def no_cpp_compiler_note() -> str:
+    """Beside Run, when the desktop has no C++ compiler: how to get one"""
+    if sys.platform == "win32":
+        how = "install Visual Studio's C++ tools"
+    elif sys.platform == "darwin":
+        how = "run xcode-select --install"
+    else:
+        how = "install g++ or clang"
+    return f"No C++ compiler found: {how}, then restart the app."
+
+
+def clang_reports() -> bool:
+    """Whether the C++ track can show what clang vectorized: in a browser, or with clang on the desktop"""
+    return IN_BROWSER or desktop_cpp_compiler() == "clang"
 
 
 def cpp_threads(track: Track, ran: bool = True) -> int:
@@ -4357,6 +4389,8 @@ def can_run() -> str:
         return f"No GPU here: {GPU_ERROR}"
     if track.name == bench_challenge.CPP_TRACK and not IN_BROWSER and KERNEL is None:
         return KERNEL_ERROR  # no C++ compiler on this machine
+    if track.name == bench_challenge.CPP_TRACK and not IN_BROWSER and not desktop_cpp_compiler():
+        return no_cpp_compiler_note()  # the package's prebuilt kernel ran, but the visitor's C++ needs a compiler
     return ""
 
 
@@ -5568,7 +5602,7 @@ def clang_list_height(track: Track) -> float:
 
 def clang_hints_height(track: Track) -> float:
     """The room that clang_hints() takes"""
-    if track.name != bench_challenge.CPP_TRACK:
+    if track.name != bench_challenge.CPP_TRACK or not clang_reports():
         return 0.0
     head = imgui.get_frame_height() + imgui.get_style().item_spacing.y
     return head + (clang_list_height(track) + imgui.get_style().item_spacing.y if clang_list_shown(track) else 0.0)
@@ -5576,8 +5610,9 @@ def clang_hints_height(track: Track) -> float:
 
 def clang_hints(track: Track, wide: bool) -> None:
     """Under Run, on the C++ track: the box "Show what clang vectorized (advanced)", unchecked at first. Checked, the
-    same line gives clang's summary, which folds the list of its remarks: each loop's line, in plain words"""
-    if track.name != bench_challenge.CPP_TRACK:
+    same line gives clang's summary, which folds the list of its remarks: each loop's line, in plain words. None
+    with another compiler (gcc, MSVC)"""
+    if track.name != bench_challenge.CPP_TRACK or not clang_reports():
         return
     checked = YOUR_TURN.clang_hints
     label = CLANG_HINTS_SHORT_LABEL if checked and not wide else CLANG_HINTS_LABEL
