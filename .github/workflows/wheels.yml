@@ -146,13 +146,69 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 
+  # Experimental Android wheels (arm64_v8a and x86_64, OpenGL ES 3 backend; PR #438 / #523).
+  # Tested on the Android x86_64 emulator via cibuildwheel. Intentionally non-blocking for upload_all
+  # so an Android failure never blocks releasing the other wheels.
+  build_android:
+    name: Wheels (Android ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: cp313
+            cibw_build: "cp313-*"
+          - python: cp314
+            cibw_build: "cp314-*"
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+        submodules: recursive
+        fetch-depth: 0  # Full history needed for build number (git rev-list --count HEAD)
+
+    - name: Enable KVM permissions for Android emulator
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Build and test Android wheels (${{ matrix.python }})
+      uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+      env:
+        CIBW_PLATFORM: android
+        CIBW_BUILD: "${{ matrix.cibw_build }}"
+
+    - name: Verify clean directory
+      run: git diff --exit-code
+      shell: bash
+
+    # The artifact's name starts with `dist-`, so that upload_all publishes it with the other wheels.
+    - name: Upload Android wheels
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: dist-android-${{ matrix.python }}
+        path: wheelhouse/*.whl
+        if-no-files-found: error
+
+
   upload_all:
     name: Upload if release
     # One workflow publishes every file: PyPI shows "Inconsistent provenance" when a release's files
     # come from several workflow files.
-    needs: [build_wheels, build_sdist, build_pyodide]
+    needs: [build_wheels, build_sdist, build_pyodide, build_android]
     runs-on: ubuntu-latest
-    if: github.event_name == 'release' && github.event.action == 'published'
+    # build_android is intentionally excluded from the `== 'success'` requirement so an Android failure
+    # never blocks releasing the other wheels, while still failing visibly on PR/push runs and
+    # never running when cancelled.
+    if: >-
+      ${{ !cancelled() &&
+      github.event_name == 'release' &&
+      github.event.action == 'published' &&
+      needs.build_wheels.result == 'success' &&
+      needs.build_sdist.result == 'success' &&
+      needs.build_pyodide.result == 'success' }}
     # Trusted publishing: PyPI accepts this workflow's identity (project settings, "Publishing"), no stored token.
     # The `pypi` environment is the repository's: its reviewers, if any, hold the release until they approve.
     environment: pypi
